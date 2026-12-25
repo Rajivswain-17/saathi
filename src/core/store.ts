@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import type { Commitment, Direction, Draft, Found, Source, Status } from './types'
+import type { Schedule, Stage } from './reminders'
+import type { Commitment, Direction, Draft, Edit, Found, Source, Status } from './types'
 
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const key = (d: Draft): string => [d.direction, norm(d.action), norm(d.person), d.dueAt ?? ''].join('|')
@@ -20,12 +21,22 @@ export class Store {
       CREATE UNIQUE INDEX IF NOT EXISTS one_pending ON commitments(dedupe) WHERE status = 'pending';
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     `)
+    const { user_version: version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
+    if (version < 1) {
+      this.db.exec(`
+        BEGIN;
+        ALTER TABLE commitments ADD COLUMN reminded TEXT NOT NULL DEFAULT '';
+        ALTER TABLE commitments ADD COLUMN snoozed_until TEXT;
+        PRAGMA user_version = 1;
+        COMMIT;
+      `)
+    }
   }
 
   /** Returns false when the same promise is already pending. */
   add(d: Found): boolean {
     const r = this.db
-      .prepare(`INSERT INTO commitments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?) ON CONFLICT DO NOTHING`)
+      .prepare(`INSERT INTO commitments (id, dedupe, direction, action, person, due_at, quote, source, app, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?) ON CONFLICT DO NOTHING`)
       .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, d.source, d.app, new Date().toISOString())
     return Number(r.changes) === 1
   }
@@ -50,6 +61,27 @@ export class Store {
 
   setStatus(id: string, status: Status): void {
     this.db.prepare('UPDATE OR IGNORE commitments SET status = ? WHERE id = ?').run(status, id)
+  }
+
+  /** Returns false when the change would copy another pending promise. */
+  update(id: string, e: Edit): boolean {
+    const old = this.list().find((c) => c.id === id)
+    if (!old) return false
+    const r = this.db
+      .prepare('UPDATE OR IGNORE commitments SET action = ?, person = ?, due_at = ?, dedupe = ? WHERE id = ?')
+      .run(e.action, e.person, e.dueAt, key({ ...old, ...e }), id)
+    // A new deadline starts its reminders again.
+    if (Number(r.changes) && e.dueAt !== old.dueAt) this.setSchedule(id, { reminded: '', snoozedUntil: null })
+    return Number(r.changes) === 1
+  }
+
+  schedule(id: string): Schedule {
+    const r = this.db.prepare('SELECT reminded, snoozed_until FROM commitments WHERE id = ?').get(id)
+    return { reminded: (r?.reminded ?? '') as Stage | '', snoozedUntil: r?.snoozed_until ? String(r.snoozed_until) : null }
+  }
+
+  setSchedule(id: string, s: Schedule): void {
+    this.db.prepare('UPDATE commitments SET reminded = ?, snoozed_until = ? WHERE id = ?').run(s.reminded, s.snoozedUntil, id)
   }
 
   remove(id: string): void {

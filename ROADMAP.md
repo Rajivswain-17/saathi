@@ -1,13 +1,13 @@
 # Saathi roadmap
 
-**We are here: Phase 1, step 1.6. Test automatic Slack with a real workspace.**
+**We are here: Phase 2. Reminders are built on `feature/reminders`. Test them on the Windows laptop.**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
 | Phase | Day | Goal | Progress |
 |---|---|---|---|
-| 1. Catch | 25 Dec | Saathi finds and saves promises | 5 of 6 |
-| 2. Remind | 26 Dec | Saathi reminds you at the right time | 0 of 5 |
+| 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
+| 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5 built, needs your test |
 | 3. Do and prove | 27 Dec | Voice, email, approval, proof | 0 of 7 |
 | 4. Polish | 28 Dec | Reliable and good-looking | 0 of 5 |
 | 5. Show | 29 Dec | Installer, README, video | 0 of 4 |
@@ -20,17 +20,17 @@
 - ✅ 1.3 Promises are saved and stay after a restart
 - ✅ 1.4 Ctrl+Shift+Space works on the Windows laptop
 - ✅ 1.5 Accuracy check with 24 messages in 7 languages
-- 🟡 1.6 Slack catches promises automatically
+- ✅ 1.6 Slack catches promises automatically
 
 **Finished when:** you send a Slack message and the card appears by itself.
 
 ## Phase 2: Remind (26 Dec)
 
-- ⬜ 2.1 Silent reminder card before the deadline
-- ⬜ 2.2 Snooze and mute for today
-- ⬜ 2.3 Saathi speaks the reminder in your language
-- ⬜ 2.4 Search and edit saved promises
-- ⬜ 2.5 Pause Slack reading with one click
+- 🟡 2.1 Silent reminder card before the deadline
+- 🟡 2.2 Snooze and mute for today
+- 🟡 2.3 Saathi speaks the reminder in your language
+- 🟡 2.4 Search and edit saved promises
+- 🟡 2.5 Pause Slack reading with one click
 
 **Finished when:** a promise due soon reminds you by card and voice.
 

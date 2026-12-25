@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { CardState, Found as FoundDraft } from '../../core/types'
-import { due } from './format'
+import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
+import { due } from '../../core/format'
 
 export function Card() {
   const [state, setState] = useState<CardState | null>(null)
@@ -13,6 +13,25 @@ export function Card() {
     }
     void window.saathi.cardState().then(show)
     return window.saathi.onCard(show)
+  }, [])
+
+  useEffect(() => {
+    let sound: HTMLAudioElement | null = null
+    const stop = (): void => {
+      sound?.pause()
+      sound = null
+    }
+    const offSpeak = window.saathi.onSpeak((wav) => {
+      stop()
+      sound = new Audio(`data:audio/wav;base64,${wav}`)
+      sound.play().catch((e: unknown) => console.error('Could not play the reminder', e))
+    })
+    const offQuiet = window.saathi.onQuiet(stop)
+    return () => {
+      stop()
+      offSpeak()
+      offQuiet()
+    }
   }, [])
 
   useEffect(() => {
@@ -65,6 +84,8 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
           <div className="working" aria-hidden="true" />
         </>
       )
+    case 'remind':
+      return <Remind items={state.items} />
     case 'found':
       return <Found key={JSON.stringify(state.drafts)} drafts={state.drafts} onSave={onSave} />
     case 'none':
@@ -86,6 +107,32 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
         </>
       )
   }
+}
+
+const STAGE: Record<Reminder['stage'], string> = { early: 'Coming up', soon: 'Due soon', late: 'Deadline passed', snoozed: 'You asked me to remind you' }
+
+function Remind({ items }: { items: Reminder[] }) {
+  return (
+    <>
+      <div className="found">
+        {items.map((r) => (
+          <article key={r.id}>
+            <small className={r.stage === 'late' ? 'late' : ''}>{r.direction === 'waiting' ? 'You are waiting for' : STAGE[r.stage]}</small>
+            <h1>{r.action}</h1>
+            <p>{r.person ? `${r.direction === 'waiting' ? 'From' : 'With'} ${r.person} · ` : ''}{due(r.dueAt).text}</p>
+            {items.length === 1 && r.quote && <blockquote>{r.quote}</blockquote>}
+            <div className="acts">
+              <button className="go" onClick={() => void window.saathi.setStatus(r.id, 'done')}>Done</button>
+              <button onClick={() => void window.saathi.snooze(r.id, '10m')}>10 min</button>
+              <button onClick={() => void window.saathi.snooze(r.id, '1h')}>1 hour</button>
+              <button onClick={() => void window.saathi.snooze(r.id, 'tomorrow')}>Tomorrow</button>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="links foot"><button onClick={() => void window.saathi.mute(true)}>Mute reminders today</button></div>
+    </>
+  )
 }
 
 function Input({ reason }: { reason: string }) {

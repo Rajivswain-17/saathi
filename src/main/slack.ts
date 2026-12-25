@@ -82,6 +82,17 @@ export class SlackService {
     this.onChange()
   }
 
+  paused(): boolean {
+    return this.store.setting('slack.paused') === '1'
+  }
+
+  pause(on: boolean): void {
+    this.store.setSetting('slack.paused', on ? '1' : null)
+    // Messages sent during a pause stay private: start again from now.
+    if (!on) for (const c of this.chosen()) this.store.setSetting(`slack.last.${c.id}`, null)
+    this.onChange()
+  }
+
   stop(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
@@ -104,6 +115,7 @@ export class SlackService {
   }
 
   private async step(api: SlackApi): Promise<number> {
+    if (this.paused()) return STEP_MS
     const chats = this.chosen()
     const chat = chats[this.turn++ % Math.max(chats.length, 1)]
     if (!chat) return STEP_MS
@@ -117,7 +129,7 @@ export class SlackService {
         analysing = true
         return this.find(text, now)
       })
-      const wanted = this.chosen().some((c) => c.id === chat.id)
+      const wanted = !this.paused() && this.chosen().some((c) => c.id === chat.id)
       if (this.api === api && wanted && drafts.length) this.onFound(drafts)
       if (this.api === api) this.set({ ...this.info, state: 'on', message: '' })
       return STEP_MS

@@ -60,3 +60,10 @@ blockquote { margin: 8px 0 4px; padding: 9px 12px; background: var(--blush); bor
 .chats legend { font-weight: 600; padding: 0 6px; }
 .chats label { display: flex; align-items: center; gap: 10px; min-height: 38px; cursor: pointer; }
 .chats input { width: 19px; height: 19px; flex: none; accent-color: var(--pink); }
+
+.search { display: block; width: calc(100% - 56px); margin: 18px 28px 4px; }
+.list .edit { flex: 1; max-width: 460px; }
+.list .edit .acts { margin-top: 4px; }
+.found .acts { margin-top: 12px; flex-wrap: wrap; }
+.found .acts button { padding: 6px 11px; }
+.foot { margin-top: auto; }

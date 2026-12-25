@@ -26,7 +26,21 @@ export interface Commitment extends Found {
   createdAt: string
 }
 
+export interface Reminder extends Commitment {
+  stage: 'early' | 'soon' | 'late' | 'snoozed'
+}
+
+export type VoiceMode = 'off' | 'important' | 'all'
+
+/** What the user can change about a saved promise. */
+export interface Edit {
+  action: string
+  person: string
+  dueAt: string | null
+}
+
 export type CardState =
+  | { phase: 'remind'; text: string; items: Reminder[] }
   | { phase: 'input'; reason: string; text: string }
   | { phase: 'thinking'; text: string }
   | { phase: 'found'; text: string; drafts: Found[] }
@@ -47,6 +61,10 @@ export interface SlackInfo {
 
 export interface Info {
   slack: SlackInfo
+  slackPaused: boolean
+  voice: VoiceMode
+  /** True when reminders are muted until midnight. */
+  muted: boolean
   hasKey: boolean
   shortcut: string
   shortcutOk: boolean
@@ -56,6 +74,12 @@ export interface SaathiApi {
   list(): Promise<Commitment[]>
   setStatus(id: string, status: Status): Promise<void>
   remove(id: string): Promise<void>
+  update(id: string, edit: Edit): Promise<{ ok: boolean; message: string }>
+  snooze(id: string, choice: '10m' | '1h' | 'tomorrow'): Promise<void>
+  mute(on: boolean): Promise<void>
+  setVoice(mode: VoiceMode): Promise<void>
+  tryVoice(): Promise<{ ok: boolean; message: string }>
+  pauseSlack(on: boolean): Promise<void>
   info(): Promise<Info>
   saveKey(key: string): Promise<{ ok: boolean; message: string }>
   slackConnect(token: string): Promise<SlackInfo>
@@ -68,5 +92,7 @@ export interface SaathiApi {
   remember(drafts: Found[]): Promise<{ saved: number; duplicates: number }>
   closeCard(): Promise<void>
   onCard(fn: (s: CardState) => void): () => void
+  onSpeak(fn: (wav: string) => void): () => void
+  onQuiet(fn: () => void): () => void
   onChanged(fn: () => void): () => void
 }

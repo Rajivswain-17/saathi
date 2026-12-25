@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Commitment, Info, SlackChat, SlackInfo } from '../../core/types'
-import { appName, due } from './format'
+import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
+import { appName, due } from '../../core/format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Settings'] as const
 type Tab = (typeof TABS)[number]
@@ -15,6 +15,7 @@ export function Home() {
   const [tab, setTab] = useState<Tab>('My promises')
   const [items, setItems] = useState<Commitment[]>([])
   const [info, setInfo] = useState<Info | null>(null)
+  const [search, setSearch] = useState('')
 
   const refresh = useCallback(async () => {
     setItems(await window.saathi.list())
@@ -32,9 +33,14 @@ export function Home() {
     }
   }, [refresh])
 
-  const shown = items.filter((c) =>
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const inTab = items.filter((c) =>
     tab === 'Done' ? c.status === 'done' : c.status === 'pending' && c.direction === (tab === 'Waiting for' ? 'waiting' : 'mine')
   )
+  const shown = inTab.filter((c) => {
+    const text = `${c.action} ${c.person} ${c.quote}`.toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
 
   return (
     <main className="home">
@@ -50,8 +56,12 @@ export function Home() {
       {info && !info.hasKey && tab !== 'Settings' && (
         <p className="alert">Saathi needs your Sarvam API key to find promises. <button onClick={() => setTab('Settings')}>Add key</button></p>
       )}
+      {info?.muted && <p className="alert">Reminders are muted until midnight. <button onClick={() => void window.saathi.mute(false)}>Turn on</button></p>}
+      {tab !== 'Settings' && inTab.length > 0 && (
+        <input id="search" className="search" type="search" aria-label="Search promises" placeholder="Search by task, person or message" value={search} onChange={(e) => setSearch(e.target.value)} />
+      )}
       {tab === 'Settings' ? <Settings info={info} onSaved={refresh} /> : shown.length === 0 ? (
-        <p className="empty">{EMPTY[tab]}</p>
+        <p className="empty">{inTab.length ? 'No promise matches your search.' : EMPTY[tab]}</p>
       ) : (
         <ul className="list">{shown.map((c) => <Row key={c.id} c={c} />)}</ul>
       )}
@@ -62,6 +72,29 @@ export function Home() {
 function Row({ c }: { c: Commitment }) {
   const when = due(c.dueAt)
   const from = c.app ? `From ${appName(c.app)}` : 'Added by you'
+  const [edit, setEdit] = useState<Edit | null>(null)
+  const [message, setMessage] = useState('')
+  if (edit) {
+    const save = async (): Promise<void> => {
+      const r = await window.saathi.update(c.id, edit)
+      setMessage(r.message)
+      if (r.ok) setEdit(null)
+    }
+    return (
+      <li>
+        <form className="edit" onSubmit={(e) => { e.preventDefault(); void save() }}>
+          <label>Task<input autoFocus value={edit.action} maxLength={200} onChange={(e) => setEdit({ ...edit, action: e.target.value })} /></label>
+          <label>Person<input value={edit.person} maxLength={80} onChange={(e) => setEdit({ ...edit, person: e.target.value })} /></label>
+          <label>Due<input type="datetime-local" value={edit.dueAt ?? ''} onChange={(e) => setEdit({ ...edit, dueAt: e.target.value || null })} /></label>
+          <div className="acts">
+            <button className="go" disabled={!edit.action.trim()}>Save</button>
+            <button type="button" onClick={() => { setMessage(''); setEdit(null) }}>Cancel</button>
+          </div>
+          <p role="status">{message}</p>
+        </form>
+      </li>
+    )
+  }
   return (
     <li>
       <div>
@@ -75,6 +108,7 @@ function Row({ c }: { c: Commitment }) {
           {c.status === 'pending'
             ? <button onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
             : <button onClick={() => void window.saathi.setStatus(c.id, 'pending')}>Reopen</button>}
+          {c.status === 'pending' && <button onClick={() => setEdit({ action: c.action, person: c.person, dueAt: c.dueAt })}>Edit</button>}
           <button onClick={() => void window.saathi.remove(c.id)}>Delete</button>
         </div>
       </div>
@@ -108,7 +142,8 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
         </div>
         <p role="status">{message}</p>
       </form>
-      {info && <Slack slack={info.slack} />}
+      {info && <Reminders info={info} />}
+      {info && <Slack slack={info.slack} paused={info.slackPaused} />}
       <section>
         <h2>Shortcut</h2>
         <p>{info?.shortcutOk === false
@@ -117,13 +152,45 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </section>
       <section>
         <h2>Your data</h2>
-        <p>Promises are stored on this computer. Messages you select, and new messages in the Slack chats you choose, are sent to Sarvam to find promises. Saathi does not watch your typing or read anything else.</p>
+        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, and the words of a spoken reminder are sent to Sarvam. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
   )
 }
 
-function Slack({ slack }: { slack: SlackInfo }) {
+const VOICE: [VoiceMode, string][] = [
+  ['important', 'Only when a deadline is close'],
+  ['all', 'For every reminder'],
+  ['off', 'Never, show the card only']
+]
+
+function Reminders({ info }: { info: Info }) {
+  const [message, setMessage] = useState('')
+  const test = async (): Promise<void> => {
+    setMessage('Asking Sarvam to speak…')
+    const r = await window.saathi.tryVoice()
+    setMessage(r.message)
+  }
+  return (
+    <section>
+      <h2>Reminders</h2>
+      <p>A quiet card 2 hours before, another 30 minutes before, and a last one at the deadline.</p>
+      <fieldset className="chats">
+        <legend>Speak aloud</legend>
+        {VOICE.map(([mode, label]) => (
+          <label key={mode}><input type="radio" name="voice" checked={info.voice === mode} onChange={() => void window.saathi.setVoice(mode)} />{label}</label>
+        ))}
+      </fieldset>
+      <div className="links">
+        <button onClick={() => void test()}>Hear a sample</button>
+        <button onClick={() => void window.saathi.mute(!info.muted)}>{info.muted ? 'Turn reminders on' : 'Mute reminders today'}</button>
+      </div>
+      <p role="status">{message}</p>
+    </section>
+  )
+}
+
+function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -139,10 +206,10 @@ function Slack({ slack }: { slack: SlackInfo }) {
     return (
       <section>
         <h2>Slack</h2>
-        <p>Connected to {slack.team}. Saathi reads new messages only in the chats you tick.</p>
+        <p>Connected to {slack.team}. {paused ? 'Paused: Saathi is not reading any chat.' : 'Saathi reads new messages only in the chats you tick.'}</p>
         {slack.message && <p className="late" role="status">{slack.message} Saathi will keep trying.</p>}
         <Chats />
-        <div className="links"><button onClick={() => { setMessage(''); void window.saathi.slackDisconnect() }}>Disconnect Slack</button></div>
+        <div className="links"><button onClick={() => void window.saathi.pauseSlack(!paused)}>{paused ? 'Start reading again' : 'Pause Slack'}</button><button onClick={() => { setMessage(''); void window.saathi.slackDisconnect() }}>Disconnect Slack</button></div>
       </section>
     )
   }

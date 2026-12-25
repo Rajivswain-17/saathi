@@ -11,6 +11,12 @@ const api: SaathiApi = {
   list: () => ipcRenderer.invoke('list'),
   setStatus: (id, status) => ipcRenderer.invoke('set-status', id, status),
   remove: (id) => ipcRenderer.invoke('remove', id),
+  update: (id, edit) => ipcRenderer.invoke('update', id, edit),
+  snooze: (id, choice) => ipcRenderer.invoke('snooze', id, choice),
+  mute: (on) => ipcRenderer.invoke('mute', on),
+  setVoice: (mode) => ipcRenderer.invoke('set-voice', mode),
+  tryVoice: () => ipcRenderer.invoke('try-voice'),
+  pauseSlack: (on) => ipcRenderer.invoke('pause-slack', on),
   info: () => ipcRenderer.invoke('info'),
   saveKey: (key) => ipcRenderer.invoke('save-key', key),
   slackConnect: (token) => ipcRenderer.invoke('slack-connect', token),
@@ -23,6 +29,8 @@ const api: SaathiApi = {
   remember: (drafts) => ipcRenderer.invoke('remember', drafts),
   closeCard: () => ipcRenderer.invoke('close-card'),
   onCard: (fn) => on<[CardState]>('card', fn),
+  onSpeak: (fn) => on<[string]>('speak', fn),
+  onQuiet: (fn) => on('quiet', fn),
   onChanged: (fn) => on('changed', fn)
 }
 

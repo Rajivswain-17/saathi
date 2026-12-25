@@ -5,8 +5,10 @@ import { z } from 'zod'
 import icon from '../../assets/icon.png?asset'
 import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
-import { parseLocal } from '../core/time'
-import type { CardState, Draft, Found, Info, Source } from '../core/types'
+import { dueStage, snoozeTime } from '../core/reminders'
+import { sayReminder } from '../core/speech'
+import { localDate, parseLocal } from '../core/time'
+import type { CardState, Commitment, Draft, Found, Info, Reminder, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
 import { SlackService } from './slack'
@@ -34,7 +36,7 @@ function load(win: BrowserWindow, view: 'home' | 'card'): void {
   else void win.loadFile(join(__dirname, '../renderer/index.html'), { hash: view })
 }
 
-const webPreferences = { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true, spellcheck: false }
+const webPreferences = { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' as const }
 
 function showHome(): void {
   if (!home) {
@@ -83,13 +85,17 @@ function placeCard(focus: boolean): void {
 
 function closeCard(): void {
   run++
+  quiet()
   setCard({ phase: 'input', reason: '', text: '' })
   if (waiting.length) return showWaiting()
   card?.hide()
 }
 
-/** Puts an unanswered Slack card back in the queue when something else needs the card. */
+/** Puts an unanswered Slack or reminder card back in the queue when something else needs the card. */
 function keepSlackCard(): void {
+  quiet()
+  // An interrupted reminder comes back at the next check.
+  if (state.phase === 'remind') for (const r of state.items) store.setSchedule(r.id, before.get(r.id) ?? { reminded: '', snoozedUntil: null })
   if (state.phase === 'found') waiting.unshift(...state.drafts.filter((d) => d.source === 'slack'))
   state = { phase: 'input', reason: '', text: '' }
 }
@@ -104,6 +110,91 @@ function showWaiting(): void {
 function onSlackFound(drafts: Draft[]): void {
   waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack' })))
   if (!card?.isVisible()) showWaiting()
+}
+
+const muted = (): boolean => store.setting('muted.on') === localDate(new Date())
+const voice = (): VoiceMode => (store.setting('voice') as VoiceMode | null) ?? 'important'
+
+/** What each promise's schedule was before the reminder now on screen. */
+const before = new Map<string, ReturnType<Store['schedule']>>()
+let speech = 0
+
+/** Stops the voice, and drops a voice line that is still being made. */
+function quiet(): void {
+  speech++
+  card?.webContents.send('quiet')
+}
+
+async function say(c: Commitment): Promise<void> {
+  const id = ++speech
+  const key = loadSecret('sarvam')
+  if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+  const audio = await sayReminder(key, c)
+  if (id === speech) card?.webContents.send('speak', audio)
+}
+
+function checkReminders(): void {
+  // One card at a time. A reminder waits until the current card is answered.
+  if (muted() || card?.isVisible()) return
+  const now = new Date()
+  const items = store.list().flatMap((c): Reminder[] => {
+    const stage = dueStage(c, store.schedule(c.id), now)
+    return stage ? [{ ...c, stage }] : []
+  })
+  if (!items.length) return
+  before.clear()
+  for (const r of items) {
+    const old = store.schedule(r.id)
+    before.set(r.id, old)
+    // After a snooze, the usual last note at the deadline can still come.
+    const late = r.dueAt !== null && new Date(r.dueAt) <= now
+    store.setSchedule(r.id, { reminded: late ? 'late' : r.stage === 'snoozed' ? 'soon' : r.stage, snoozedUntil: null })
+  }
+  setCard({ phase: 'remind', text: '', items })
+  placeCard(false)
+  const mode = voice()
+  const first = items.find((r) => mode === 'all' || r.stage === 'soon' || r.stage === 'snoozed')
+  // The card is already on screen, so a voice problem is only logged.
+  if (mode !== 'off' && first) say(first).catch((e: unknown) => console.error('Reminder voice failed:', friendlyError(e)))
+}
+
+/** Removes one promise from the reminder card, and closes the card after the last one. */
+function answered(id: string): void {
+  if (state.phase !== 'remind') return
+  const items = state.items.filter((r) => r.id !== id)
+  if (items.length === state.items.length) return
+  quiet()
+  if (items.length) setCard({ ...state, items })
+  else closeCard()
+}
+
+function mute(on: boolean): void {
+  store.setSetting('muted.on', on ? localDate(new Date()) : null)
+  if (on && state.phase === 'remind') {
+    keepSlackCard()
+    closeCard()
+  }
+  buildMenu()
+  changed()
+}
+
+function pauseSlack(on: boolean): void {
+  slack.pause(on)
+  buildMenu()
+}
+
+function buildMenu(): void {
+  tray?.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Saathi', click: showHome },
+      { label: 'Add a promise', click: () => openInput('') },
+      { type: 'separator' },
+      { label: 'Mute reminders today', type: 'checkbox', checked: muted(), click: (i) => mute(i.checked) },
+      { label: 'Pause Slack', type: 'checkbox', checked: slack.paused(), click: (i) => pauseSlack(i.checked) },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() }
+    ])
+  )
 }
 
 /** Finds promises in a text, or explains what is missing. */
@@ -171,13 +262,46 @@ function registerIpc(): void {
   handle('list', () => store.list())
   handle('set-status', (id, status) => {
     store.setStatus(Id.parse(id), z.enum(['pending', 'done', 'rejected']).parse(status))
+    answered(Id.parse(id))
     changed()
   })
   handle('remove', (id) => {
     store.remove(Id.parse(id))
+    answered(Id.parse(id))
     changed()
   })
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('update', (id, value) => {
+    const edit = DraftInput.pick({ action: true, person: true, dueAt: true }).safeParse(value)
+    if (!edit.success) return { ok: false, message: 'Check the task and the date.' }
+    if (!store.update(Id.parse(id), edit.data)) return { ok: false, message: 'You already have this promise.' }
+    answered(Id.parse(id))
+    changed()
+    return { ok: true, message: '' }
+  })
+  handle('snooze', (id, choice) => {
+    const until = snoozeTime(z.enum(['10m', '1h', 'tomorrow']).parse(choice), new Date())
+    store.setSchedule(Id.parse(id), { ...store.schedule(Id.parse(id)), snoozedUntil: until })
+    answered(Id.parse(id))
+  })
+  handle('mute', (on) => mute(z.boolean().parse(on)))
+  handle('set-voice', (mode) => {
+    store.setSetting('voice', z.enum(['off', 'important', 'all']).parse(mode))
+    changed()
+  })
+  handle('try-voice', async () => {
+    const sample: Commitment = {
+      id: '', direction: 'mine', action: 'Send the report', person: '', dueAt: `${localDate(new Date())}T18:00`, quote: 'Haan, shaam tak report bhej dunga',
+      source: 'typed', app: '', status: 'pending', createdAt: ''
+    }
+    try {
+      await say(sample)
+      return { ok: true, message: '' }
+    } catch (e) {
+      return { ok: false, message: friendlyError(e) }
+    }
+  })
+  handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -238,15 +362,11 @@ else {
     shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
     tray.setToolTip('Saathi')
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Open Saathi', click: showHome },
-        { label: 'Add a promise', click: () => openInput('') },
-        { type: 'separator' },
-        { label: 'Quit', click: () => app.quit() }
-      ])
-    )
+    buildMenu()
     tray.on('click', showHome)
     void slack.start()
+    setInterval(checkReminders, 15_000)
+    // The mute ends at midnight, so keep the menu tick right.
+    setInterval(buildMenu, 10 * 60_000)
   })
 }
