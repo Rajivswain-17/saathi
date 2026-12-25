@@ -73,3 +73,5 @@
 - Hackathon checkpoint before 11:59 PM
 - Commit and push
 - Test on the Windows laptop
+
+- Website preview in `website/index.html` uses Alia as the sample user and advances the simulated walkthrough every four seconds. No email is sent.
