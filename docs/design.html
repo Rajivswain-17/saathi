@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saathi app picture</title>
+<meta name="claude:search" content="A visual overview of Saathi, a Windows desktop assistant that catches promises made in chats and completes them by email. People click through a working mock-up of the app in five steps, then see a diagram of how the parts connect, the other screens, and the feature list. Bright turmeric yellow and pink, like an app product tour or storyboard.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Hind:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191210);--ink:light-dark(#21130f,#fbeee4);--soft:light-dark(#6a554c,#c9b3a6);--hero:light-dark(#ffce2e,#3b2a05);--pink:light-dark(#c9145a,#ff7aa9);--onpink:light-dark(#fff,#2a0613);--blush:light-dark(#ffe3ec,#3a1522);--line:light-dark(#e6d8cf,#46362e);--card:light-dark(#fff,#261b17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Hind,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2,h3,b.big{font-family:"Baloo 2",Hind,sans-serif}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:800}h2{font-size:clamp(28px,3.6vw,40px);line-height:1.08;font-weight:800;margin-bottom:8px}h3{font-size:21px;line-height:1.2;font-weight:700}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1180px;margin:auto}.lead{max-width:62ch;color:var(--soft)}
+.hero{background:var(--hero)}.hero .lead{color:var(--ink);margin-top:8px}
+button{font:600 16px Hind,sans-serif;min-height:44px;border-radius:10px;border:0;padding:8px 16px;cursor:pointer;color:inherit;background:transparent}
+button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 12px}.steps button{flex:1 1 100px;border:2px solid var(--ink)}
+.steps button[aria-pressed=true]{background:var(--ink);color:var(--hero)}
+.pc{background:#7c1d47;border-radius:16px;overflow:hidden;border:8px solid #21130f;color:#21130f}
+.desk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;padding:26px;align-items:end;min-height:452px;background:radial-gradient(circle at 78% 20%,#f0567f 0 16%,#c42e66 16.3% 34%,#9d2355 34.3% 56%,#7c1d47 56.3%)}
+.win{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 10px 0 #0003}
+.win>header{display:flex;justify-content:space-between;gap:8px;padding:9px 14px;background:#f3ebe6;font-weight:600;font-size:15px}
+.win>header i{font-style:normal;letter-spacing:6px;color:#6a554c}
+.chat{align-self:start}.msg{padding:12px 16px 0}.msg:last-child{padding-bottom:18px}.msg b{margin-right:8px}.msg small,.meta{font-size:14px;color:#6a554c}.hit{background:#ffe89a;border-radius:4px;padding:1px 3px}
+.app{border-radius:18px}.app>div{padding:16px 18px 18px}.app header{background:#ffce2e}.app h3{margin:2px 0 6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.acts button{border:1.5px solid #cbb8ad}.acts .go{background:#c9145a;border-color:#c9145a;color:#fff}
+.say{background:#ffe3ec;border-radius:14px 14px 14px 3px;padding:10px 14px;font-weight:500}.me{background:#21130f;color:#fff;border-radius:14px 14px 3px 14px;margin:10px 0 0 24px}
+.wave{display:flex;gap:4px;align-items:center;height:30px;margin-top:12px;font-size:15px}.wave i{width:5px;border-radius:3px;background:#c9145a}
+.live{list-style:none;padding:0;margin:12px 0 0}.live li{padding:4px 0 4px 26px;position:relative}.live li::before{content:"";position:absolute;left:4px;top:11px;width:11px;height:6px;border:solid #0b7a4b;border-width:0 0 3px 3px;transform:rotate(-45deg)}.live li.now::before{width:11px;height:11px;top:10px;border:3px solid #c9145a;border-radius:50%}
+.mail{border:1.5px solid #e6d8cf;border-radius:10px;padding:10px 12px;font-size:15px;margin-top:6px}.mail p+p{margin-top:5px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#21130f;color:#fff;padding:6px 16px;font-size:14px}.dot{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#ffce2e;color:#21130f;font:800 19px/1 "Baloo 2",sans-serif;margin-right:8px;vertical-align:middle}
+.cap{margin-top:14px;font-weight:500;max-width:75ch}.note{font-size:14px;margin-top:8px}
+.scroll{overflow-x:auto;margin-top:20px}figure{margin:0}svg{display:block;width:100%;min-width:900px;height:auto}figcaption{color:var(--soft);margin-top:10px;max-width:70ch}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;margin-top:22px;align-items:start}.two .win{background:var(--card);color:var(--ink);box-shadow:none;border:2px solid var(--ink)}.two header{background:var(--hero)}.two header i{color:inherit}
+.tabs{display:flex;flex-wrap:wrap;gap:8px 20px;padding:14px 18px 0;font-weight:600}.tabs span:first-child{border-bottom:3px solid var(--pink)}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px;padding:13px 18px;border-top:1px solid var(--line)}.tabs+.row{margin-top:10px}.row div{flex:1 1 200px}.row small{display:block;font-size:14px;color:var(--soft)}.row em{font-style:normal;font-weight:600}.row .hot{color:var(--pink)}
+.blush{background:var(--blush)}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 34px;margin-top:20px}.cols ul{padding-left:20px;margin:8px 0 0}.cols li{margin:5px 0}
+.days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:20px}.days div{background:var(--pink);color:var(--onpink);padding:12px 14px;border-radius:8px}.days b.big{display:block;font-size:30px;line-height:1.1}
+@media(max-width:760px){.desk,.two{grid-template-columns:minmax(0,1fr)}.desk{padding:14px;gap:14px;min-height:0}.days{grid-template-columns:minmax(0,1fr)}.days div{display:flex;gap:14px;align-items:center}}
+</style></head><body>
+<section class="band hero"><div class="in">
+<h1>Saathi on your desktop</h1>
+<p class="lead">You make a promise in a chat. Saathi remembers it, reminds you, does the email when you say yes, and proves it was sent. Click through the five steps.</p>
+<div class="steps" id="steps"></div>
+<div class="pc"><div class="desk">
+<div class="win chat"><header><span>Slack: Priya Sharma, manager</span><i aria-hidden="true">–□×</i></header>
+<div class="msg"><b>Priya</b><small>4:02 PM</small><br>Client report kal tak bhej dena.</div>
+<div class="msg"><b>You</b><small>4:03 PM</small><br><span class="hit">Haan ma'am, kal 11 baje tak bhej dunga.</span></div>
+<div class="msg"><b>Priya</b><small>4:03 PM</small><br>Perfect, thanks!</div></div>
+<div class="win app" aria-live="polite"><header><span>Saathi</span><span id="state"></span></header><div id="panel"></div></div>
+</div><div class="bar"><span>Saathi waits beside the clock</span><span><span class="dot">सा</span><span id="clock"></span></span></div></div>
+<p class="cap" id="cap"></p><p class="note">Design mock-up with sample names. The real app is not built yet.</p>
+</div></section>
+
+<section class="band"><div class="in"><h2>How the parts connect</h2>
+<p class="lead">Your promises are stored on your laptop. Sarvam does the listening, thinking and speaking. Gmail does the sending.</p>
+<figure><div class="scroll"><svg viewBox="0 0 1120 440" role="img" aria-label="Slack, any other app and your voice feed Saathi on your laptop. Saathi catches, remembers, reminds and prepares. Only after your yes does Gmail send, and Saathi then checks the Sent folder." font-family="Hind,sans-serif" font-size="16" fill="currentColor">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="272" y="20" width="560" height="250" rx="18" fill="var(--hero)"/><text x="292" y="50" font-weight="600">Saathi, on your laptop</text>
+<g fill="var(--card)" stroke="currentColor" stroke-width="2"><rect x="8" y="40" width="172" height="58" rx="10"/><rect x="8" y="118" width="172" height="58" rx="10"/><rect x="8" y="196" width="172" height="58" rx="10"/>
+<rect x="292" y="76" width="108" height="66" rx="10"/><rect x="430" y="76" width="118" height="66" rx="10"/><rect x="578" y="76" width="100" height="66" rx="10"/><rect x="708" y="76" width="106" height="66" rx="10"/><rect x="430" y="188" width="118" height="58" rx="10"/><rect x="938" y="188" width="172" height="66" rx="10"/><rect x="272" y="350" width="560" height="74" rx="14"/></g>
+<rect x="938" y="76" width="172" height="66" rx="10" fill="var(--pink)"/>
+<g text-anchor="middle"><g font-weight="600"><text x="94" y="65">Slack</text><text x="94" y="143">Any other app</text><text x="94" y="221">Your voice</text><text x="346" y="115">Catch</text><text x="489" y="115">Remember</text><text x="628" y="115">Remind</text><text x="761" y="115">Prepare</text><text x="1024" y="215">Gmail</text><text x="489" y="222">Database</text><text x="1024" y="105" fill="var(--onpink)">You approve</text><text x="552" y="380">Sarvam AI</text></g>
+<g font-size="14"><text x="94" y="86">automatic</text><text x="94" y="164">Ctrl+Shift+Space</text><text x="94" y="242">hold a key and speak</text><text x="1024" y="127" fill="var(--onpink)">nothing goes without it</text><text x="1024" y="238">sends the email</text><text x="552" y="405">Saaras listens · Sarvam 105B thinks · Bulbul speaks</text></g></g>
+<g fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#a)"><path d="M180 69H236V100H290"/><path d="M180 147H236V110H290"/><path d="M180 225H250V122H290"/><path d="M400 109H428"/><path d="M548 109H576"/><path d="M678 109H706"/><path d="M814 109H936"/><path d="M1024 142V186"/><path d="M489 142V186"/><path d="M938 217H550"/><path d="M346 142V348"/><path d="M761 348V144"/></g>
+<g font-size="14"><text x="840" y="99">shows email</text><text x="842" y="209">proof of send</text><text x="602" y="209">marks it done</text><text x="356" y="314">text and voice</text><text x="656" y="314">written email</text><text x="1034" y="170">send</text></g>
+</svg></div><figcaption>The pink box is the safety gate. After Gmail sends, Saathi checks the Sent folder before it marks a promise as done.</figcaption></figure>
+</div></section>
+
+<section class="band blush"><div class="in"><h2>The two bigger windows</h2><p class="lead">Most of the time you only see the small icon. Open these when you want to check or change something.</p>
+<div class="two"><div class="win"><header><span>Home</span><i aria-hidden="true">–□×</i></header><div class="tabs"><span>My promises</span><span>Waiting for</span><span>Done</span></div><div id="list"></div></div>
+<div class="win"><header><span>Settings</span><i aria-hidden="true">–□×</i></header><div id="set"></div></div></div></div></section>
+
+<section class="band"><div class="in"><h2>What is in, and what waits</h2>
+<div class="cols"><div><h3>Building now</h3><ul><li>Slack, automatic in chats you choose</li><li>Shortcut or paste for every other app</li><li>Promise list, reminders, snooze and mute</li><li>Voice in 23 languages, replies in 11</li><li>Email with your file attached</li><li>Approval, then proof from Gmail</li></ul></div>
+<div><h3>Only if time remains</h3><ul><li>Discord, automatic</li><li>WhatsApp, automatic</li><li>Finding promises inside Gmail</li></ul></div>
+<div><h3>After the hackathon</h3><ul><li>Teams, Outlook and Calendar</li><li>Automatic reading in more apps</li><li>Always-on “Hey Saathi”</li><li>Phone app</li></ul></div></div>
+<div class="days"><div><b class="big">25</b>Shortcut saves a promise, Slack connected</div><div><b class="big">26</b>Slack automatic, list, reminders</div><div><b class="big">27</b>Voice, email, approval, proof</div><div><b class="big">28</b>Polish, then features freeze</div><div><b class="big">29–30</b>Video, installer, submit</div></div>
+</div></section>
+<script>{
+const $=i=>document.getElementById(i),go='class="go" data-n',wave='<div class="wave" aria-hidden="true">'+[10,20,28,16,24,12,22,9].map(h=>`<i style="height:${h}px"></i>`).join('')+'<span>&nbsp;Listening for 8 seconds</span></div>';
+const S=[
+['Catch','Found a promise','Today, 4:03 PM',`<h3>Send client report</h3><p>To Priya Sharma<br>Tomorrow, 11:00 AM</p><p class="meta">From Slack, just now</p><div class="acts"><button ${go}>Remember</button><button>Edit</button><button>Not a promise</button></div>`,'Slack is read automatically. In any other app, select the message and press Ctrl+Shift+Space to get the same card. This card is silent.'],
+['Remind','Speaking','Tomorrow, 10:00 AM',`<p class="say">Priya ma'am ko client report 11 baje tak bhejni hai. Mail bana doon?</p>${wave}<div class="acts"><button ${go}>Haan, bana do</button><button>1 hour later</button><button>Mute today</button></div>`,'Saathi speaks only when the deadline is close. The mic opens for a few seconds, so you can answer without touching anything.'],
+['Speak','Working','Tomorrow, 10:01 AM',`<p class="say me">Haan, latest report attach karke mail bana do.</p><ul class="live"><li>Understood: Priya's report</li><li>Found Client_Report_Dec.pdf</li><li class="now">Writing the email</li></ul><div class="acts"><button ${go}>See the email</button><button>Cancel</button></div>`,'You speak in your own language. Every step appears live, and Cancel stops it.'],
+['Approve','Waiting for you','Tomorrow, 10:02 AM',`<h3>Send this email?</h3><div class="mail"><p><b>To</b> priya@example.com</p><p><b>Subject</b> Client report</p><p>Hi Priya, please find the client report attached. Let me know if you need any changes.</p><p><b>Attached</b> Client_Report_Dec.pdf</p></div><div class="acts"><button ${go}>Send</button><button>Change by voice</button></div>`,'Nothing is sent without your yes. Say “thoda formal karo” to change it; any change needs a fresh approval.'],
+['Prove','Verified','Tomorrow, 10:02 AM',`<h3>Sent and checked</h3><ul class="live"><li>Found in Gmail's Sent folder</li><li>Recipient matches</li><li>Attachment matches</li></ul><p class="say" style="margin-top:12px">Bhej diya. Gmail mein confirm ho gaya.</p><div class="acts"><button ${go}>Start again</button></div>`,'Saathi marks the promise done only after checking Gmail. It proves the email was sent, not that Priya has read it.']];
+let n=0;$('steps').innerHTML=S.map((s,i)=>`<button id="s${i}" data-i="${i}">${s[0]}</button>`).join('');
+const show=i=>{n=i;$('state').textContent=S[i][1];$('clock').textContent=S[i][2];$('panel').innerHTML=S[i][3];$('cap').textContent=S[i][4];document.querySelectorAll('.steps button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))};
+$('steps').onclick=e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)};
+$('panel').onclick=e=>{if(e.target.closest('[data-n]'))show((n+1)%S.length)};show(0);
+const row=(a,b,c,h)=>`<div class="row"><div>${a}<small>${b}</small></div><em class="${h?'hot':''}">${c}</em></div>`;
+$('list').innerHTML=row('Send client report to Priya','Slack, yesterday','Due 11:00 AM',1)+row('Share invoice with Amit','WhatsApp, by shortcut','Friday')+row('Send resume to Neha','You said it by voice','Monday')+row('Call the design team','Slack. Reminder only, you mark it done','Monday')+row('Send venue list to Karan','Slack','Tuesday')+row('Share slides with the sales team','Discord, by shortcut','Wednesday');
+$('set').innerHTML=row('Slack','2 chats chosen','Automatic')+row('Other apps','Ctrl+Shift+Space','Shortcut')+row('Gmail','Send and check','Connected')+row('Folders','Documents/Work','1 allowed')+row('Voice','When it matters','On')+row('Pause Saathi','Stops all reading','Off')+row('My data','Stored on this laptop','Delete',1);
+}</script></body></html>
