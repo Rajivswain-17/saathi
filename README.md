@@ -6,13 +6,14 @@ A Windows desktop assistant that remembers the promises you make in chats, in an
 
 ## What works today
 
-- Select a message in any app and press **Ctrl+Shift+Space**
+- **Slack:** promises are caught automatically in the chats you tick. See [how to connect](docs/slack.md)
+- **Any other app:** select a message and press **Ctrl+Shift+Space**
 - Sarvam 105B finds the task, person and deadline
 - Check or edit the card, then click **Remember**
 - Promises stay on your computer after a restart
 - Separate lists for what you promised and what you are waiting for
 
-Next: automatic capture from Slack, reminders, voice, and email with approval and proof. See [SPEC.md](SPEC.md).
+Next: reminders, voice, and email with approval and proof. See [SPEC.md](SPEC.md).
 
 ## Run it
 
@@ -33,8 +34,9 @@ Open **Settings** in Saathi and paste your key.
 ## Privacy
 
 - Saathi reads a selection only at the moment you press the shortcut. It does not log typing. If an app does not share its selected text, Saathi may briefly use copy (Ctrl+C) to read it.
-- The selected text is sent to Sarvam. Promises are stored in a local SQLite database.
-- The API key is encrypted by Windows and never written to the code.
+- Slack access only reads, and only the chats you tick, from the moment you tick them.
+- Selected text, and new messages in ticked Slack chats with a little context, are sent to Sarvam. Promises are stored in a local SQLite database.
+- The Sarvam key and Slack token are encrypted by Windows and never written to the code.
 
 ## Develop
 

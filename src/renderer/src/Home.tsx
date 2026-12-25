@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Commitment, Info } from '../../core/types'
+import type { Commitment, Info, SlackChat, SlackInfo } from '../../core/types'
 import { appName, due } from './format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Settings'] as const
@@ -108,6 +108,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
         </div>
         <p role="status">{message}</p>
       </form>
+      {info && <Slack slack={info.slack} />}
       <section>
         <h2>Shortcut</h2>
         <p>{info?.shortcutOk === false
@@ -116,8 +117,73 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </section>
       <section>
         <h2>Your data</h2>
-        <p>Promises are stored on this computer. The message you select is sent to Sarvam to find the promise in it. Saathi does not watch your typing or read other messages.</p>
+        <p>Promises are stored on this computer. Messages you select, and new messages in the Slack chats you choose, are sent to Sarvam to find promises. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
+  )
+}
+
+function Slack({ slack }: { slack: SlackInfo }) {
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const connect = async (): Promise<void> => {
+    setBusy(true)
+    setMessage('Connecting…')
+    const r = await window.saathi.slackConnect(token)
+    setBusy(false)
+    setMessage(r.message)
+    if (r.state === 'on') setToken('')
+  }
+  if (slack.team) {
+    return (
+      <section>
+        <h2>Slack</h2>
+        <p>Connected to {slack.team}. Saathi reads new messages only in the chats you tick.</p>
+        {slack.message && <p className="late" role="status">{slack.message} Saathi will keep trying.</p>}
+        <Chats />
+        <div className="links"><button onClick={() => { setMessage(''); void window.saathi.slackDisconnect() }}>Disconnect Slack</button></div>
+      </section>
+    )
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
+      <h2>Slack</h2>
+      <p>Paste your User OAuth Token. The steps are in docs/slack.md.</p>
+      <div className="keyrow">
+        <input id="slack" type="password" autoComplete="off" aria-label="Slack user token" value={token} onChange={(e) => setToken(e.target.value)} />
+        <button className="go" disabled={busy || token.trim().length < 8}>{busy ? 'Connecting…' : 'Connect'}</button>
+      </div>
+      <p role="status">{message || slack.message}</p>
+    </form>
+  )
+}
+
+function Chats() {
+  const [all, setAll] = useState<SlackChat[] | null>(null)
+  const [chosen, setChosen] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    const r = await window.saathi.slackChats()
+    setAll(r.all)
+    setChosen(r.chosen)
+    setError(r.error)
+  }, [])
+  useEffect(() => void load(), [load])
+
+  const toggle = (id: string): void => {
+    const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]
+    setChosen(next)
+    void window.saathi.slackChoose((all ?? []).filter((c) => next.includes(c.id)))
+  }
+  if (error) return <p>{error} <button onClick={() => void load()}>Try again</button></p>
+  if (!all) return <p>Loading your chats…</p>
+  return (
+    <fieldset className="chats">
+      <legend>{chosen.length ? `Reading ${chosen.length} of ${all.length} chats` : 'No chats chosen yet'}</legend>
+      {all.map((c) => (
+        <label key={c.id}><input type="checkbox" checked={chosen.includes(c.id)} onChange={() => toggle(c.id)} />{c.name}</label>
+      ))}
+    </fieldset>
   )
 }

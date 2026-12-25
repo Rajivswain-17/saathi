@@ -6,13 +6,17 @@ import icon from '../../assets/icon.png?asset'
 import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
 import { parseLocal } from '../core/time'
-import type { CardState, Info, Source } from '../core/types'
-import { loadKey, saveKey } from './key'
+import type { CardState, Draft, Found, Info, Source } from '../core/types'
+import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
+import { SlackService } from './slack'
 
 const SHORTCUT = 'Control+Shift+Space'
 
 let store: Store
+let slack: SlackService
+/** Slack finds that arrived while the card was busy. */
+let waiting: Found[] = []
 let tray: Tray | null = null
 let home: BrowserWindow | null = null
 let card: BrowserWindow | null = null
@@ -79,7 +83,34 @@ function placeCard(focus: boolean): void {
 
 function closeCard(): void {
   run++
+  setCard({ phase: 'input', reason: '', text: '' })
+  if (waiting.length) return showWaiting()
   card?.hide()
+}
+
+/** Puts an unanswered Slack card back in the queue when something else needs the card. */
+function keepSlackCard(): void {
+  if (state.phase === 'found') waiting.unshift(...state.drafts.filter((d) => d.source === 'slack'))
+  state = { phase: 'input', reason: '', text: '' }
+}
+
+function showWaiting(): void {
+  const drafts = waiting
+  waiting = []
+  setCard({ phase: 'found', text: '', drafts })
+  placeCard(false)
+}
+
+function onSlackFound(drafts: Draft[]): void {
+  waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack' })))
+  if (!card?.isVisible()) showWaiting()
+}
+
+/** Finds promises in a text, or explains what is missing. */
+async function find(text: string, now?: Date): Promise<Draft[]> {
+  const key = loadSecret('sarvam')
+  if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+  return extract(text, sarvamComplete(key), now)
 }
 
 async function analyse(text: string): Promise<void> {
@@ -87,9 +118,8 @@ async function analyse(text: string): Promise<void> {
   setCard({ phase: 'thinking', text })
   let next: CardState
   try {
-    const key = loadKey()
-    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
-    const drafts = await extract(text, sarvamComplete(key))
+    const from = origin
+    const drafts = (await find(text)).map((d): Found => ({ ...d, ...from }))
     next = drafts.length ? { phase: 'found', text, drafts } : { phase: 'none', text }
   } catch (e) {
     next = { phase: 'error', text, message: friendlyError(e) }
@@ -100,6 +130,7 @@ async function analyse(text: string): Promise<void> {
 
 function openInput(reason: string): void {
   run++
+  keepSlackCard()
   origin = { source: 'typed', app: '' }
   setCard({ phase: 'input', reason, text: '' })
   placeCard(true)
@@ -108,6 +139,7 @@ function openInput(reason: string): void {
 function onShortcut(): void {
   const picked = readSelection()
   if (!picked) return openInput('Saathi could not read a selection there. Paste the message here.')
+  keepSlackCard()
   origin = { source: 'shortcut', app: picked.app }
   placeCard(false)
   void analyse(picked.text)
@@ -118,8 +150,11 @@ const DraftInput = z.object({
   action: z.string().trim().min(1).max(200),
   person: z.string().trim().max(80),
   dueAt: z.string().nullable().refine((v) => v === null || parseLocal(v) !== null),
-  quote: z.string().max(500)
+  quote: z.string().max(500),
+  source: z.enum(['shortcut', 'typed', 'slack']),
+  app: z.string().max(260)
 })
+const Chats = z.array(z.object({ id: z.string().regex(/^[A-Z0-9]+$/), name: z.string().max(200), direct: z.boolean() })).max(50)
 const Id = z.uuid()
 
 function handle<T>(channel: string, fn: (...args: unknown[]) => T): void {
@@ -142,24 +177,40 @@ function registerIpc(): void {
     store.remove(Id.parse(id))
     changed()
   })
-  handle('info', (): Info => ({ hasKey: loadKey() !== '', shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
     try {
       await sarvamComplete(key.data)('Reply with an empty items list.', '{"text":"hello"}')
-      saveKey(key.data)
+      saveSecret('sarvam', key.data)
       return { ok: true, message: 'Key works and is saved.' }
     } catch (e) {
       return { ok: false, message: friendlyError(e) }
     }
   })
+  handle('slack-connect', (value) => {
+    const token = z.string().trim().startsWith('xoxp-').max(300).safeParse(value)
+    if (!token.success) return { state: 'error', team: '', message: 'Paste the User OAuth Token. It starts with xoxp-.' }
+    return slack.connect(token.data)
+  })
+  handle('slack-disconnect', () => slack.disconnect())
+  handle('slack-chats', async () => {
+    const chosen = slack.chosen().map((c) => c.id)
+    try {
+      return { all: await slack.chats(), chosen, error: '' }
+    } catch (e) {
+      return { all: [], chosen, error: e instanceof Error ? e.message : 'Could not load your chats.' }
+    }
+  })
+  handle('slack-choose', (value) => slack.choose(Chats.parse(value)))
   handle('open-card', () => openInput(''))
   handle('card-state', () => state)
   handle('analyse', (text) => analyse(z.string().parse(text)))
   handle('remember', (value) => {
     const drafts = z.array(DraftInput).min(1).max(20).parse(value)
-    const saved = drafts.filter((d) => store.add(d, origin.source, origin.app)).length
+    const saved = drafts.filter((d) => store.add(d)).length
+    state = { phase: 'input', reason: '', text: '' }
     changed()
     return { saved, duplicates: drafts.length - saved }
   })
@@ -174,11 +225,13 @@ else {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
     closeSelection()
+    slack?.stop()
     store?.close()
   })
   void app.whenReady().then(() => {
     app.setAppUserModelId('app.saathi.desktop')
     store = new Store(join(app.getPath('userData'), 'saathi.sqlite'))
+    slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     registerIpc()
     createCard()
     showHome()
@@ -194,5 +247,6 @@ else {
       ])
     )
     tray.on('click', showHome)
+    void slack.start()
   })
 }

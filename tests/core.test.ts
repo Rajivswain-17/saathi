@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { extract, friendlyError, MAX_TEXT, parseReply, speakerOf, systemPrompt } from '../src/core/extract'
 import { Store } from '../src/core/store'
 import { calendar, parseDue, parseLocal } from '../src/core/time'
-import type { Draft } from '../src/core/types'
+import type { Found } from '../src/core/types'
 
 const NOW = new Date(2026, 11, 25, 16, 3)
 const item = { speaker: 'user', act: 'promise', action: 'Send client report', person: 'Priya', deadline_words: 'kal 11 baje tak', due_date: '2026-12-26', due_time: '11:00', quote: 'kal 11 baje tak bhej dunga' }
 const reply = (...items: object[]): string => JSON.stringify({ items })
-const draft: Draft = { direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: 'kal bhej dunga' }
+const draft: Found = { source: 'typed', app: '', direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: 'kal bhej dunga' }
 
 describe('time', () => {
   it('lists the real weekday for each date', () => {
@@ -82,27 +82,30 @@ describe('store', () => {
   it('keeps promises after a restart', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'saathi-')), 'db.sqlite')
     const a = new Store(path)
-    expect(a.add(draft, 'shortcut', 'slack.exe')).toBe(true)
+    expect(a.add({ ...draft, source: 'shortcut', app: 'slack.exe' })).toBe(true)
+    a.setSetting('slack.chats', '[]')
     a.close()
     const b = new Store(path)
     expect(b.list()).toMatchObject([{ ...draft, source: 'shortcut', app: 'slack.exe', status: 'pending' }])
+    expect(b.setting('slack.chats')).toBe('[]')
+    expect(b.setting('missing')).toBeNull()
     b.close()
   })
   it('ignores a repeat while pending, and allows it again once done', () => {
     const s = new Store(':memory:')
-    s.add(draft, 'typed', '')
-    expect(s.add({ ...draft, action: ' send  CLIENT report' }, 'typed', '')).toBe(false)
+    s.add(draft)
+    expect(s.add({ ...draft, action: ' send  CLIENT report' })).toBe(false)
     const first = s.list()[0]!
     s.setStatus(first.id, 'done')
-    expect(s.add(draft, 'typed', '')).toBe(true)
+    expect(s.add(draft)).toBe(true)
     s.setStatus(first.id, 'pending') // would clash with the new one, so it stays done
     expect(s.list().filter((c) => c.status === 'pending')).toHaveLength(1)
   })
   it('sorts by deadline with undated last, and deletes', () => {
     const s = new Store(':memory:')
-    s.add({ ...draft, action: 'C', dueAt: null }, 'typed', '')
-    s.add({ ...draft, action: 'B', dueAt: '2026-12-28T09:00' }, 'typed', '')
-    s.add({ ...draft, action: 'A' }, 'typed', '')
+    s.add({ ...draft, action: 'C', dueAt: null })
+    s.add({ ...draft, action: 'B', dueAt: '2026-12-28T09:00' })
+    s.add({ ...draft, action: 'A' })
     expect(s.list().map((c) => c.action)).toEqual(['A', 'B', 'C'])
     s.remove(s.list()[0]!.id)
     expect(s.list()).toHaveLength(2)

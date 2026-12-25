@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CardState, Draft } from '../../core/types'
+import type { CardState, Found as FoundDraft } from '../../core/types'
 import { due } from './format'
 
 export function Card() {
@@ -31,7 +31,7 @@ export function Card() {
   }, [finished, state])
 
   if (!state) return null
-  const save = async (drafts: Draft[]): Promise<void> => {
+  const save = async (drafts: FoundDraft[]): Promise<void> => {
     try {
       const r = await window.saathi.remember(drafts)
       setNote(r.saved ? (r.saved > 1 ? `${r.saved} promises saved.` : 'Saved. Saathi will remember it.') : 'Saathi already remembers this one.')
@@ -53,7 +53,7 @@ export function Card() {
   )
 }
 
-function Body({ state, onSave }: { state: CardState; onSave: (d: Draft[]) => Promise<void> }) {
+function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) => Promise<void> }) {
   switch (state.phase) {
     case 'input':
       return <Input key={state.reason} reason={state.reason} />
@@ -66,7 +66,7 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: Draft[]) => Pro
         </>
       )
     case 'found':
-      return <Found key={state.text} drafts={state.drafts} onSave={onSave} />
+      return <Found key={JSON.stringify(state.drafts)} drafts={state.drafts} onSave={onSave} />
     case 'none':
       return (
         <>
@@ -115,10 +115,10 @@ function Input({ reason }: { reason: string }) {
   )
 }
 
-function Found({ drafts, onSave }: { drafts: Draft[]; onSave: (d: Draft[]) => Promise<void> }) {
+function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraft[]) => Promise<void> }) {
   const [left, setLeft] = useState(drafts)
   const [editing, setEditing] = useState<number | null>(null)
-  const change = (i: number, part: Partial<Draft>): void => setLeft(left.map((d, j) => (j === i ? { ...d, ...part } : d)))
+  const change = (i: number, part: Partial<FoundDraft>): void => setLeft(left.map((d, j) => (j === i ? { ...d, ...part } : d)))
   const drop = (i: number): void => {
     const next = left.filter((_, j) => j !== i)
     setEditing(null)
@@ -138,7 +138,7 @@ function Found({ drafts, onSave }: { drafts: Draft[]; onSave: (d: Draft[]) => Pr
               </div>
             ) : (
               <>
-                <small>{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
+                <small>{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}{d.source === 'slack' ? ' · from Slack' : ''}</small>
                 <h1>{d.action}</h1>
                 <p>{d.person ? `With ${d.person}` : 'Person not known'} · {due(d.dueAt).text}</p>
                 {d.quote && <blockquote>{d.quote}</blockquote>}

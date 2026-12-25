@@ -70,7 +70,7 @@ ${calendar(now)}`
 }
 
 /** Letters, marks and digits only, so punctuation and spacing do not matter. */
-const plain = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+export const plain = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
 const ME = new Set(['you', 'me', 'main'])
 

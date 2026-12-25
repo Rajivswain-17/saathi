@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import type { Commitment, Direction, Draft, Source, Status } from './types'
+import type { Commitment, Direction, Draft, Found, Source, Status } from './types'
 
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const key = (d: Draft): string => [d.direction, norm(d.action), norm(d.person), d.dueAt ?? ''].join('|')
@@ -18,14 +18,15 @@ export class Store {
         status TEXT NOT NULL, created_at TEXT NOT NULL
       );
       CREATE UNIQUE INDEX IF NOT EXISTS one_pending ON commitments(dedupe) WHERE status = 'pending';
+      CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     `)
   }
 
   /** Returns false when the same promise is already pending. */
-  add(d: Draft, source: Source, app: string): boolean {
+  add(d: Found): boolean {
     const r = this.db
       .prepare(`INSERT INTO commitments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?) ON CONFLICT DO NOTHING`)
-      .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, source, app, new Date().toISOString())
+      .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, d.source, d.app, new Date().toISOString())
     return Number(r.changes) === 1
   }
 
@@ -53,6 +54,16 @@ export class Store {
 
   remove(id: string): void {
     this.db.prepare('DELETE FROM commitments WHERE id = ?').run(id)
+  }
+
+  setting(name: string): string | null {
+    const row = this.db.prepare('SELECT value FROM settings WHERE name = ?').get(name)
+    return row ? String(row.value) : null
+  }
+
+  setSetting(name: string, value: string | null): void {
+    if (value === null) this.db.prepare('DELETE FROM settings WHERE name = ?').run(name)
+    else this.db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value').run(name, value)
   }
 
   close(): void {

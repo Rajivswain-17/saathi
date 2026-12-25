@@ -1,0 +1,130 @@
+import type { Store } from '../core/store'
+import { checkChat, slackApi, slackError } from '../core/slack'
+import type { SlackApi } from '../core/slack'
+import type { Draft, SlackChat, SlackInfo } from '../core/types'
+import { deleteSecret, loadSecret, saveSecret } from './secrets'
+
+// One chat per step keeps Saathi near 24 requests a minute, however many chats are chosen.
+const STEP_MS = 2500
+
+export class SlackService {
+  private api: SlackApi | null = null
+  private me = ''
+  private timer: NodeJS.Timeout | null = null
+  private turn = 0
+  private info: SlackInfo = { state: 'off', team: '', message: '' }
+
+  constructor(
+    private store: Store,
+    private find: (text: string, now: Date) => Promise<Draft[]>,
+    private explain: (e: unknown) => string,
+    private onFound: (drafts: Draft[]) => void,
+    private onChange: () => void
+  ) {}
+
+  status(): SlackInfo {
+    return this.info
+  }
+
+  chosen(): SlackChat[] {
+    return JSON.parse(this.store.setting('slack.chats') ?? '[]') as SlackChat[]
+  }
+
+  async start(): Promise<void> {
+    const token = loadSecret('slack')
+    if (token) await this.connect(token, false)
+  }
+
+  async connect(token: string, save = true): Promise<SlackInfo> {
+    this.stop()
+    try {
+      const api = slackApi(token)
+      const me = await api.me()
+      if (save) {
+        saveSecret('slack', token)
+        // A different account must not inherit the old choice of chats.
+        if (this.store.setting('slack.me') !== me.id) this.store.setSetting('slack.chats', '[]')
+        this.store.setSetting('slack.me', me.id)
+      }
+      this.api = api
+      this.me = me.id
+      this.set({ state: 'on', team: me.team, message: '' })
+      this.next()
+    } catch (e) {
+      this.set({ state: 'error', team: '', message: slackError(e) })
+      // Saathi may start before the internet is ready, so keep trying a saved token.
+      if (!save) this.timer = setTimeout(() => void this.connect(token, false), 30_000)
+    }
+    return this.info
+  }
+
+  disconnect(): void {
+    this.stop()
+    deleteSecret('slack')
+    this.store.setSetting('slack.chats', '[]')
+    this.set({ state: 'off', team: '', message: '' })
+  }
+
+  async chats(): Promise<SlackChat[]> {
+    if (!this.api) return []
+    try {
+      return await this.api.chats()
+    } catch (e) {
+      throw new Error(slackError(e))
+    }
+  }
+
+  choose(chats: SlackChat[]): void {
+    const before = new Set(this.chosen().map((c) => c.id))
+    // Newly chosen chats start from now, even if they were chosen some time ago.
+    for (const c of chats) if (!before.has(c.id)) this.store.setSetting(`slack.last.${c.id}`, null)
+    this.store.setSetting('slack.chats', JSON.stringify(chats))
+    this.onChange()
+  }
+
+  stop(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    this.api = null
+  }
+
+  private set(info: SlackInfo): void {
+    const same = info.state === this.info.state && info.message === this.info.message && info.team === this.info.team
+    this.info = info
+    if (!same) this.onChange()
+  }
+
+  private next(wait = STEP_MS): void {
+    const api = this.api
+    this.timer = setTimeout(async () => {
+      const delay = await this.step(api!)
+      // Skip if Slack was disconnected or reconnected during the check.
+      if (this.api === api) this.next(delay)
+    }, wait)
+  }
+
+  private async step(api: SlackApi): Promise<number> {
+    const chats = this.chosen()
+    const chat = chats[this.turn++ % Math.max(chats.length, 1)]
+    if (!chat) return STEP_MS
+    let analysing = false
+    try {
+      const cursors = {
+        get: (id: string) => this.store.setting(`slack.last.${id}`),
+        set: (id: string, ts: string) => this.store.setSetting(`slack.last.${id}`, ts)
+      }
+      const drafts = await checkChat(api, this.me, chat, cursors, (text, now) => {
+        analysing = true
+        return this.find(text, now)
+      })
+      const wanted = this.chosen().some((c) => c.id === chat.id)
+      if (this.api === api && wanted && drafts.length) this.onFound(drafts)
+      if (this.api === api) this.set({ ...this.info, state: 'on', message: '' })
+      return STEP_MS
+    } catch (e) {
+      // The chat's place is not moved on, so the same messages are tried again later.
+      if (this.api === api) this.set({ ...this.info, state: 'error', message: analysing ? this.explain(e) : slackError(e) })
+      return 30_000
+    }
+  }
+}
