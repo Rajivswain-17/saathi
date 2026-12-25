@@ -231,7 +231,7 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
         return null
       case 'done':
         store.setStatus(command.id, 'done')
-        english = `Great. "${task}" is marked as done.`
+        english = `Great! I have marked the task to ${task.charAt(0).toLowerCase()}${task.slice(1)} as done.`
         after = () => answered(command.id)
         break
       case 'snooze':

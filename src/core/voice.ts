@@ -1,7 +1,7 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
 import { plain } from './extract'
-import { due, spokenDue } from './format'
+import { due, spokenDue, spokenLate } from './format'
 import type { Commitment } from './types'
 
 const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'write_email', 'close', 'unclear'] as const
@@ -130,11 +130,14 @@ export function pendingLine(promises: Commitment[], now = new Date()): string {
   if (!promises.length) return 'You have no pending promises.'
   const items = promises.slice(0, 3).map((c) => {
     const task = c.action.charAt(0).toLowerCase() + c.action.slice(1)
-    const to = c.person && !task.toLowerCase().includes(c.person.toLowerCase()) ? ` for ${c.person}` : ''
-    return `${task}${to}${c.dueAt ? `, ${spokenDue(c.dueAt, now)}` : ''}`
+    // "Send it to Priya", but "prepare it for Priya".
+    const word = /^(send|share|give|mail|email|forward|submit|show|return)\b/.test(task) ? 'to' : 'for'
+    const who = c.person && !task.toLowerCase().includes(c.person.toLowerCase()) ? ` ${word} ${c.person}` : ''
+    const late = c.dueAt !== null && new Date(c.dueAt) < now
+    return `You have to ${task}${who}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
   })
   const more = promises.length - items.length
-  return `You have ${promises.length} pending ${promises.length === 1 ? 'promise' : 'promises'}. ${items.map((t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}.`).join(' ')}${more > 0 ? ` And ${more} more.` : ''}`
+  return `You have ${promises.length === 1 ? 'one pending promise' : `${promises.length} pending promises`}. ${items.join(' ')}${more > 0 ? ` And ${more} more.` : ''}`
 }
 
 /** Spoken minutes, such as `30 minutes` or `2 hours`. */

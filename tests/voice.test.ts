@@ -34,7 +34,8 @@ describe('voice commands', () => {
   it('reads out what is pending', () => {
     const now = new Date(2026, 11, 26, 10)
     expect(pendingLine([], now)).toBe('You have no pending promises.')
-    expect(pendingLine([A, B, A, A], now)).toMatch(/^You have 4 pending promises\. Send invoice for Bapuni, by 6:00.pm today\. Call Priya, by .* And 1 more\.$/i)
+    expect(pendingLine([A, B, A, A], now)).toMatch(/^You have 4 pending promises\. You have to send invoice to Bapuni by 6:00.pm today\. You have to call Priya by .* And 1 more\.$/i)
+    expect(pendingLine([A], new Date(2026, 11, 27, 10))).toMatch(/^You have one pending promise\. You have to send invoice to Bapuni\. It is late, the deadline was yesterday at 6:00.pm\.$/i)
     expect([minutesText(1), minutesText(30), minutesText(60), minutesText(120)]).toEqual(['1 minute', '30 minutes', '1 hour', '2 hours'])
   })
 })
