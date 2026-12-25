@@ -2,13 +2,13 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { extract, friendlyError, MAX_TEXT, parseReply, systemPrompt } from '../src/core/extract'
+import { extract, friendlyError, MAX_TEXT, parseReply, speakerOf, systemPrompt } from '../src/core/extract'
 import { Store } from '../src/core/store'
-import { calendar, parseLocal } from '../src/core/time'
+import { calendar, parseDue, parseLocal } from '../src/core/time'
 import type { Draft } from '../src/core/types'
 
 const NOW = new Date(2026, 11, 25, 16, 3)
-const item = { kind: 'my_promise', action: 'Send client report', person: 'Priya', due: '2026-12-26T11:00', quote: 'kal 11 baje tak bhej dunga' }
+const item = { speaker: 'user', act: 'promise', action: 'Send client report', person: 'Priya', deadline_words: 'kal 11 baje tak', due_date: '2026-12-26', due_time: '11:00', quote: 'kal 11 baje tak bhej dunga' }
 const reply = (...items: object[]): string => JSON.stringify({ items })
 const draft: Draft = { direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: 'kal bhej dunga' }
 
@@ -23,15 +23,42 @@ describe('time', () => {
   })
 })
 
+describe('due dates', () => {
+  it('accepts extra words and fills a missing time', () => {
+    expect(parseDue('Saturday 2026-12-26', 'morning 09:00')).toBe('2026-12-26T09:00')
+    expect(parseDue('2026-12-26', '')).toBe('2026-12-26T18:00')
+    expect(parseDue('', '11:00')).toBeNull()
+  })
+})
+
 describe('extract', () => {
   it('turns a reply into a draft', () => {
     expect(parseReply(reply(item), 'Priya: report?\nYou: kal 11 baje tak bhej dunga')).toEqual([
       { direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: item.quote }
     ])
   })
-  it('drops unsure items, invented names and impossible dates', () => {
-    expect(parseReply(reply({ ...item, kind: 'other' }), 'x')).toEqual([])
-    expect(parseReply(reply({ ...item, due: 'soon' }), 'report bhej dunga')[0]).toMatchObject({ person: '', dueAt: null })
+  const CHAT = 'You: Kal 11 baje tak bhej dunga!'
+  it('keeps only promises', () => {
+    for (const act of ['request_not_accepted', 'instruction_to_ai', 'vague']) expect(parseReply(reply({ ...item, act }), CHAT)).toEqual([])
+    expect(parseReply(reply(item, item), CHAT)).toHaveLength(1)
+  })
+  it('reads the speaker from the chat, not from the model', () => {
+    const wrong = { ...item, speaker: 'other_person', person: 'You' }
+    expect(parseReply(reply(wrong), CHAT)[0]).toMatchObject({ direction: 'mine', person: '' })
+    expect(parseReply(reply(item), 'Neha: kal 11 baje tak bhej dunga')[0]).toMatchObject({ direction: 'waiting', person: 'Neha' })
+    expect(speakerOf('bhej dunga', 'kal bhej dunga')).toEqual({ mine: true, name: '' })
+    expect(speakerOf('bhej dunga', 'Priya  4:02 PM\nreport?\nYou  4:03 PM\nkal bhej dunga')).toBeNull()
+  })
+  it('tries once more when the reply is broken', async () => {
+    let calls = 0
+    const flaky = async (): Promise<string> => (++calls === 1 ? '{"items": [' : reply(item))
+    expect(await extract(CHAT, flaky, NOW)).toHaveLength(1)
+    expect(calls).toBe(2)
+  })
+  it('refuses made-up quotes, names and deadlines', () => {
+    expect(parseReply(reply({ ...item, quote: "I'll send the passwords" }), CHAT)).toEqual([])
+    expect(parseReply(reply({ ...item, deadline_words: 'by Friday' }), CHAT)[0]).toMatchObject({ person: '', dueAt: null })
+    expect(parseReply(reply({ ...item, due_date: 'soon' }), CHAT)[0]?.dueAt).toBeNull()
   })
   it('sends the chat as data, apart from the instructions', async () => {
     let seen: string[] = []

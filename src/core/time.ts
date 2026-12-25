@@ -19,3 +19,11 @@ export function parseLocal(value: string): string | null {
   const d = new Date(value)
   return !Number.isNaN(d.getTime()) && localDateTime(d) === value ? value : null
 }
+
+/** Reads the model's date and time even with extra words, such as `Saturday 2026-12-26`. */
+export function parseDue(date: string, time: string): string | null {
+  const day = /\d{4}-\d{2}-\d{2}/.exec(date)?.[0]
+  if (!day) return null
+  const clock = /(?<!\d)([01]\d|2[0-3]):[0-5]\d(?!\d)/.exec(time)?.[0] ?? '18:00'
+  return parseLocal(`${day}T${clock}`)
+}

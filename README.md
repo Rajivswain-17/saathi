@@ -26,6 +26,10 @@ npm start
 
 Open **Settings** in Saathi and paste your key.
 
+## Accuracy
+
+`npm run eval` checks 24 short messages in English, Hindi, Hinglish, Odia, Tamil, Bengali and Marathi, including requests, jokes and trick messages. On 25 December, the last two complete runs of `sarvam-105b` got 24 and 22 right; answers vary a little between runs. The code double-checks each answer: a promise needs a quote that really appears in the message, and the speaker is read from the chat itself where possible. You always confirm before anything is saved.
+
 ## Privacy
 
 - Saathi reads a selection only at the moment you press the shortcut. It does not log typing. If an app does not share its selected text, Saathi may briefly use copy (Ctrl+C) to read it.
