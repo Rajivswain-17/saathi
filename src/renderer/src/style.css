@@ -163,3 +163,22 @@ article .reminder-buttons { margin-top: 10px; }
 .card .reminder-buttons button { padding-inline: 8px; font-size: 14px; }
 .working { margin-bottom: 20px; height: 5px; padding: 0 !important; border-radius: 3px; background: linear-gradient(90deg,var(--yellow) 30%,var(--coral) 50%,var(--yellow) 70%) 0 / 300% 100%; }
 @keyframes slide { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+:root:has(.card) { background: transparent; }
+.card { border-radius: 24px; overflow: hidden; background: var(--paper); }
+.receipt header { padding: 4px 12px 4px 18px; }
+.receipt header .plush { width: 34px; }
+.receipt .content { gap: 7px; padding: 10px 16px 0; }
+.receipt .content > :last-child { padding-bottom: 24px; }
+.receipt .stage { font-size: 14px; }
+.receipt .stage svg { stroke-width: 2.6; }
+.list li.fresh { margin-inline: -10px; padding-inline: 10px; border-radius: 10px; background: #ffe39a66; box-shadow: inset 3px 0 var(--coral); }
+@media (prefers-reduced-motion: no-preference) {
+  .receipt .content { animation: received .22s ease-out; }
+  .list li.fresh { animation: highlight 3.5s ease-out both; }
+}
+@keyframes received { from { opacity: 0; transform: translateY(5px); } }
+@keyframes highlight {
+  0%, 40% { background: #ffe39a99; box-shadow: inset 3px 0 var(--coral); }
+  100% { background: transparent; box-shadow: inset 3px 0 transparent; }
+}

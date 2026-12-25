@@ -48,6 +48,8 @@
 
 ## Phase 4: Polish (28 Dec)
 
+- On feature/ui-ux, Remember shows a compact receipt after local storage and highlights new rows. Verified duplicate handling and restart in an isolated Electron profile.
+
 - 🟡 Paper & Coral UI on `feature/ui-ux` — Home, companion animations, responsive promise and reminder cards. Check on Windows at 100–200% scaling before merging.
 
 - ⬜ 4.1 Run the demo 20 times and fix what fails
