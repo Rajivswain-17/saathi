@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import type { CardState, Found as FoundDraft } from '../../core/types'
-import { due } from './format'
+import { Companion, Icon } from './Companions'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
+import { countdown, due, madeIn } from '../../core/format'
 
 export function Card() {
   const [state, setState] = useState<CardState | null>(null)
@@ -13,6 +14,25 @@ export function Card() {
     }
     void window.saathi.cardState().then(show)
     return window.saathi.onCard(show)
+  }, [])
+
+  useEffect(() => {
+    let sound: HTMLAudioElement | null = null
+    const stop = (): void => {
+      sound?.pause()
+      sound = null
+    }
+    const offSpeak = window.saathi.onSpeak((wav) => {
+      stop()
+      sound = new Audio(`data:audio/wav;base64,${wav}`)
+      sound.play().catch((e: unknown) => console.error('Could not play the reminder', e))
+    })
+    const offQuiet = window.saathi.onQuiet(stop)
+    return () => {
+      stop()
+      offSpeak()
+      offQuiet()
+    }
   }, [])
 
   useEffect(() => {
@@ -30,6 +50,21 @@ export function Card() {
     return () => clearTimeout(t)
   }, [finished, state])
 
+  const panel = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const root = panel.current
+    if (!root) return
+    const content = root.querySelector<HTMLElement>('.content')!
+    const header = root.previousElementSibling!
+    const report = (): void => window.saathi.fitCard(Math.ceil(content.getBoundingClientRect().height + header.getBoundingClientRect().height + 4))
+    const observer = new ResizeObserver(report)
+    observer.observe(content)
+    observer.observe(header)
+    report()
+    root.scrollTop = 0
+    return () => observer.disconnect()
+  }, [state, note])
+
   if (!state) return null
   const save = async (drafts: FoundDraft[]): Promise<void> => {
     try {
@@ -43,11 +78,13 @@ export function Card() {
   return (
     <main className="card">
       <header>
-        <b>Saathi</b>
+        <b><Companion role={note ? 'verify' : state.phase === 'remind' ? 'remind' : 'remember'} />Saathi</b>
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
-      <section aria-live="polite">
-        {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
+      <section ref={panel} aria-live="polite">
+        <div className="content">
+          {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
+        </div>
       </section>
     </main>
   )
@@ -65,6 +102,8 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
           <div className="working" aria-hidden="true" />
         </>
       )
+    case 'remind':
+      return <Remind items={state.items} />
     case 'found':
       return <Found key={JSON.stringify(state.drafts)} drafts={state.drafts} onSave={onSave} />
     case 'none':
@@ -86,6 +125,54 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
         </>
       )
   }
+}
+
+/** Who the promise is with, and where it was made. */
+function Who({ of: c }: { of: FoundDraft }) {
+  const place = madeIn(c)
+  return <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person || 'someone (not set)'}</b>{place && ` · ${place}`}</>
+}
+
+/** The two lines of chat that explain the promise. */
+function Talk({ of: c }: { of: FoundDraft }) {
+  if (!c.quote) return null
+  return <blockquote>{c.context && <span>{c.context}</span>}{c.context && c.direction === 'mine' && <><mark>You</mark> · </>}{c.quote}</blockquote>
+}
+
+const STAGE: Record<Reminder['stage'], string> = { early: 'Coming up', soon: 'Due soon', now: 'Due now', late: 'Deadline passed', snoozed: 'You asked me to remind you' }
+
+function ReminderButtons({ r }: { r: Reminder }) {
+  return (
+    <div className="acts reminder-buttons">
+      <button className="go" onClick={() => void window.saathi.setStatus(r.id, 'done')}>Done</button>
+      <button onClick={() => void window.saathi.snooze(r.id, '10m')}>10 min</button>
+      <button onClick={() => void window.saathi.snooze(r.id, '1h')}>1 hour</button>
+      <button onClick={() => void window.saathi.snooze(r.id, 'tomorrow')}>Tomorrow</button>
+    </div>
+  )
+}
+
+function Remind({ items }: { items: Reminder[] }) {
+  return (
+    <>
+      <div className="found">
+        {items.map((r) => (
+          <article key={r.id}>
+            <small className={r.stage === 'late' ? 'late' : ''}>{r.direction === 'waiting' ? 'You are waiting for' : STAGE[r.stage]}</small>
+            <h1>{r.action}</h1>
+            <p><Who of={r} /></p>
+            <p><b>{due(r.dueAt).text}</b>{countdown(r.dueAt) && ` · ${countdown(r.dueAt)}`}</p>
+            <Talk of={r} />
+            {items.length > 1 && <ReminderButtons r={r} />}
+          </article>
+        ))}
+      </div>
+      <div className="foot">
+        {items.length === 1 && items[0] && <ReminderButtons r={items[0]} />}
+        <div className="links"><button onClick={() => void window.saathi.mute(true)}>Mute reminders today</button></div>
+      </div>
+    </>
+  )
 }
 
 function Input({ reason }: { reason: string }) {
@@ -118,6 +205,8 @@ function Input({ reason }: { reason: string }) {
 function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraft[]) => Promise<void> }) {
   const [left, setLeft] = useState(drafts)
   const [editing, setEditing] = useState<number | null>(null)
+  // Keep the question on screen while the user types the answer.
+  const [asked] = useState(() => new Set(drafts.filter((d) => !d.person).map((d) => d.quote)))
   const change = (i: number, part: Partial<FoundDraft>): void => setLeft(left.map((d, j) => (j === i ? { ...d, ...part } : d)))
   const drop = (i: number): void => {
     const next = left.filter((_, j) => j !== i)
@@ -138,11 +227,15 @@ function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraf
               </div>
             ) : (
               <>
-                <small>{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}{d.source === 'slack' ? ' · from Slack' : ''}</small>
+                <small className="stage"><Icon name="star" />{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
                 <h1>{d.action}</h1>
-                <p>{d.person ? `With ${d.person}` : 'Person not known'} · {due(d.dueAt).text}</p>
-                {d.quote && <blockquote>{d.quote}</blockquote>}
+                <p><Who of={d} /></p>
+                <p className="deadline"><Icon name="clock" /><b>{due(d.dueAt).text}</b></p>
+                <Talk of={d} />
               </>
+            )}
+            {editing !== i && asked.has(d.quote) && (
+              <input aria-label="Who is this for?" placeholder="Who is this for?" value={d.person} maxLength={80} onChange={(e) => change(i, { person: e.target.value })} />
             )}
             <div className="links">
               <button disabled={editing === i && !d.action.trim()} onClick={() => setEditing(editing === i ? null : i)}>{editing === i ? 'Done editing' : 'Edit'}</button>

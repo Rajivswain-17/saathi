@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { extract, friendlyError, MAX_TEXT, parseReply, speakerOf, systemPrompt } from '../src/core/extract'
+import { extract, friendlyError, labelChat, MAX_TEXT, parseReply, speakerOf, systemPrompt } from '../src/core/extract'
 import { Store } from '../src/core/store'
 import { calendar, parseDue, parseLocal } from '../src/core/time'
 import type { Found } from '../src/core/types'
@@ -10,7 +10,7 @@ import type { Found } from '../src/core/types'
 const NOW = new Date(2026, 11, 25, 16, 3)
 const item = { speaker: 'user', act: 'promise', action: 'Send client report', person: 'Priya', deadline_words: 'kal 11 baje tak', due_date: '2026-12-26', due_time: '11:00', quote: 'kal 11 baje tak bhej dunga' }
 const reply = (...items: object[]): string => JSON.stringify({ items })
-const draft: Found = { source: 'typed', app: '', direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: 'kal bhej dunga' }
+const draft: Found = { source: 'typed', app: '', place: '', context: '', direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: 'kal bhej dunga' }
 
 describe('time', () => {
   it('lists the real weekday for each date', () => {
@@ -34,7 +34,7 @@ describe('due dates', () => {
 describe('extract', () => {
   it('turns a reply into a draft', () => {
     expect(parseReply(reply(item), 'Priya: report?\nYou: kal 11 baje tak bhej dunga')).toEqual([
-      { direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: item.quote }
+      { direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: item.quote, context: 'Priya: report?' }
     ])
   })
   const CHAT = 'You: Kal 11 baje tak bhej dunga!'
@@ -48,6 +48,17 @@ describe('extract', () => {
     expect(parseReply(reply(item), 'Neha: kal 11 baje tak bhej dunga')[0]).toMatchObject({ direction: 'waiting', person: 'Neha' })
     expect(speakerOf('bhej dunga', 'kal bhej dunga')).toEqual({ mine: true, name: '' })
     expect(speakerOf('bhej dunga', 'Priya  4:02 PM\nreport?\nYou  4:03 PM\nkal bhej dunga')).toBeNull()
+  })
+  it('fills in who asked when the model leaves it out', () => {
+    expect(parseReply(reply({ ...item, person: '' }), 'Bapuni: report?\nYou: kal 11 baje tak bhej dunga')[0]).toMatchObject({ person: 'Bapuni', context: 'Bapuni: report?' })
+  })
+  it('understands a conversation copied from a chat app', () => {
+    const want = 'Bapuni: Invoice Monday tak bhej dena\nYou: Haan, bhej dunga'
+    const me = ['Rajiv Swain']
+    expect(labelChat('Bapuni  7:14 PM\nInvoice Monday tak bhej dena\nRajiv Swain  7:14 PM\nHaan, bhej dunga', me)).toBe(want)
+    expect(labelChat('Bapuni\n7:14 PM\nInvoice Monday tak bhej dena\n\nRajiv Swain\n7:14 PM\nHaan, bhej dunga', me)).toBe(want)
+    expect(labelChat('[7:14 pm, 25/12/2026] Bapuni: Invoice Monday tak bhej dena\n[7:15 pm, 25/12/2026] Rajiv Swain: Haan, bhej dunga', me)).toBe(want)
+    expect(labelChat('Milte hain 5:30 pm\nreport bhej dunga', me)).toBe('Milte hain 5:30 pm\nreport bhej dunga')
   })
   it('tries once more when the reply is broken', async () => {
     let calls = 0
