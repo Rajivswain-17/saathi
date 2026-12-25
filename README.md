@@ -13,7 +13,7 @@ A Windows desktop assistant that remembers the promises you make in chats, in an
 - Promises stay on your computer after a restart
 - **Reminders:** a quiet card 2 hours before, another 30 minutes before that can speak in your language, and a last one at the deadline. Snooze or mute any time
 - Every promise shows who it is for, where you made it and what was said, and the voice says it too
-- **Talk to Saathi:** answer after a spoken reminder, or press **Ctrl+Alt+M** at any time. Say "ho gaya", "10 minute baad", "aaj kya pending hai?" or "yaad rakhna, ..."
+- **Talk to Saathi:** answer after a spoken reminder, or press **Ctrl+Alt+M** at any time. Say "ho gaya", "10 minute baad", "aaj kya pending hai?" "ye kisko bhejna hai?" or "yaad rakhna, ...". Saathi stays open, listens again and remembers what you were talking about
 - Search and edit saved promises, and pause Slack with one click
 - Separate lists for what you promised and what you are waiting for
 

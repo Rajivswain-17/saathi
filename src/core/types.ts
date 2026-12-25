@@ -93,6 +93,8 @@ export interface SaathiApi {
   setAutoListen(on: boolean): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null>
+  /** Starts listening again from the button on the card. */
+  talk(): Promise<void>
   /** Nobody spoke, or the reminder has finished speaking. */
   voiceEnded(): void
   speechEnded(): void

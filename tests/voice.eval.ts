@@ -24,6 +24,9 @@ const CASES: [Language, string, Command][] = [
   ['hi-IN', 'याद रखना, कल Amit को contract भेजना है।', { intent: 'remember' }],
   ['en-IN', 'Remind me in one hour.', { intent: 'snooze', id: 'a', minutes: 60 }],
   ['en-IN', 'Write an email to Priya for the invoice.', { intent: 'write_email', id: 'b' }],
+  ['hi-IN', 'ये किसको भेजना है?', { intent: 'about', id: 'a' }],
+  ['hi-IN', 'Invoice कब तक भेजना है?', { intent: 'about', id: 'b' }],
+  ['hi-IN', 'वो Amit के लिए है।', { intent: 'set_person', id: 'a', person: 'Amit' }],
   ['od-IN', 'ହୋଇଗଲା, ମୁଁ ପଠାଇଦେଇଛି।', { intent: 'done', id: 'a' }],
   ['od-IN', 'ଦଶ ମିନିଟ୍ ପରେ ମନେ ପକାଇଦେବ।', { intent: 'snooze', id: 'a', minutes: 10 }]
 ]
@@ -51,5 +54,5 @@ it('hears and understands spoken commands', async () => {
   for (const r of rows) console.log(`voice ${r.ok ? 'PASS' : 'FAIL'} ${r.line}`)
   const passed = rows.filter((r) => r.ok).length
   console.log(`voice: ${passed}/${rows.length} correct`)
-  expect(passed).toBeGreaterThanOrEqual(10)
+  expect(passed).toBeGreaterThanOrEqual(13)
 })

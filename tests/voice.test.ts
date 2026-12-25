@@ -8,7 +8,7 @@ const make = (id: string, action: string, person: string): Commitment => ({
 })
 const A = make('a', 'Send invoice', 'Bapuni')
 const B = make('b', 'Call Priya', 'Priya')
-const say = (intent: string, named = '', number = 0, minutes = 0): string => JSON.stringify({ intent, named, number, minutes })
+const say = (intent: string, named = '', number = 0, minutes = 0, person = ''): string => JSON.stringify({ intent, named, number, person, minutes })
 
 describe('voice commands', () => {
   it('acts on the promise the user named', () => {
@@ -18,6 +18,18 @@ describe('voice commands', () => {
   it('uses the reminder on screen when nothing was named, whatever the model says', () => {
     expect(parseCommand(say('done', '', 2), 'ho gaya', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
     expect(parseCommand(say('write_email', 'उसके लिए', 2), 'उसके लिए मेल बनाओ', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+  })
+  it('notes who a promise is for, only with a name the user said', () => {
+    expect(parseCommand(say('set_person', '', 0, 0, 'Priya'), 'wo Priya ke liye hai', [A, B], 'a')).toEqual({ intent: 'set_person', id: 'a', person: 'Priya' })
+    expect(parseCommand(say('set_person', 'Amit', 0, 0, 'Amit'), 'wo Amit ke liye hai', [A, B], 'a')).toEqual({ intent: 'set_person', id: 'a', person: 'Amit' })
+    expect(parseCommand(say('set_person', '', 0, 0, 'Amit'), 'wo Priya ke liye hai', [A, B], 'a')).toEqual({ intent: 'unclear' })
+  })
+  it('trusts the words that were said over the model', () => {
+    expect(parseCommand(say('done'), 'Invoice ho gaya', [A, B], 'b')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done', 'Priya', 1), 'Priya wala ho gaya', [A, B], 'a')).toEqual({ intent: 'done', id: 'b' })
+    const C = make('c', 'Send invoice', 'Rahul')
+    expect(parseCommand(say('done'), 'invoice ho gaya', [A, C], null)).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done'), 'Rahul wala invoice ho gaya', [A, C], null)).toEqual({ intent: 'done', id: 'c' })
   })
   it('asks instead of guessing', () => {
     expect(parseCommand(say('done', 'Priya', 2), 'प्रिया वाला हो गया', [A, B], 'a')).toEqual({ intent: 'which' })

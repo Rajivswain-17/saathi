@@ -100,7 +100,7 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
     case 'input':
       return <Input key={state.reason} reason={state.reason} />
     case 'voice':
-      return <h1>What should I do?</h1>
+      return <h1>Talk to Saathi</h1>
     case 'thinking':
       return (
         <>

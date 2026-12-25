@@ -17,6 +17,7 @@ const api: SaathiApi = {
   setVoice: (mode) => ipcRenderer.invoke('set-voice', mode),
   setAutoListen: (on) => ipcRenderer.invoke('set-auto-listen', on),
   voiceCommand: (wav) => ipcRenderer.invoke('voice-command', wav),
+  talk: () => ipcRenderer.invoke('talk'),
   voiceEnded: () => ipcRenderer.send('voice-ended'),
   speechEnded: () => ipcRenderer.send('speech-ended'),
   setNames: (names) => ipcRenderer.invoke('set-names', names),

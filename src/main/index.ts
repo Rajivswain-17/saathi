@@ -8,6 +8,8 @@ import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { sayReminder, sayReply } from '../core/speech'
 import { minutesText, pendingLine, transcribe, understand } from '../core/voice'
+import type { Turn } from '../core/voice'
+import { englishLine } from '../core/speech'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
@@ -148,9 +150,15 @@ const before = new Map<string, ReturnType<Store['schedule']>>()
 let speech = 0
 
 /** Stops the voice, and drops a voice line that is still being made. */
+/** The conversation on the card, and the promise it is about. Both end when the card closes. */
+let turns: Turn[] = []
+let topic: string | null = null
+
 function quiet(): void {
   speech++
   listenNext = false
+  turns = []
+  topic = null
   card?.webContents.send('quiet')
 }
 
@@ -169,8 +177,7 @@ const autoListen = (): boolean => store.setting('listen.auto') !== '0'
 
 /** Opens the microphone from the shortcut. Keeps a reminder on screen, so "this one" has a meaning. */
 function talk(): void {
-  if (state.phase === 'voice' && card?.isVisible()) return card.webContents.send('listen')
-  if (state.phase === 'remind' && card?.isVisible()) {
+  if (card?.isVisible() && (state.phase === 'voice' || state.phase === 'remind')) {
     // Stop the voice first, or Saathi would hear itself.
     speech++
     listenNext = false
@@ -182,6 +189,21 @@ function talk(): void {
   setCard({ phase: 'voice', text: '' })
   placeCard(false)
   card?.webContents.send('listen')
+}
+
+/** Takes an answered promise off the reminder card, and lets the conversation go on. */
+function dropReminder(id: string): void {
+  if (state.phase !== 'remind') return
+  const items = state.items.filter((r) => r.id !== id)
+  setCard(items.length ? { ...state, items } : { phase: 'voice', text: '' })
+}
+
+/** Closes a quiet conversation after a while. Anything new keeps it open. */
+function closeWhenIdle(): void {
+  const id = speech
+  setTimeout(() => {
+    if (id === speech && state.phase === 'voice') closeCard()
+  }, 30_000)
 }
 
 /** Does what the user said. Returns what to show, or null if the card has moved on. */
@@ -200,16 +222,18 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     if (!current()) return null
     if (!heard.text) return { heard: '', reply: 'I did not hear any words. Please try again.' }
     // With two reminders on screen, "this one" is not clear, so Saathi asks.
-    const showing = state.phase === 'remind' && state.items.length === 1 ? state.items[0]!.id : null
+    const onScreen = state.phase === 'remind' && state.items.length === 1 ? state.items[0]!.id : null
+    const showing = pending.some((c) => c.id === topic) ? topic : onScreen
     // Reminders on screen come first, then the user's own promises by deadline.
     const shown = new Set(state.phase === 'remind' ? state.items.map((r) => r.id) : [])
     const list = [...pending.filter((c) => shown.has(c.id)), ...pending.filter((c) => !shown.has(c.id))].slice(0, 30)
-    const command = await understand(key, heard.text, list, showing)
+    const command = await understand(key, heard.text, list, showing, turns.slice(-4))
     if (!current()) return null
 
     let english = ''
-    let after = (): void => undefined
-    const task = 'id' in command ? (list.find((c) => c.id === command.id)?.action ?? '') : ''
+    const about = 'id' in command ? list.find((c) => c.id === command.id) : undefined
+    const task = about?.action ?? ''
+    if (about) topic = about.id
     switch (command.intent) {
       case 'remember': {
         origin = { source: 'typed', app: 'Voice', place: '' }
@@ -232,18 +256,30 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
       case 'done':
         store.setStatus(command.id, 'done')
         english = `Great! I have marked the task to ${task.charAt(0).toLowerCase()}${task.slice(1)} as done.`
-        after = () => answered(command.id)
+        dropReminder(command.id)
         break
       case 'snooze':
       case 'snooze_tomorrow': {
         const until = command.intent === 'snooze' ? new Date(Date.now() + command.minutes * 60_000).toISOString() : snoozeTime('tomorrow', new Date())
         store.setSchedule(command.id, { ...store.schedule(command.id), snoozedUntil: until })
         english = command.intent === 'snooze' ? `Okay. I will remind you in ${minutesText(command.minutes)}.` : 'Okay. I will remind you tomorrow at 9 in the morning.'
-        after = () => answered(command.id)
+        dropReminder(command.id)
         break
       }
-      case 'list':
-        english = pendingLine(pending.filter((c) => c.direction === 'mine'))
+      case 'list': {
+        const mine = pending.filter((c) => c.direction === 'mine')
+        english = pendingLine(mine)
+        // "Send it to whom?" after hearing about one promise means that promise.
+        topic = mine.length === 1 ? mine[0]!.id : null
+        break
+      }
+      case 'about':
+        english = englishLine(about!)
+        break
+      case 'set_person':
+        english = store.update(command.id, { action: about!.action, person: command.person, dueAt: about!.dueAt })
+          ? `Okay. I have noted that it is for ${command.person}.`
+          : 'You already have the same promise for that person.'
         break
       case 'write_email':
         english = 'I cannot write emails yet. That is coming soon.'
@@ -257,23 +293,23 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     changed()
     const reply = await sayReply(key, english, heard)
     if (!current()) return null
-    // Shown first, spoken a moment later. The card then moves on by itself.
-    const finish = (ms: number): void => void setTimeout(() => {
+    turns.push({ heard: heard.text, reply: reply.text })
+    // Shown first and spoken a moment later. Then Saathi listens again, so the user can go on.
+    const goOn = (): void => {
       if (!current()) return
-      after()
-      if (state.phase === 'voice') closeCard()
-    }, ms)
-    if (voice() === 'off') finish(4000)
+      if (autoListen()) card?.webContents.send('listen')
+      else closeWhenIdle()
+    }
+    if (voice() === 'off') setTimeout(goOn, 1500)
     else {
       reply.audio().then(
         (audio) => {
           if (!current()) return
+          listenNext = autoListen()
           card?.webContents.send('speak', audio)
-          // 16-bit mono WAV: the length follows from the size and the sample rate.
-          const bytes = Buffer.from(audio, 'base64')
-          finish((bytes.length / 2 / bytes.readUInt32LE(24)) * 1000 + 1200)
+          if (!listenNext) closeWhenIdle()
         },
-        () => finish(4000)
+        () => setTimeout(goOn, 1500)
       )
     }
     return { heard: heard.text, reply: reply.text }
@@ -446,11 +482,12 @@ function registerIpc(): void {
   ipcMain.on('speech-ended', (event) => {
     if (event.sender !== card?.webContents || !listenNext) return
     listenNext = false
-    if (state.phase === 'remind' && card?.isVisible()) card.webContents.send('listen')
+    if ((state.phase === 'remind' || state.phase === 'voice') && card?.isVisible()) card.webContents.send('listen')
   })
   ipcMain.on('voice-ended', (event) => {
-    if (event.sender === card?.webContents && state.phase === 'voice') closeCard()
+    if (event.sender === card?.webContents) closeWhenIdle()
   })
+  handle('talk', () => talk())
   handle('voice-command', (wav) => voiceCommand(z.instanceof(Uint8Array).refine((w) => w.length > 44 && w.length < 1_500_000).parse(wav)))
   handle('set-auto-listen', (on) => {
     store.setSetting('listen.auto', z.boolean().parse(on) ? null : '0')
