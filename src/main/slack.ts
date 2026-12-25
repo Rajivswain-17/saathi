@@ -138,7 +138,7 @@ export class SlackService {
     } catch (e) {
       // The chat's place is not moved on, so the same messages are tried again later.
       if (this.api === api) this.set({ ...this.info, state: 'error', message: analysing ? this.explain(e) : slackError(e) })
-      return 30_000
+      return analysing ? 8_000 : 30_000
     }
   }
 }

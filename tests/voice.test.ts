@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minutesText, parseCommand, pendingLine } from '../src/core/voice'
+import { minutesText, parseCommand, parseTask, pendingLine } from '../src/core/voice'
 import { SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
@@ -49,6 +49,19 @@ describe('voice commands', () => {
     expect(pendingLine([A, B, A, A], now)).toMatch(/^You have 4 pending promises\. You have to send invoice to Bapuni by 6:00.pm today\. You have to call Priya by .* And 1 more\.$/i)
     expect(pendingLine([A], new Date(2026, 11, 27, 10))).toMatch(/^You have one pending promise\. You have to send invoice to Bapuni\. It is late, the deadline was yesterday at 6:00.pm\.$/i)
     expect([minutesText(1), minutesText(30), minutesText(60), minutesText(120)]).toEqual(['1 minute', '30 minutes', '1 hour', '2 hours'])
+  })
+})
+
+describe('a task told by voice', () => {
+  const t = { action: 'send invoice', person: 'Priya', deadline_words: 'kal', due_date: '2026-12-27', due_time: '18:00' }
+  it('keeps what was said, also from the sentence before', () => {
+    expect(parseTask(JSON.stringify(t), 'Yaad rakhna, kal Priya ko invoice bhejna hai', [])).toEqual({ action: 'Send invoice', person: 'Priya', dueAt: '2026-12-27T18:00' })
+    expect(parseTask(JSON.stringify(t), 'promise mein add kar do', ['kal Priya ko invoice bhejna hai'])).toMatchObject({ person: 'Priya', dueAt: '2026-12-27T18:00' })
+  })
+  it('drops details that nobody said', () => {
+    expect(parseTask(JSON.stringify({ ...t, action: '', deadline_words: '' }), 'kal shaam tak', [], true)).toMatchObject({ dueAt: '2026-12-27T18:00' })
+    expect(parseTask(JSON.stringify(t), 'invoice bhejna hai', [])).toEqual({ action: 'Send invoice', person: '', dueAt: null })
+    expect(parseTask(JSON.stringify({ ...t, action: ' ' }), 'yaad rakhna', [])).toBeNull()
   })
 })
 

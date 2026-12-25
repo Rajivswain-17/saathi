@@ -7,9 +7,10 @@ import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { sayReminder, sayReply } from '../core/speech'
-import { minutesText, pendingLine, transcribe, understand } from '../core/voice'
+import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
+import { taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
@@ -130,15 +131,20 @@ function keepSlackCard(): void {
 }
 
 function showWaiting(): void {
+  run++
+  quiet()
   const drafts = waiting
   waiting = []
   setCard({ phase: 'found', text: '', drafts })
   placeCard(false)
 }
 
+/** True when the card may be replaced: it is hidden, or a conversation on it has gone quiet. */
+const cardFree = (): boolean => !card?.isVisible() || (state.phase === 'voice' && !talking)
+
 function onSlackFound(drafts: Draft[], chat: SlackChat): void {
   waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
-  if (!card?.isVisible()) showWaiting()
+  if (cardFree()) showWaiting()
 }
 
 const myNames = (): string[] => [...(store.setting('names') ?? '').split(','), store.setting('slack.name') ?? '']
@@ -152,11 +158,14 @@ let speech = 0
 /** Stops the voice, and drops a voice line that is still being made. */
 /** The conversation on the card, and the promise it is about. Both end when the card closes. */
 let turns: Turn[] = []
+/** True from opening the microphone until nobody answers any more. */
+let talking = false
 let topic: string | null = null
 
 function quiet(): void {
   speech++
   listenNext = false
+  talking = false
   turns = []
   topic = null
   card?.webContents.send('quiet')
@@ -181,6 +190,7 @@ function talk(): void {
     // Stop the voice first, or Saathi would hear itself.
     speech++
     listenNext = false
+    talking = true
     card.webContents.send('hush')
     return card.webContents.send('listen')
   }
@@ -188,6 +198,7 @@ function talk(): void {
   keepSlackCard()
   setCard({ phase: 'voice', text: '' })
   placeCard(false)
+  talking = true
   card?.webContents.send('listen')
 }
 
@@ -200,6 +211,9 @@ function dropReminder(id: string): void {
 
 /** Closes a quiet conversation after a while. Anything new keeps it open. */
 function closeWhenIdle(): void {
+  talking = false
+  // Slack promises that arrived during the conversation.
+  if (state.phase === 'voice' && waiting.length) return void setTimeout(() => cardFree() && waiting.length && showWaiting(), 4000)
   const id = speech
   setTimeout(() => {
     if (id === speech && state.phase === 'voice') closeCard()
@@ -220,7 +234,10 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     const pending = store.list().filter((c) => c.status === 'pending')
     heard = await transcribe(key, wav, pending.map((c) => c.person))
     if (!current()) return null
-    if (!heard.text) return { heard: '', reply: 'I did not hear any words. Please try again.' }
+    if (!heard.text) {
+      closeWhenIdle()
+      return { heard: '', reply: 'I did not hear any words. Please try again.' }
+    }
     // With two reminders on screen, "this one" is not clear, so Saathi asks.
     const onScreen = state.phase === 'remind' && state.items.length === 1 ? state.items[0]!.id : null
     const showing = pending.some((c) => c.id === topic) ? topic : onScreen
@@ -236,19 +253,21 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     if (about) topic = about.id
     switch (command.intent) {
       case 'remember': {
-        origin = { source: 'typed', app: 'Voice', place: '' }
-        // Keep other languages in their own script, so reminders are spoken in that language.
-        const native = /^(hi|en)-/.test(heard.language) ? heard : await transcribe(key, wav, pending.map((c) => c.person), 'transcribe')
-        const drafts = await find(native.text)
+        // The user asked for this directly, so it is saved at once and read back to them.
+        const found = await newTask(key, heard.text, turns.slice(-3).map((t) => t.heard))
         if (!current()) return null
-        if (!drafts.length) {
-          english = 'I could not find a promise in that. Please say what, for whom and when.'
+        if (!found) {
+          english = 'Sure. Please tell me what you have to do, for whom and when.'
           break
         }
-        keepSlackCard()
-        const from = origin
-        setCard({ phase: 'found', text: native.text, drafts: drafts.map((d): Found => ({ ...d, ...from })) })
-        return null
+        // Other languages keep their own script, so the reminder is spoken in that language.
+        const quote = /^(hi|en)-/.test(heard.language) ? heard.text : (await transcribe(key, wav, [], 'transcribe')).text
+        if (!current()) return null
+        const isNew = store.add({ ...found, direction: 'mine', quote: quote.slice(0, 500), context: '', source: 'typed', app: 'Voice', place: '' })
+        const saved = store.list().find((c) => c.status === 'pending' && c.direction === 'mine' && c.action === found.action && c.person === found.person && c.dueAt === found.dueAt)
+        topic = saved?.id ?? null
+        english = `${isNew ? 'Okay, I have saved it.' : 'I already have this one.'} ${taskLine(found)}${found.dueAt ? '' : ' When do you want to finish it?'}`
+        break
       }
       case 'close':
         closeCard()
@@ -276,6 +295,17 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
       case 'about':
         english = englishLine(about!)
         break
+      case 'set_time': {
+        const dueAt = await spokenTime(key, heard.text)
+        if (!current()) return null
+        if (!dueAt) english = 'Sorry, I did not get the time. Please say the day and time again.'
+        else if (!store.update(command.id, { action: about!.action, person: about!.person, dueAt })) english = 'You already have the same promise for that time.'
+        else {
+          dropReminder(command.id)
+          english = `Okay, I have changed it. ${taskLine({ ...about!, dueAt })}`
+        }
+        break
+      }
       case 'set_person':
         english = store.update(command.id, { action: about!.action, person: command.person, dueAt: about!.dueAt })
           ? `Okay. I have noted that it is for ${command.person}.`
@@ -314,20 +344,30 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     }
     return { heard: heard.text, reply: reply.text }
   } catch (e) {
-    return current() ? { heard: heard.text, reply: friendlyError(e) } : null
+    if (!current()) return null
+    closeWhenIdle()
+    return { heard: heard.text, reply: friendlyError(e) }
   }
 }
 
 function checkReminders(): void {
-  // One card at a time. A reminder waits until the current card is answered.
-  if (muted() || card?.isVisible()) return
+  if (muted()) return
+  const more = state.phase === 'remind' && card?.isVisible() === true
+  // A found promise that nobody is touching goes back in the queue. Typing and talking are never interrupted.
+  const untouched = state.phase === 'found' && !card?.isFocused() && state.drafts.every((d) => d.source === 'slack')
+  if (talking || !(more || untouched || cardFree())) return
   const now = new Date()
   const items = store.list().flatMap((c): Reminder[] => {
     const stage = dueStage(c, store.schedule(c.id), now)
     return stage ? [{ ...c, stage }] : []
   })
   if (!items.length) return
-  before.clear()
+  if (!more) {
+    if (untouched) keepSlackCard()
+    run++
+    quiet()
+    before.clear()
+  }
   for (const r of items) {
     const old = store.schedule(r.id)
     before.set(r.id, old)
@@ -335,8 +375,11 @@ function checkReminders(): void {
     const late = r.dueAt !== null && new Date(r.dueAt) <= now
     store.setSchedule(r.id, { reminded: late ? 'late' : r.stage === 'snoozed' ? 'soon' : r.stage, snoozedUntil: null })
   }
-  setCard({ phase: 'remind', text: '', items })
-  placeCard(false)
+  // A new reminder joins the one already on screen.
+  const ids = new Set(items.map((r) => r.id))
+  const shown = more && state.phase === 'remind' ? state.items.filter((r) => !ids.has(r.id)) : []
+  setCard({ phase: 'remind', text: '', items: [...items, ...shown] })
+  if (!more) placeCard(false)
   const mode = voice()
   const first = items.find((r) => mode === 'all' || r.stage === 'soon' || r.stage === 'now' || r.stage === 'snoozed')
   // The card is already on screen, so a voice problem is only logged.
@@ -482,7 +525,10 @@ function registerIpc(): void {
   ipcMain.on('speech-ended', (event) => {
     if (event.sender !== card?.webContents || !listenNext) return
     listenNext = false
-    if ((state.phase === 'remind' || state.phase === 'voice') && card?.isVisible()) card.webContents.send('listen')
+    if ((state.phase === 'remind' || state.phase === 'voice') && card?.isVisible()) {
+      talking = true
+      card.webContents.send('listen')
+    }
   })
   ipcMain.on('voice-ended', (event) => {
     if (event.sender === card?.webContents) closeWhenIdle()

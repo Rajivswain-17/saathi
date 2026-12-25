@@ -136,16 +136,18 @@ export function speakerOf(quote: string, text: string): { mine: boolean; name: s
   return null
 }
 
+/** The model may reorder or respell words, so only half of them must be in the text. */
+export function mostlySaid(words: string, text: string): boolean {
+  const source = new Set(plain(text).split(' '))
+  const w = plain(words).split(' ').filter(Boolean)
+  return w.length > 0 && w.filter((x) => source.has(x)).length * 2 >= w.length
+}
+
 /** Checks the model's reply and drops anything that is not a usable promise. */
 export function parseReply(content: string, text: string): Draft[] {
   const { items } = Reply.parse(JSON.parse(content))
   const source = ` ${plain(text)} `
   const said = (words: string): boolean => plain(words) !== '' && source.includes(` ${plain(words)} `)
-  // The model may reorder or respell the deadline, so half of its words must be in the text.
-  const mostlySaid = (words: string): boolean => {
-    const w = plain(words).split(' ').filter(Boolean)
-    return w.length > 0 && w.filter((x) => said(x)).length * 2 >= w.length
-  }
   const seen = new Set<string>()
   return items.flatMap((i): Draft[] => {
     const action = i.action.trim()
@@ -166,7 +168,7 @@ export function parseReply(content: string, text: string): Draft[] {
         action: action.slice(0, 200),
         // A name that is not in the text was made up, so leave it blank for the user.
         person: said(person) && !ME.has(plain(person)) ? person.slice(0, 80) : '',
-        dueAt: mostlySaid(i.deadline_words) ? parseDue(i.due_date, i.due_time) : null,
+        dueAt: mostlySaid(i.deadline_words, text) ? parseDue(i.due_date, i.due_time) : null,
         quote: i.quote.trim().slice(0, 500),
         context
       }

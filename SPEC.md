@@ -12,7 +12,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 |---|---|
 | Catch | Slack automatically, in chats the user picks. Any other app: select text and press Ctrl+Shift+Space, or paste. Or say it by voice |
 | Understand | Task, person, deadline, and whether it is my promise or something I am waiting for. Unknown details stay blank |
-| Remember | Saved only after the user clicks Remember. Edit, snooze, search, delete |
+| Remember | Promises found in chats are saved only after the user clicks Remember. A task the user asks for by voice is saved at once and read back. Edit, snooze, search, delete |
 | Remind | Silent card first; voice only near the deadline. Snooze and mute |
 | Prepare | Email with a file from allowed folders. Changes by voice. Live steps and Cancel |
 | Approve | Nothing is sent without a clear yes to the exact email on screen. Any edit needs a new yes |
