@@ -1,6 +1,6 @@
 # Saathi roadmap
 
-**We are here: Phases 1 and 2 are complete, a day early. Next is Phase 3, step 3.1: speak to Saathi.**
+**We are here: Phase 3, step 3.2. Talking to Saathi is done. Next is Gmail.**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof | 0 of 7 |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof | 1 of 8 |
 | 4. Polish | 28 Dec | Reliable and good-looking | 1 of 6 |
 | 5. Show | 29 Dec | Installer, README, video | 0 of 4 |
 | 6. Submit | 30 Dec | Submitted early | 0 of 2 |
@@ -37,13 +37,14 @@
 
 ## Phase 3: Do and prove (27 Dec)
 
-- ⬜ 3.1 Speak to Saathi by holding a key, and after a reminder
+- ✅ 3.1 Talk with Saathi: after a reminder or with Ctrl+Alt+M, in a real conversation
 - ⬜ 3.2 Connect Gmail
 - ⬜ 3.3 Find the right file in folders you allow
 - ⬜ 3.4 Write the email, and change it by voice
 - ⬜ 3.5 Approve the exact email before it is sent
 - ⬜ 3.6 Send it, then check Gmail's Sent folder
 - ⬜ 3.7 Show live steps with Cancel
+- ⬜ 3.8 Interrupt Saathi while it speaks (after Gmail)
 
 **Finished when:** the whole demo works 3 times in a row.
 

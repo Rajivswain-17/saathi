@@ -13,8 +13,8 @@ export interface SlackApi {
   me(): Promise<{ id: string; team: string }>
   chats(): Promise<SlackChat[]>
   name(userId: string): Promise<string>
-  /** Messages after `after`, or up to and including `until`. Oldest first. */
-  history(chat: string, range: { after: string } | { until: string }, limit: number): Promise<Message[]>
+  /** Messages after `after`, up to and including `until`, or simply the newest ones. Oldest first. */
+  history(chat: string, range: { after: string } | { until: string } | 'newest', limit: number): Promise<Message[]>
 }
 
 export function slackApi(token: string, options?: ConstructorParameters<typeof WebClient>[1]): SlackApi {
@@ -50,7 +50,9 @@ export function slackApi(token: string, options?: ConstructorParameters<typeof W
     },
     async history(channel, range, limit) {
       const r = await web.conversations.history(
-        'after' in range ? { channel, oldest: range.after, limit } : { channel, latest: range.until, inclusive: true, limit }
+        range === 'newest' ? { channel, limit }
+          : 'after' in range ? { channel, oldest: range.after, limit }
+            : { channel, latest: range.until, inclusive: true, limit }
       )
       return (r.messages ?? [])
         // Joins, bots and edits are not people talking.
@@ -100,11 +102,18 @@ export async function checkChat(
     return []
   }
   const after = Number(last) * 1000 < now - 2 * DAY ? toTs(now - 2 * DAY) : last
-  const fresh = await api.history(chat.id, { after }, 50)
+  // One request brings both the new messages and the few before them.
+  const recent = await api.history(chat.id, 'newest', 20)
+  let fresh = recent.filter((m) => Number(m.ts) > Number(after))
+  let old = recent.slice(0, recent.length - fresh.length).slice(-6)
+  if (fresh.length && !old.length) {
+    // Many messages came at once, so ask for the ones that did not fit.
+    fresh = await api.history(chat.id, { after }, 50)
+    old = await api.history(chat.id, { until: after }, 6)
+  }
   const newest = fresh.at(-1)
   if (!newest) return []
 
-  const old = await api.history(chat.id, { until: after }, 6)
   const line = async (m: Message): Promise<string> =>
     `${m.user === me ? 'You' : safeName(await api.name(m.user))}: ${(await cleanText(m.text, api.name)).slice(0, 700)}`
   const freshLines = await Promise.all(fresh.map(line))

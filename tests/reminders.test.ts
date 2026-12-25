@@ -88,7 +88,7 @@ describe('spoken reminders', () => {
     const slack = { ...c, source: 'slack' as const }
     expect(englishLine(slack, at(17))).toMatch(/^You promised Priya on Slack yesterday to send report\. Please finish it by 6:00.pm today\.$/i)
     expect(englishLine({ ...c, action: 'Call Priya', dueAt: null }, at(17))).toBe('You promised yesterday to call Priya.')
-    expect(englishLine({ ...c, person: '' }, at(19))).toMatch(/The deadline was 6:00.pm today\. You have not told me who it is for\.$/i)
+    expect(englishLine({ ...c, person: '' }, at(19))).toMatch(/It is late, the deadline was today at 6:00.pm\. You have not told me who it is for\.$/i)
     expect(englishLine({ ...slack, direction: 'waiting' }, at(17))).toMatch(/^Priya promised you on Slack yesterday to send report\./)
   })
   it('says the deadline in words', () => {

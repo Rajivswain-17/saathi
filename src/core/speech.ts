@@ -1,5 +1,5 @@
 import { SarvamAIClient } from 'sarvamai'
-import { due, spokenDue } from './format'
+import { due, spokenDue, spokenLate } from './format'
 import { localDateTime } from './time'
 import type { Commitment } from './types'
 
@@ -46,23 +46,42 @@ export function englishLine(c: Commitment, now = new Date()): string {
   const where = c.source === 'slack' ? ' on Slack' : ''
   const made = /^(Today|Yesterday),/.exec(due(localDateTime(new Date(c.createdAt)), now).text)?.[1]?.toLowerCase()
   const day = made ? ` ${made}` : ''
-  const deadline = c.dueAt ? (new Date(c.dueAt) < now ? ` The deadline was ${spokenDue(c.dueAt, now).replace(/^by /, '')}.` : ` ${c.direction === 'mine' ? 'Please finish it' : 'It should come'} ${spokenDue(c.dueAt, now)}.`) : ''
+  const deadline = !c.dueAt ? '' : new Date(c.dueAt) < now ? ` ${spokenLate(c.dueAt, now)}` : ` ${c.direction === 'mine' ? 'Please finish it' : 'It should come'} ${spokenDue(c.dueAt, now)}.`
   if (c.direction === 'waiting') return `${c.person || 'Someone'} promised you${where}${day} to ${verb}.${deadline}`
   const to = c.person && !named ? ` ${c.person}` : ''
   return `You promised${to}${where}${day} to ${verb}.${deadline}${c.person ? '' : ' You have not told me who it is for.'}`
 }
 
-export async function writeLine(client: SarvamAIClient, c: Commitment): Promise<Line> {
-  const language = languageOf(c.quote || c.action)
-  const english = englishLine(c)
-  if (language === 'en-IN') return { language, text: english }
+/**
+ * Says an English sentence the way people really talk, for example Hinglish and not textbook Hindi.
+ * `letters: 'english'` writes it as people type it, for reading. Bulbul speaks the native script better.
+ */
+async function everyday(client: SarvamAIClient, english: string, language: Language, letters: 'native' | 'english'): Promise<string> {
   const { translated_text: text } = await client.text.translate(
-    { model: 'sarvam-translate:v1', input: english, source_language_code: 'en-IN', target_language_code: language },
+    {
+      model: 'mayura:v1',
+      mode: 'code-mixed',
+      input: english,
+      source_language_code: 'en-IN',
+      target_language_code: language,
+      // Matches Saathi's voice, as in "remind kar dunga".
+      speaker_gender: 'Male',
+      ...(letters === 'english' ? { output_script: 'roman' as const } : {})
+    },
     { timeoutInSeconds: 15, maxRetries: 1 }
   )
+  return text
+}
+
+export async function inLanguage(client: SarvamAIClient, english: string, language: Language): Promise<Line> {
+  if (language === 'en-IN') return { language, text: english }
+  const text = await everyday(client, english, language, 'native')
   if (!LANGUAGES[language].script.test(text)) throw new Error('The translation was not usable.')
   return { language, text }
 }
+
+export const writeLine = (client: SarvamAIClient, c: Commitment): Promise<Line> =>
+  inLanguage(client, englishLine(c), languageOf(c.quote || c.action))
 
 /** Returns a WAV file as base64. */
 export async function speak(client: SarvamAIClient, line: Line): Promise<string> {
@@ -78,4 +97,15 @@ export async function speak(client: SarvamAIClient, line: Line): Promise<string>
 export async function sayReminder(apiKey: string, c: Commitment): Promise<string> {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   return speak(client, await writeLine(client, c).catch((): Line => ({ language: 'en-IN', text: englishLine(c) })))
+}
+
+/** Answers in the language the user just spoke. The text comes back too, for the card. */
+export async function sayReply(apiKey: string, english: string, heard: { text: string; language: string }): Promise<{ text: string; audio: () => Promise<string> }> {
+  const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
+  const spoken = heard.language in LANGUAGES ? (heard.language as Language) : languageOf(heard.text)
+  const [line, text] = await Promise.all([
+    inLanguage(client, english, spoken).catch((): Line => ({ language: 'en-IN', text: english })),
+    spoken === 'en-IN' ? english : everyday(client, english, spoken, 'english').catch(() => english)
+  ])
+  return { text, audio: () => speak(client, line) }
 }

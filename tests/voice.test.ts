@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search } from '../src/core/voice'
+import { SpeechGate, toWav } from '../src/renderer/src/mic'
+import type { Commitment } from '../src/core/types'
+
+const make = (id: string, action: string, person: string): Commitment => ({
+  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', status: 'pending', createdAt: '2026-12-26T04:00:00Z'
+})
+const A = make('a', 'Send invoice', 'Bapuni')
+const B = make('b', 'Call Priya', 'Priya')
+const say = (intent: string, named = '', number = 0, minutes = 0, person = ''): string => JSON.stringify({ intent, named, number, person, minutes })
+
+describe('voice commands', () => {
+  it('acts on the promise the user named', () => {
+    expect(parseCommand(say('done', 'प्रिया', 2), 'प्रिया वाला हो गया', [A, B], 'a')).toEqual({ intent: 'done', id: 'b' })
+    expect(parseCommand(say('snooze', 'invoice', 1, 30), 'invoice baad mein', [A, B], null)).toEqual({ intent: 'snooze', id: 'a', minutes: 30 })
+  })
+  it('uses the reminder on screen when nothing was named, whatever the model says', () => {
+    expect(parseCommand(say('done', '', 2), 'ho gaya', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('write_email', 'उसके लिए', 2), 'उसके लिए मेल बनाओ', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+  })
+  it('notes who a promise is for, only with a name the user said', () => {
+    expect(parseCommand(say('set_person', '', 0, 0, 'Priya'), 'wo Priya ke liye hai', [A, B], 'a')).toEqual({ intent: 'set_person', id: 'a', person: 'Priya' })
+    expect(parseCommand(say('set_person', 'Amit', 0, 0, 'Amit'), 'wo Amit ke liye hai', [A, B], 'a')).toEqual({ intent: 'set_person', id: 'a', person: 'Amit' })
+    expect(parseCommand(say('set_person', '', 0, 0, 'Amit'), 'wo Priya ke liye hai', [A, B], 'a')).toEqual({ intent: 'unclear' })
+  })
+  it('trusts the words that were said over the model', () => {
+    expect(parseCommand(say('done'), 'Invoice ho gaya', [A, B], 'b')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done', 'Priya', 1), 'Priya wala ho gaya', [A, B], 'a')).toEqual({ intent: 'done', id: 'b' })
+    const C = make('c', 'Send invoice', 'Rahul')
+    expect(parseCommand(say('done'), 'invoice ho gaya', [A, C], null)).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done'), 'Rahul wala invoice ho gaya', [A, C], null)).toEqual({ intent: 'done', id: 'c' })
+  })
+  it('asks instead of guessing', () => {
+    expect(parseCommand(say('done', 'Priya', 2), 'प्रिया वाला हो गया', [A, B], 'a')).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done', 'Bapuni', 1), 'बापुनी वाला हो गया', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done', '', 1), 'ho gaya', [A, B], null)).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done', 'report', 0), 'report ho gaya', [A, B], 'a')).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done'), 'ho gaya', [], null)).toEqual({ intent: 'which' })
+  })
+  it('uses the only promise, and safe snooze times', () => {
+    expect(parseCommand(say('done'), 'ho gaya', [A], null)).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('snooze'), 'baad mein', [A], 'a')).toMatchObject({ minutes: 10 })
+    expect(parseCommand(say('snooze', '', 0, 999999), 'baad mein', [A], 'a')).toMatchObject({ minutes: 10080 })
+  })
+  it('says what to do first, from the real time', () => {
+    const now = new Date(2026, 11, 26, 10)
+    const at = (id: string, dueAt: string | null): Commitment => ({ ...make(id, `Send ${id}`, 'Priya'), dueAt })
+    const soon = at('soon', '2026-12-26T13:00'), later = at('later', '2026-12-28T09:00'), late = at('late', '2026-12-25T19:45'), none = at('none', null)
+    expect(nextLine([later, none, soon], now)).toMatchObject({ id: 'soon', text: expect.stringMatching(/^This one has the nearest deadline\. You have to send soon to Priya by 1:00.pm today\. You have about 3 hours left\.$/i) })
+    expect(nextLine([later, soon, late], now)).toMatchObject({ id: 'late', text: expect.stringMatching(/^Do this one first, because it is already late\. .*send late .*After that, .*send soon/) })
+    expect(nextLine([none], now).id).toBe('none')
+    expect(nextLine([], now).id).toBeNull()
+  })
+  it('searches the promises exactly', () => {
+    const now = new Date(2026, 11, 26, 20)
+    const other: Commitment = { ...make('w', 'Send offer', 'Neha'), direction: 'waiting', dueAt: '2026-12-27T09:00' }
+    const all = [A, B, other]
+    const any = { who_does_it: 'any' as const, person: '', only_late: false, date: '' }
+    const ids = (f: object): string[] => search(all, { ...any, ...f }, now).map((c) => c.id)
+    expect(ids({})).toEqual(['a', 'b', 'w'])
+    expect(ids({ person: 'bapuni' })).toEqual(['a'])
+    expect(ids({ who_does_it: 'other_person' })).toEqual(['w'])
+    expect(ids({ only_late: true })).toEqual(['a', 'b'])
+    expect(ids({ date: '2026-12-27' })).toEqual(['w'])
+  })
+  it('answers questions only from saved facts', () => {
+    const now = new Date(2026, 11, 26, 10)
+    expect(answerLine([], now)).toBe('I found no pending promise like that.')
+    expect(answerLine([A, { ...B, direction: 'waiting' }], now)).toMatch(/^I found 2\. You have to send invoice to Bapuni by .* Priya has to call Priya for you by /)
+    expect(parseCommand(say('about'), 'which one should I finish', [A, B], null)).toEqual({ intent: 'ask' })
+  })
+  it('reads out what is pending', () => {
+    const now = new Date(2026, 11, 26, 10)
+    expect(pendingLine([], now)).toBe('You have no pending promises.')
+    const all = [A, B, make('c', 'Send list', 'Amit'), make('d', 'Pay bill', ''), make('e', 'Book ticket', '')]
+    expect(pendingLine(all, now)).toMatch(/^You have 5 pending promises\. You have to send invoice to Bapuni by 6:00.pm today\. .*There are 2 more\. Do you want to hear them\?$/i)
+    expect(pendingLine(all, now, 3)).toMatch(/^Here are the next 2\. You have to pay bill .* You have to book ticket by 6:00.pm today\.$/i)
+    expect(parseCommand(say('list'), 'Aur do aur kya kya hai, thoda batayenge?', all, null)).toEqual({ intent: 'more' })
+    expect(parseCommand(say('ask'), 'Aaj mera kya pending hai?', all, null)).toEqual({ intent: 'list' })
+    expect(parseCommand(say('list'), 'Aaj mera kya pending hai?', all, null)).toEqual({ intent: 'list' })
+    expect(pendingLine([A], new Date(2026, 11, 27, 10))).toMatch(/^You have one pending promise\. You have to send invoice to Bapuni\. It is late, the deadline was yesterday at 6:00.pm\.$/i)
+    expect([minutesText(1), minutesText(30), minutesText(60), minutesText(120)]).toEqual(['1 minute', '30 minutes', '1 hour', '2 hours'])
+  })
+})
+
+describe('a task told by voice', () => {
+  const t = { action: 'send invoice', person: 'Priya', deadline_words: 'kal', due_date: '2026-12-27', due_time: '18:00' }
+  it('keeps what was said, also from the sentence before', () => {
+    expect(parseTask(JSON.stringify(t), 'Yaad rakhna, kal Priya ko invoice bhejna hai', [])).toEqual({ action: 'Send invoice', person: 'Priya', dueAt: '2026-12-27T18:00' })
+    expect(parseTask(JSON.stringify(t), 'promise mein add kar do', ['kal Priya ko invoice bhejna hai'])).toMatchObject({ person: 'Priya', dueAt: '2026-12-27T18:00' })
+  })
+  it('drops details that nobody said', () => {
+    expect(parseTask(JSON.stringify({ ...t, action: '', deadline_words: '' }), 'kal shaam tak', [], true)).toMatchObject({ dueAt: '2026-12-27T18:00' })
+    expect(parseTask(JSON.stringify(t), 'invoice bhejna hai', [])).toEqual({ action: 'Send invoice', person: '', dueAt: null })
+    expect(parseTask(JSON.stringify({ ...t, action: ' ' }), 'yaad rakhna', [])).toBeNull()
+  })
+})
+
+describe('knowing when the user has finished', () => {
+  const run = (gate: SpeechGate, loudness: number, ms: number): string => {
+    let r = 'wait'
+    for (let t = 0; t < ms && r === 'wait'; t += 64) r = gate.hear(loudness, 64)
+    return r
+  }
+  it('closes after 8 seconds of silence', () => {
+    const g = new SpeechGate()
+    expect(run(g, 0.003, 7800)).toBe('wait')
+    expect(run(g, 0.003, 400)).toBe('silent')
+  })
+  it('waits through a short pause, then stops', () => {
+    const g = new SpeechGate()
+    expect(run(g, 0.1, 1000)).toBe('wait')
+    expect(run(g, 0.003, 900)).toBe('wait')
+    expect(run(g, 0.1, 500)).toBe('wait')
+    expect(run(g, 0.003, 1500)).toBe('done')
+  })
+  it('ignores a click, and never records for more than 25 seconds', () => {
+    const g = new SpeechGate()
+    run(g, 0.3, 64)
+    expect(g.spoke).toBe(false)
+    expect(run(new SpeechGate(), 0.1, 26_000)).toBe('done')
+  })
+  it('writes a WAV file', () => {
+    const w = toWav([new Float32Array([0, 1, -1])])
+    expect(w.length).toBe(50)
+    expect(new TextDecoder().decode(w.slice(0, 4))).toBe('RIFF')
+    expect(new DataView(w.buffer).getInt16(46, true)).toBe(32767)
+  })
+})

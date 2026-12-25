@@ -31,10 +31,20 @@ export function countdown(value: string | null, now = new Date()): string {
   return minutes > 0 ? `in ${text}` : `${text} ago`
 }
 
+const dayAndTime = (value: string, now: Date): { day: string; time: string } => {
+  const [, day = '', time = ''] = /^(.*), ([^,]+)$/.exec(due(value, now).text) ?? []
+  return { day: /^(Today|Tomorrow|Yesterday)$/.test(day) ? day.toLowerCase() : `on ${day}`, time }
+}
+
 /** The deadline as words for a spoken reminder, such as `by 6:00 pm today`. */
 export function spokenDue(value: string | null, now = new Date()): string {
   if (!value) return 'no deadline'
-  const { text } = due(value, now)
-  const [, day = '', time = ''] = /^(.*), ([^,]+)$/.exec(text) ?? []
-  return `by ${time} ${/^(Today|Tomorrow|Yesterday)$/.test(day) ? day.toLowerCase() : `on ${day}`}`
+  const { day, time } = dayAndTime(value, now)
+  return `by ${time} ${day}`
+}
+
+/** Says clearly that a deadline is over. "Kal" alone can mean yesterday or tomorrow. */
+export function spokenLate(value: string, now = new Date()): string {
+  const { day, time } = dayAndTime(value, now)
+  return `It is late, the deadline was ${day} at ${time}.`
 }

@@ -163,3 +163,18 @@ article .reminder-buttons { margin-top: 10px; }
 .card .reminder-buttons button { padding-inline: 8px; font-size: 14px; }
 .working { margin-bottom: 20px; height: 5px; padding: 0 !important; border-radius: 3px; background: linear-gradient(90deg,var(--yellow) 30%,var(--coral) 50%,var(--yellow) 70%) 0 / 300% 100%; }
 @keyframes slide { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* Talking to Saathi */
+.chat { display: grid; gap: 10px; padding-bottom: 20px; }
+.turns { display: grid; gap: 10px; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.turns:empty { display: none; }
+.turns > div { display: grid; gap: 6px; }
+.turns p { width: fit-content; max-width: 88%; padding: 7px 12px; border: 1px solid; border-radius: 15px; }
+.turns .mine { justify-self: end; background: var(--yellow); border-bottom-right-radius: 3px; }
+.turns .reply { border-bottom-left-radius: 3px; font-weight: 500; }
+.talk { display: flex; align-items: center; gap: 10px; border: 1px solid; border-radius: 16px; background: var(--yellow); padding: 8px 12px; }
+.talk .plush { width: 34px; }
+.talk button { min-height: 34px; padding: 3px 14px; }
+.talk .again { margin-left: auto; }
+.level { flex: 1; height: 8px; border: 1px solid; border-radius: 8px; overflow: hidden; background: var(--paper); }
+.level i { display: block; height: 100%; background: var(--coral); }

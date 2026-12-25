@@ -14,7 +14,7 @@ function setup(messages: Message[]) {
     chats: async () => [DM],
     name: async (id) => NAMES[id] ?? 'Someone',
     history: async (_, range, limit) =>
-      'after' in range ? messages.filter((m) => Number(m.ts) > Number(range.after)).slice(-limit)
+      range === 'newest' ? messages.slice(-limit) : 'after' in range ? messages.filter((m) => Number(m.ts) > Number(range.after)).slice(-limit)
         : messages.filter((m) => Number(m.ts) <= Number(range.until)).slice(-limit)
   }
   const map = new Map<string, string>()
@@ -35,6 +35,12 @@ describe('checking a Slack chat', () => {
     expect(got).toMatchObject([{ person: 'Bapuni' }])
     expect(await checkChat(s.api, 'U1', DM, s.cursors, find, NOW + 180_000)).toEqual([])
     expect(s.seen).toHaveLength(1)
+  })
+  it('reads every message when many came at once', async () => {
+    const s = setup(Array.from({ length: 30 }, (_, i) => ({ ts: ts(i + 1), user: 'U2', text: `m${i}` })))
+    s.cursors.set('D1', ts(0))
+    await checkChat(s.api, 'U1', DM, s.cursors, async (t) => (s.seen.push(t), []), NOW + 60 * 60_000)
+    expect(s.seen[0]!.split('\n')).toHaveLength(30)
   })
   it('drops promises that were only in the older context', async () => {
     const s = setup([{ ts: ts(-5), user: 'U1', text: 'invoice bhej dunga' }, { ts: ts(1), user: 'U2', text: 'thanks' }])

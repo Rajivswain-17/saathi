@@ -4,14 +4,18 @@ import type { SlackApi } from '../core/slack'
 import type { Draft, SlackChat, SlackInfo } from '../core/types'
 import { deleteSecret, loadSecret, saveSecret } from './secrets'
 
-// One chat per step keeps Saathi near 24 requests a minute, however many chats are chosen.
-const STEP_MS = 2500
+// One chat per step. 40 requests a minute stays under Slack's limit of 50, however many chats are chosen.
+const STEP_MS = 1500
+// A chat where people are talking right now is checked every second step.
+const ACTIVE_MS = 2 * 60_000
 
 export class SlackService {
   private api: SlackApi | null = null
   private me = ''
   private timer: NodeJS.Timeout | null = null
   private turn = 0
+  private steps = 0
+  private active: { id: string; at: number } | null = null
   private info: SlackInfo = { state: 'off', team: '', message: '' }
 
   constructor(
@@ -110,16 +114,18 @@ export class SlackService {
   private next(wait = STEP_MS): void {
     const api = this.api
     this.timer = setTimeout(async () => {
+      const began = Date.now()
       const delay = await this.step(api!)
       // Skip if Slack was disconnected or reconnected during the check.
-      if (this.api === api) this.next(delay)
+      if (this.api === api) this.next(Math.max(100, delay - (Date.now() - began)))
     }, wait)
   }
 
   private async step(api: SlackApi): Promise<number> {
     if (this.paused()) return STEP_MS
     const chats = this.chosen()
-    const chat = chats[this.turn++ % Math.max(chats.length, 1)]
+    const busy = this.active && Date.now() - this.active.at < ACTIVE_MS ? chats.find((c) => c.id === this.active!.id) : undefined
+    const chat = busy && this.steps++ % 2 === 0 ? busy : chats[this.turn++ % Math.max(chats.length, 1)]
     if (!chat) return STEP_MS
     let analysing = false
     try {
@@ -129,6 +135,7 @@ export class SlackService {
       }
       const drafts = await checkChat(api, this.me, chat, cursors, (text, now) => {
         analysing = true
+        this.active = { id: chat.id, at: Date.now() }
         return this.find(text, now)
       })
       const wanted = !this.paused() && this.chosen().some((c) => c.id === chat.id)
@@ -138,7 +145,7 @@ export class SlackService {
     } catch (e) {
       // The chat's place is not moved on, so the same messages are tried again later.
       if (this.api === api) this.set({ ...this.info, state: 'error', message: analysing ? this.explain(e) : slackError(e) })
-      return 30_000
+      return analysing ? 8_000 : 30_000
     }
   }
 }
