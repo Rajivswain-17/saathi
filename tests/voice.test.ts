@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import { minutesText, parseCommand, pendingLine } from '../src/core/voice'
+import { SpeechGate, toWav } from '../src/renderer/src/mic'
+import type { Commitment } from '../src/core/types'
+
+const make = (id: string, action: string, person: string): Commitment => ({
+  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', status: 'pending', createdAt: '2026-12-26T04:00:00Z'
+})
+const A = make('a', 'Send invoice', 'Bapuni')
+const B = make('b', 'Call Priya', 'Priya')
+const say = (intent: string, named = '', number = 0, minutes = 0): string => JSON.stringify({ intent, named, number, minutes })
+
+describe('voice commands', () => {
+  it('acts on the promise the user named', () => {
+    expect(parseCommand(say('done', 'प्रिया', 2), 'प्रिया वाला हो गया', [A, B], 'a')).toEqual({ intent: 'done', id: 'b' })
+    expect(parseCommand(say('snooze', 'invoice', 1, 30), 'invoice baad mein', [A, B], null)).toEqual({ intent: 'snooze', id: 'a', minutes: 30 })
+  })
+  it('uses the reminder on screen when nothing was named, whatever the model says', () => {
+    expect(parseCommand(say('done', '', 2), 'ho gaya', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('write_email', 'उसके लिए', 2), 'उसके लिए मेल बनाओ', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+  })
+  it('asks instead of guessing', () => {
+    expect(parseCommand(say('done', 'Priya', 2), 'प्रिया वाला हो गया', [A, B], 'a')).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done', 'Bapuni', 1), 'बापुनी वाला हो गया', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done', '', 1), 'ho gaya', [A, B], null)).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done', 'report', 0), 'report ho gaya', [A, B], 'a')).toEqual({ intent: 'which' })
+    expect(parseCommand(say('done'), 'ho gaya', [], null)).toEqual({ intent: 'which' })
+  })
+  it('uses the only promise, and safe snooze times', () => {
+    expect(parseCommand(say('done'), 'ho gaya', [A], null)).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('snooze'), 'baad mein', [A], 'a')).toMatchObject({ minutes: 10 })
+    expect(parseCommand(say('snooze', '', 0, 999999), 'baad mein', [A], 'a')).toMatchObject({ minutes: 10080 })
+  })
+  it('reads out what is pending', () => {
+    const now = new Date(2026, 11, 26, 10)
+    expect(pendingLine([], now)).toBe('You have no pending promises.')
+    expect(pendingLine([A, B, A, A], now)).toMatch(/^You have 4 pending promises\. Send invoice for Bapuni, by 6:00.pm today\. Call Priya, by .* And 1 more\.$/i)
+    expect([minutesText(1), minutesText(30), minutesText(60), minutesText(120)]).toEqual(['1 minute', '30 minutes', '1 hour', '2 hours'])
+  })
+})
+
+describe('knowing when the user has finished', () => {
+  const run = (gate: SpeechGate, loudness: number, ms: number): string => {
+    let r = 'wait'
+    for (let t = 0; t < ms && r === 'wait'; t += 64) r = gate.hear(loudness, 64)
+    return r
+  }
+  it('closes after 8 seconds of silence', () => {
+    const g = new SpeechGate()
+    expect(run(g, 0.003, 7800)).toBe('wait')
+    expect(run(g, 0.003, 400)).toBe('silent')
+  })
+  it('waits through a short pause, then stops', () => {
+    const g = new SpeechGate()
+    expect(run(g, 0.1, 1000)).toBe('wait')
+    expect(run(g, 0.003, 900)).toBe('wait')
+    expect(run(g, 0.1, 500)).toBe('wait')
+    expect(run(g, 0.003, 1500)).toBe('done')
+  })
+  it('ignores a click, and never records for more than 25 seconds', () => {
+    const g = new SpeechGate()
+    run(g, 0.3, 64)
+    expect(g.spoke).toBe(false)
+    expect(run(new SpeechGate(), 0.1, 26_000)).toBe('done')
+  })
+  it('writes a WAV file', () => {
+    const w = toWav([new Float32Array([0, 1, -1])])
+    expect(w.length).toBe(50)
+    expect(new TextDecoder().decode(w.slice(0, 4))).toBe('RIFF')
+    expect(new DataView(w.buffer).getInt16(46, true)).toBe(32767)
+  })
+})

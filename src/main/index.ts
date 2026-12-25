@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, session, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -6,7 +6,8 @@ import icon from '../../assets/icon.png?asset'
 import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
-import { sayReminder } from '../core/speech'
+import { sayReminder, sayReply } from '../core/speech'
+import { minutesText, pendingLine, transcribe, understand } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
@@ -14,6 +15,7 @@ import { closeSelection, readSelection } from './selection'
 import { SlackService } from './slack'
 
 const SHORTCUT = 'Control+Shift+Space'
+const TALK_SHORTCUT = 'Control+Alt+Space'
 
 let store: Store
 let slack: SlackService
@@ -24,8 +26,11 @@ let home: BrowserWindow | null = null
 let card: BrowserWindow | null = null
 let quitting = false
 let shortcutOk = false
+let talkOk = false
+/** True while a spoken reminder should be followed by listening. */
+let listenNext = false
 let state: CardState = { phase: 'input', reason: '', text: '' }
-let origin: { source: Source; app: string } = { source: 'typed', app: '' }
+let origin: { source: Source; app: string; place: string } = { source: 'typed', app: '', place: '' }
 let run = 0
 
 function load(win: BrowserWindow, view: 'home' | 'card'): void {
@@ -144,15 +149,136 @@ let speech = 0
 /** Stops the voice, and drops a voice line that is still being made. */
 function quiet(): void {
   speech++
+  listenNext = false
   card?.webContents.send('quiet')
 }
 
-async function say(c: Commitment): Promise<void> {
+async function say(c: Commitment, thenListen = false): Promise<void> {
   const id = ++speech
+  listenNext = false
   const key = loadSecret('sarvam')
   if (!key) throw new Error('Add your Sarvam API key in Settings first.')
   const audio = await sayReminder(key, c)
-  if (id === speech) card?.webContents.send('speak', audio)
+  if (id !== speech) return
+  listenNext = thenListen
+  card?.webContents.send('speak', audio)
+}
+
+const autoListen = (): boolean => store.setting('listen.auto') !== '0'
+
+/** Opens the microphone from the shortcut. Keeps a reminder on screen, so "this one" has a meaning. */
+function talk(): void {
+  if (state.phase === 'voice' && card?.isVisible()) return card.webContents.send('listen')
+  if (state.phase === 'remind' && card?.isVisible()) {
+    // Stop the voice first, or Saathi would hear itself.
+    speech++
+    listenNext = false
+    card.webContents.send('hush')
+    return card.webContents.send('listen')
+  }
+  run++
+  keepSlackCard()
+  setCard({ phase: 'voice', text: '' })
+  placeCard(false)
+  card?.webContents.send('listen')
+}
+
+/** Does what the user said. Returns what to show, or null if the card has moved on. */
+async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null> {
+  const id = ++speech
+  listenNext = false
+  const at = run
+  // The card may be closed while Sarvam is thinking. Then nothing must happen.
+  const current = (): boolean => id === speech && at === run && card?.isVisible() === true
+  let heard = { text: '', language: '' }
+  try {
+    const key = loadSecret('sarvam')
+    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+    const pending = store.list().filter((c) => c.status === 'pending')
+    heard = await transcribe(key, wav, pending.map((c) => c.person))
+    if (!current()) return null
+    if (!heard.text) return { heard: '', reply: 'I did not hear any words. Please try again.' }
+    // With two reminders on screen, "this one" is not clear, so Saathi asks.
+    const showing = state.phase === 'remind' && state.items.length === 1 ? state.items[0]!.id : null
+    // Reminders on screen come first, then the user's own promises by deadline.
+    const shown = new Set(state.phase === 'remind' ? state.items.map((r) => r.id) : [])
+    const list = [...pending.filter((c) => shown.has(c.id)), ...pending.filter((c) => !shown.has(c.id))].slice(0, 30)
+    const command = await understand(key, heard.text, list, showing)
+    if (!current()) return null
+
+    let english = ''
+    let after = (): void => undefined
+    const task = 'id' in command ? (list.find((c) => c.id === command.id)?.action ?? '') : ''
+    switch (command.intent) {
+      case 'remember': {
+        origin = { source: 'typed', app: 'Voice', place: '' }
+        // Keep other languages in their own script, so reminders are spoken in that language.
+        const native = /^(hi|en)-/.test(heard.language) ? heard : await transcribe(key, wav, pending.map((c) => c.person), 'transcribe')
+        const drafts = await find(native.text)
+        if (!current()) return null
+        if (!drafts.length) {
+          english = 'I could not find a promise in that. Please say what, for whom and when.'
+          break
+        }
+        keepSlackCard()
+        const from = origin
+        setCard({ phase: 'found', text: native.text, drafts: drafts.map((d): Found => ({ ...d, ...from })) })
+        return null
+      }
+      case 'close':
+        closeCard()
+        return null
+      case 'done':
+        store.setStatus(command.id, 'done')
+        english = `Great. "${task}" is marked as done.`
+        after = () => answered(command.id)
+        break
+      case 'snooze':
+      case 'snooze_tomorrow': {
+        const until = command.intent === 'snooze' ? new Date(Date.now() + command.minutes * 60_000).toISOString() : snoozeTime('tomorrow', new Date())
+        store.setSchedule(command.id, { ...store.schedule(command.id), snoozedUntil: until })
+        english = command.intent === 'snooze' ? `Okay. I will remind you in ${minutesText(command.minutes)}.` : 'Okay. I will remind you tomorrow at 9 in the morning.'
+        after = () => answered(command.id)
+        break
+      }
+      case 'list':
+        english = pendingLine(pending.filter((c) => c.direction === 'mine'))
+        break
+      case 'write_email':
+        english = 'I cannot write emails yet. That is coming soon.'
+        break
+      case 'which':
+        english = 'Which promise do you mean? Please say the name or the task.'
+        break
+      case 'unclear':
+        english = 'Sorry, I did not understand that. Please say it again.'
+    }
+    changed()
+    const reply = await sayReply(key, english, heard)
+    if (!current()) return null
+    // Shown first, spoken a moment later. The card then moves on by itself.
+    const finish = (ms: number): void => void setTimeout(() => {
+      if (!current()) return
+      after()
+      if (state.phase === 'voice') closeCard()
+    }, ms)
+    if (voice() === 'off') finish(4000)
+    else {
+      reply.audio().then(
+        (audio) => {
+          if (!current()) return
+          card?.webContents.send('speak', audio)
+          // 16-bit mono WAV: the length follows from the size and the sample rate.
+          const bytes = Buffer.from(audio, 'base64')
+          finish((bytes.length / 2 / bytes.readUInt32LE(24)) * 1000 + 1200)
+        },
+        () => finish(4000)
+      )
+    }
+    return { heard: heard.text, reply: reply.text }
+  } catch (e) {
+    return current() ? { heard: heard.text, reply: friendlyError(e) } : null
+  }
 }
 
 function checkReminders(): void {
@@ -177,7 +303,7 @@ function checkReminders(): void {
   const mode = voice()
   const first = items.find((r) => mode === 'all' || r.stage === 'soon' || r.stage === 'now' || r.stage === 'snoozed')
   // The card is already on screen, so a voice problem is only logged.
-  if (mode !== 'off' && first) say(first).catch((e: unknown) => console.error('Reminder voice failed:', friendlyError(e)))
+  if (mode !== 'off' && first) say(first, autoListen()).catch((e: unknown) => console.error('Reminder voice failed:', friendlyError(e)))
 }
 
 /** Removes one promise from the reminder card, and closes the card after the last one. */
@@ -210,6 +336,7 @@ function buildMenu(): void {
     Menu.buildFromTemplate([
       { label: 'Open Saathi', click: showHome },
       { label: 'Add a promise', click: () => openInput('') },
+      { label: 'Talk to Saathi', click: talk },
       { type: 'separator' },
       { label: 'Mute reminders today', type: 'checkbox', checked: muted(), click: (i) => mute(i.checked) },
       { label: 'Pause Slack', type: 'checkbox', checked: slack.paused(), click: (i) => pauseSlack(i.checked) },
@@ -232,7 +359,7 @@ async function analyse(text: string): Promise<void> {
   let next: CardState
   try {
     const from = origin
-    const drafts = (await find(text)).map((d): Found => ({ ...d, ...from, place: '' }))
+    const drafts = (await find(text)).map((d): Found => ({ ...d, ...from }))
     next = drafts.length ? { phase: 'found', text, drafts } : { phase: 'none', text }
   } catch (e) {
     next = { phase: 'error', text, message: friendlyError(e) }
@@ -244,7 +371,7 @@ async function analyse(text: string): Promise<void> {
 function openInput(reason: string): void {
   run++
   keepSlackCard()
-  origin = { source: 'typed', app: '' }
+  origin = { source: 'typed', app: '', place: '' }
   setCard({ phase: 'input', reason, text: '' })
   placeCard(true)
 }
@@ -253,7 +380,7 @@ function onShortcut(): void {
   const picked = readSelection()
   if (!picked) return openInput('Saathi could not read a selection there. Paste the message here.')
   keepSlackCard()
-  origin = { source: 'shortcut', app: picked.app }
+  origin = { source: 'shortcut', app: picked.app, place: '' }
   placeCard(false)
   void analyse(picked.text)
 }
@@ -315,6 +442,19 @@ function registerIpc(): void {
     store.setSetting('voice', z.enum(['off', 'important', 'all']).parse(mode))
     changed()
   })
+  ipcMain.on('speech-ended', (event) => {
+    if (event.sender !== card?.webContents || !listenNext) return
+    listenNext = false
+    if (state.phase === 'remind' && card?.isVisible()) card.webContents.send('listen')
+  })
+  ipcMain.on('voice-ended', (event) => {
+    if (event.sender === card?.webContents && state.phase === 'voice') closeCard()
+  })
+  handle('voice-command', (wav) => voiceCommand(z.instanceof(Uint8Array).refine((w) => w.length > 44 && w.length < 1_500_000).parse(wav)))
+  handle('set-auto-listen', (on) => {
+    store.setSetting('listen.auto', z.boolean().parse(on) ? null : '0')
+    changed()
+  })
   handle('set-names', (names) => {
     store.setSetting('names', z.string().max(200).parse(names).trim() || null)
     changed()
@@ -332,7 +472,7 @@ function registerIpc(): void {
     }
   })
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), talkShortcut: 'Ctrl+Alt+Space', talkOk, names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -388,9 +528,15 @@ else {
     store = new Store(join(app.getPath('userData'), 'saathi.sqlite'))
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     registerIpc()
+    // Only the card may use the microphone. Every other permission is refused.
+    const mayUse = (contents: Electron.WebContents | null, permission: string): boolean => permission === 'media' && contents !== null && contents === card?.webContents
+    session.defaultSession.setPermissionRequestHandler((contents, permission, done, details) =>
+      done(mayUse(contents, permission) && !(details as Electron.MediaAccessPermissionRequest).mediaTypes?.includes('video')))
+    session.defaultSession.setPermissionCheckHandler((contents, permission) => mayUse(contents, permission))
     createCard()
     showHome()
     shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
+    talkOk = globalShortcut.register(TALK_SHORTCUT, talk)
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
     tray.setToolTip('Saathi')
     buildMenu()

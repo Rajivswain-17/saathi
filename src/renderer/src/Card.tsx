@@ -1,4 +1,5 @@
 import { Companion, Icon } from './Companions'
+import { TalkStrip } from './Talk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
 import { countdown, due, madeIn } from '../../core/format'
@@ -25,13 +26,16 @@ export function Card() {
     const offSpeak = window.saathi.onSpeak((wav) => {
       stop()
       sound = new Audio(`data:audio/wav;base64,${wav}`)
+      sound.onended = () => window.saathi.speechEnded()
       sound.play().catch((e: unknown) => console.error('Could not play the reminder', e))
     })
     const offQuiet = window.saathi.onQuiet(stop)
+    const offHush = window.saathi.onHush(stop)
     return () => {
       stop()
       offSpeak()
       offQuiet()
+      offHush()
     }
   }, [])
 
@@ -78,12 +82,13 @@ export function Card() {
   return (
     <main className="card">
       <header>
-        <b><Companion role={note ? 'verify' : state.phase === 'remind' ? 'remind' : 'remember'} />Saathi</b>
+        <b><Companion role={note ? 'verify' : state.phase === 'remind' ? 'remind' : state.phase === 'voice' ? 'listen' : 'remember'} />Saathi</b>
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
       <section ref={panel} aria-live="polite">
         <div className="content">
           {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
+          <TalkStrip />
         </div>
       </section>
     </main>
@@ -94,6 +99,8 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
   switch (state.phase) {
     case 'input':
       return <Input key={state.reason} reason={state.reason} />
+    case 'voice':
+      return <h1>What should I do?</h1>
     case 'thinking':
       return (
         <>

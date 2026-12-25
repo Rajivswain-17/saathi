@@ -44,6 +44,8 @@ export interface Edit {
 }
 
 export type CardState =
+  /** Opened by the talk shortcut, with nothing else on screen. */
+  | { phase: 'voice'; text: string }
   | { phase: 'remind'; text: string; items: Reminder[] }
   | { phase: 'input'; reason: string; text: string }
   | { phase: 'thinking'; text: string }
@@ -67,6 +69,10 @@ export interface Info {
   slack: SlackInfo
   slackPaused: boolean
   voice: VoiceMode
+  /** Open the microphone for a few seconds after a spoken reminder. */
+  autoListen: boolean
+  talkShortcut: string
+  talkOk: boolean
   /** The user's names in chats, separated by commas. */
   names: string
   /** True when reminders are muted until midnight. */
@@ -84,6 +90,12 @@ export interface SaathiApi {
   snooze(id: string, choice: '10m' | '1h' | 'tomorrow'): Promise<void>
   mute(on: boolean): Promise<void>
   setVoice(mode: VoiceMode): Promise<void>
+  setAutoListen(on: boolean): Promise<void>
+  /** Sends one recorded sentence. Returns null when the card already shows the answer. */
+  voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null>
+  /** Nobody spoke, or the reminder has finished speaking. */
+  voiceEnded(): void
+  speechEnded(): void
   setNames(names: string): Promise<void>
   tryVoice(): Promise<{ ok: boolean; message: string }>
   pauseSlack(on: boolean): Promise<void>
@@ -101,6 +113,9 @@ export interface SaathiApi {
   closeCard(): Promise<void>
   onCard(fn: (s: CardState) => void): () => void
   onSpeak(fn: (wav: string) => void): () => void
+  onListen(fn: () => void): () => void
+  /** Stop the voice, but keep the microphone. */
+  onHush(fn: () => void): () => void
   onQuiet(fn: () => void): () => void
   onChanged(fn: () => void): () => void
 }

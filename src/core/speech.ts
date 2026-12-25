@@ -52,9 +52,8 @@ export function englishLine(c: Commitment, now = new Date()): string {
   return `You promised${to}${where}${day} to ${verb}.${deadline}${c.person ? '' : ' You have not told me who it is for.'}`
 }
 
-export async function writeLine(client: SarvamAIClient, c: Commitment): Promise<Line> {
-  const language = languageOf(c.quote || c.action)
-  const english = englishLine(c)
+/** Says an English sentence in another language. */
+export async function inLanguage(client: SarvamAIClient, english: string, language: Language): Promise<Line> {
   if (language === 'en-IN') return { language, text: english }
   const { translated_text: text } = await client.text.translate(
     { model: 'sarvam-translate:v1', input: english, source_language_code: 'en-IN', target_language_code: language },
@@ -63,6 +62,9 @@ export async function writeLine(client: SarvamAIClient, c: Commitment): Promise<
   if (!LANGUAGES[language].script.test(text)) throw new Error('The translation was not usable.')
   return { language, text }
 }
+
+export const writeLine = (client: SarvamAIClient, c: Commitment): Promise<Line> =>
+  inLanguage(client, englishLine(c), languageOf(c.quote || c.action))
 
 /** Returns a WAV file as base64. */
 export async function speak(client: SarvamAIClient, line: Line): Promise<string> {
@@ -78,4 +80,12 @@ export async function speak(client: SarvamAIClient, line: Line): Promise<string>
 export async function sayReminder(apiKey: string, c: Commitment): Promise<string> {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   return speak(client, await writeLine(client, c).catch((): Line => ({ language: 'en-IN', text: englishLine(c) })))
+}
+
+/** Answers in the language the user just spoke. The text comes back too, for the card. */
+export async function sayReply(apiKey: string, english: string, heard: { text: string; language: string }): Promise<{ text: string; audio: () => Promise<string> }> {
+  const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
+  const spoken = heard.language in LANGUAGES ? (heard.language as Language) : languageOf(heard.text)
+  const line = await inLanguage(client, english, spoken).catch((): Line => ({ language: 'en-IN', text: english }))
+  return { text: line.text, audio: () => speak(client, line) }
 }

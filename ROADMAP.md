@@ -1,6 +1,6 @@
 # Saathi roadmap
 
-**We are here: Phases 1 and 2 are complete, a day early. Next is Phase 3, step 3.1: speak to Saathi.**
+**We are here: Phase 3, step 3.1. Talking to Saathi is built on `feature/voice`. Test it on the Windows laptop.**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
@@ -37,7 +37,7 @@
 
 ## Phase 3: Do and prove (27 Dec)
 
-- ⬜ 3.1 Speak to Saathi by holding a key, and after a reminder
+- 🟡 3.1 Speak to Saathi by holding a key, and after a reminder
 - ⬜ 3.2 Connect Gmail
 - ⬜ 3.3 Find the right file in folders you allow
 - ⬜ 3.4 Write the email, and change it by voice

@@ -163,3 +163,11 @@ article .reminder-buttons { margin-top: 10px; }
 .card .reminder-buttons button { padding-inline: 8px; font-size: 14px; }
 .working { margin-bottom: 20px; height: 5px; padding: 0 !important; border-radius: 3px; background: linear-gradient(90deg,var(--yellow) 30%,var(--coral) 50%,var(--yellow) 70%) 0 / 300% 100%; }
 @keyframes slide { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* Talking to Saathi */
+.talk { display: flex; align-items: center; gap: 10px; border: 1px solid; border-radius: 16px; background: var(--yellow); padding: 8px 12px !important; margin-bottom: 20px; }
+.talk .plush { width: 34px; }
+.talk p span { display: block; font-size: 14px; color: var(--soft); }
+.talk button { min-height: 34px; padding: 3px 12px; }
+.level { flex: 1; height: 8px; border: 1px solid; border-radius: 8px; overflow: hidden; background: var(--paper); }
+.level i { display: block; height: 100%; background: var(--coral); }

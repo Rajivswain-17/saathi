@@ -168,7 +168,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </section>
       <section>
         <h2>Your data</h2>
-        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, and the words of a spoken reminder are sent to Sarvam. Saathi does not watch your typing or read anything else.</p>
+        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown, and the words Saathi speaks are sent to Sarvam. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
   )
@@ -211,6 +211,11 @@ function Reminders({ info }: { info: Info }) {
           <label key={mode}><input type="radio" name="voice" checked={info.voice === mode} onChange={() => void window.saathi.setVoice(mode)} />{label}</label>
         ))}
       </fieldset>
+      <fieldset className="chats">
+        <legend>Answer by voice</legend>
+        <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen for 8 seconds after a spoken reminder</label>
+      </fieldset>
+      <p>{info.talkOk ? `To talk at any time, press ${info.talkShortcut}. The microphone is off the rest of the time.` : `Another app is using ${info.talkShortcut}. Use “Talk to Saathi” from the icon near the clock.`}</p>
       <div className="links">
         <button onClick={() => void test()}>Hear a sample</button>
         <button onClick={() => void window.saathi.mute(!info.muted)}>{info.muted ? 'Turn reminders on' : 'Mute reminders today'}</button>
