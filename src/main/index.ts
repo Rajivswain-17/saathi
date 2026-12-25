@@ -10,7 +10,7 @@ import { sayReminder, sayReply } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { LIST_SIZE, taskLine } from '../core/voice'
+import { answerLine, LIST_SIZE, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
@@ -308,6 +308,20 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
         listed = Math.min(mine.length, from + LIST_SIZE)
         // "Send it to whom?" after hearing about one promise means that promise.
         topic = mine.length === 1 ? mine[0]!.id : null
+        break
+      }
+      case 'next': {
+        const first = nextLine(pending.filter((c) => c.direction === 'mine'))
+        english = first.text
+        // "Uske liye mail bana do" then means this one.
+        topic = first.id
+        break
+      }
+      case 'ask': {
+        const found = await findPromises(key, heard.text, list, turns.slice(-4))
+        if (!current()) return null
+        english = answerLine(found)
+        topic = found.length === 1 ? found[0]!.id : null
         break
       }
       case 'about':

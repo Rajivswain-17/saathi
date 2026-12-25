@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { newTask, understand } from '../src/core/voice'
+import { findPromises, newTask, understand } from '../src/core/voice'
 import type { Turn } from '../src/core/voice'
 import type { Commitment } from '../src/core/types'
 
@@ -62,4 +62,43 @@ it('continues a list that was cut short', async () => {
     })
   )
   expect(passed).toBe(MORE.length)
+})
+
+const make = (id: string, action: string, person: string, dueAt: string | null, direction: 'mine' | 'waiting' = 'mine'): Commitment => ({ ...LIST[0]!, id, action, person, dueAt, direction })
+const MANY = [
+  make('report', 'Send client report', '', '2026-12-25T19:45'),
+  make('list', 'Send client list', 'Bapuni', '2026-12-27T18:00'),
+  make('sheet', 'Send budget sheet', 'Bapuni', '2026-12-27T18:00'),
+  make('invoice', 'Send invoice', 'Priya', '2026-12-28T18:00'),
+  make('call', 'Call Rahul', 'Rahul', '2026-12-26T09:00'),
+  make('offer', 'Send offer letter', 'Neha', '2026-12-26T17:00', 'waiting')
+]
+// The first two are the exact words that failed on the owner's laptop.
+const ASK: [string, string, string[]?][] = [
+  ['I mean to the current time, which one should I need to complete first? Tell me.', 'next'],
+  ['I mean find out which one should I finish first, which one which deadline is near, so I can finish that first.', 'next'],
+  ['Sabse pehle kaunsa kaam karna chahiye?', 'next'],
+  ['Kiski deadline sabse paas hai?', 'next'],
+  ['Bapuni ko kya kya bhejna hai?', 'ask', ['list', 'sheet']],
+  ['Aaj ke liye kya hai mera?', 'ask', ['call']],
+  ['Kaunse kaam late ho gaye hain?', 'ask', ['report']],
+  ['Kaun mujhe kuch bhejne wala hai?', 'ask', ['offer']],
+  ['Monday ko kya karna hai?', 'ask', ['invoice']]
+]
+
+it('answers questions about the promises', async () => {
+  const key = process.env.SARVAM_API_KEY ?? ''
+  let passed = 0
+  await Promise.all(
+    ASK.map(async ([said, want, ids], i) => {
+      await new Promise((r) => setTimeout(r, i * 2500))
+      const got = await understand(key, said, MANY, null).catch((e: Error) => ({ intent: e.message }))
+      const found = ids ? (await findPromises(key, said, MANY, [], NOW).catch(() => [])).map((c) => c.id).sort() : undefined
+      const ok = got.intent === want && JSON.stringify(found) === JSON.stringify(ids)
+      if (ok) passed++
+      console.log(`ask ${ok ? 'PASS' : 'FAIL'} ${said.slice(0, 60)} -> ${got.intent} ${found?.join(',') ?? ''}`)
+    })
+  )
+  console.log(`ask: ${passed}/${ASK.length} correct`)
+  expect(passed).toBeGreaterThanOrEqual(8)
 })

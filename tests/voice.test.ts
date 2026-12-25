@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minutesText, parseCommand, parseTask, pendingLine } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search } from '../src/core/voice'
 import { SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
@@ -43,6 +43,33 @@ describe('voice commands', () => {
     expect(parseCommand(say('snooze'), 'baad mein', [A], 'a')).toMatchObject({ minutes: 10 })
     expect(parseCommand(say('snooze', '', 0, 999999), 'baad mein', [A], 'a')).toMatchObject({ minutes: 10080 })
   })
+  it('says what to do first, from the real time', () => {
+    const now = new Date(2026, 11, 26, 10)
+    const at = (id: string, dueAt: string | null): Commitment => ({ ...make(id, `Send ${id}`, 'Priya'), dueAt })
+    const soon = at('soon', '2026-12-26T13:00'), later = at('later', '2026-12-28T09:00'), late = at('late', '2026-12-25T19:45'), none = at('none', null)
+    expect(nextLine([later, none, soon], now)).toMatchObject({ id: 'soon', text: expect.stringMatching(/^This one has the nearest deadline\. You have to send soon to Priya by 1:00.pm today\. You have about 3 hours left\.$/i) })
+    expect(nextLine([later, soon, late], now)).toMatchObject({ id: 'late', text: expect.stringMatching(/^Do this one first, because it is already late\. .*send late .*After that, .*send soon/) })
+    expect(nextLine([none], now).id).toBe('none')
+    expect(nextLine([], now).id).toBeNull()
+  })
+  it('searches the promises exactly', () => {
+    const now = new Date(2026, 11, 26, 20)
+    const other: Commitment = { ...make('w', 'Send offer', 'Neha'), direction: 'waiting', dueAt: '2026-12-27T09:00' }
+    const all = [A, B, other]
+    const any = { who_does_it: 'any' as const, person: '', only_late: false, date: '' }
+    const ids = (f: object): string[] => search(all, { ...any, ...f }, now).map((c) => c.id)
+    expect(ids({})).toEqual(['a', 'b', 'w'])
+    expect(ids({ person: 'bapuni' })).toEqual(['a'])
+    expect(ids({ who_does_it: 'other_person' })).toEqual(['w'])
+    expect(ids({ only_late: true })).toEqual(['a', 'b'])
+    expect(ids({ date: '2026-12-27' })).toEqual(['w'])
+  })
+  it('answers questions only from saved facts', () => {
+    const now = new Date(2026, 11, 26, 10)
+    expect(answerLine([], now)).toBe('I found no pending promise like that.')
+    expect(answerLine([A, { ...B, direction: 'waiting' }], now)).toMatch(/^I found 2\. You have to send invoice to Bapuni by .* Priya has to call Priya for you by /)
+    expect(parseCommand(say('about'), 'which one should I finish', [A, B], null)).toEqual({ intent: 'ask' })
+  })
   it('reads out what is pending', () => {
     const now = new Date(2026, 11, 26, 10)
     expect(pendingLine([], now)).toBe('You have no pending promises.')
@@ -50,6 +77,7 @@ describe('voice commands', () => {
     expect(pendingLine(all, now)).toMatch(/^You have 5 pending promises\. You have to send invoice to Bapuni by 6:00.pm today\. .*There are 2 more\. Do you want to hear them\?$/i)
     expect(pendingLine(all, now, 3)).toMatch(/^Here are the next 2\. You have to pay bill .* You have to book ticket by 6:00.pm today\.$/i)
     expect(parseCommand(say('list'), 'Aur do aur kya kya hai, thoda batayenge?', all, null)).toEqual({ intent: 'more' })
+    expect(parseCommand(say('ask'), 'Aaj mera kya pending hai?', all, null)).toEqual({ intent: 'list' })
     expect(parseCommand(say('list'), 'Aaj mera kya pending hai?', all, null)).toEqual({ intent: 'list' })
     expect(pendingLine([A], new Date(2026, 11, 27, 10))).toMatch(/^You have one pending promise\. You have to send invoice to Bapuni\. It is late, the deadline was yesterday at 6:00.pm\.$/i)
     expect([minutesText(1), minutesText(30), minutesText(60), minutesText(120)]).toEqual(['1 minute', '30 minutes', '1 hour', '2 hours'])
