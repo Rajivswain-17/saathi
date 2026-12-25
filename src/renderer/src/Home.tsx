@@ -72,7 +72,7 @@ export function Home() {
       )}
       </div>
       <footer>
-        <small>{info?.shortcutOk === false ? 'Shortcut unavailable' : 'Ctrl + Shift + Space · Capture a promise'}</small>
+        <small>{info?.shortcutOk === false ? 'Shortcut unavailable' : `Ctrl + Shift + Space · Capture a promise${info?.talkShortcut ? `   |   ${info.talkShortcut.replaceAll('+', ' + ')} · Talk` : ''}`}</small>
         <button className="go" onClick={() => void window.saathi.openCard()}>＋ Add a promise</button>
       </footer>
     </main>
@@ -215,7 +215,7 @@ function Reminders({ info }: { info: Info }) {
         <legend>Answer by voice</legend>
         <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen for 8 seconds after a spoken reminder</label>
       </fieldset>
-      <p>{info.talkOk ? `To talk at any time, press ${info.talkShortcut}. The microphone is off the rest of the time.` : `Another app is using ${info.talkShortcut}. Use “Talk to Saathi” from the icon near the clock.`}</p>
+      <p>{info.talkShortcut ? `To talk at any time, press ${info.talkShortcut}. The microphone is off the rest of the time.` : 'Other apps use every talk shortcut. Use “Talk to Saathi” from the icon near the clock.'}</p>
       <div className="links">
         <button onClick={() => void test()}>Hear a sample</button>
         <button onClick={() => void window.saathi.mute(!info.muted)}>{info.muted ? 'Turn reminders on' : 'Mute reminders today'}</button>

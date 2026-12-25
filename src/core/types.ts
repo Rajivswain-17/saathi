@@ -71,8 +71,8 @@ export interface Info {
   voice: VoiceMode
   /** Open the microphone for a few seconds after a spoken reminder. */
   autoListen: boolean
+  /** Empty when every talk shortcut is used by another app. */
   talkShortcut: string
-  talkOk: boolean
   /** The user's names in chats, separated by commas. */
   names: string
   /** True when reminders are muted until midnight. */

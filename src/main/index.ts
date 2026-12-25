@@ -15,7 +15,8 @@ import { closeSelection, readSelection } from './selection'
 import { SlackService } from './slack'
 
 const SHORTCUT = 'Control+Shift+Space'
-const TALK_SHORTCUT = 'Control+Alt+Space'
+// Ctrl+Alt+Space belongs to the Claude app. The first one that no other app uses is taken.
+const TALK_SHORTCUTS = ['Control+Alt+M', 'Control+Alt+J', 'Control+Shift+F9']
 
 let store: Store
 let slack: SlackService
@@ -26,7 +27,7 @@ let home: BrowserWindow | null = null
 let card: BrowserWindow | null = null
 let quitting = false
 let shortcutOk = false
-let talkOk = false
+let talkShortcut = ''
 /** True while a spoken reminder should be followed by listening. */
 let listenNext = false
 let state: CardState = { phase: 'input', reason: '', text: '' }
@@ -472,7 +473,7 @@ function registerIpc(): void {
     }
   })
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), talkShortcut: 'Ctrl+Alt+Space', talkOk, names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -536,7 +537,7 @@ else {
     createCard()
     showHome()
     shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
-    talkOk = globalShortcut.register(TALK_SHORTCUT, talk)
+    talkShortcut = TALK_SHORTCUTS.find((s) => globalShortcut.register(s, talk)) ?? ''
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
     tray.setToolTip('Saathi')
     buildMenu()
