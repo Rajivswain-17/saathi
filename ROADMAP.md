@@ -1,15 +1,15 @@
 # Saathi roadmap
 
-**We are here: Phase 2. Reminders are built on `feature/reminders`. Test them on the Windows laptop.**
+**We are here: Phases 1 and 2 are complete, a day early. Next is Phase 3, step 3.1: speak to Saathi.**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
 | Phase | Day | Goal | Progress |
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
-| 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5 built, needs your test |
+| 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
 | 3. Do and prove | 27 Dec | Voice, email, approval, proof | 0 of 7 |
-| 4. Polish | 28 Dec | Reliable and good-looking | 0 of 5 |
+| 4. Polish | 28 Dec | Reliable and good-looking | 1 of 6 |
 | 5. Show | 29 Dec | Installer, README, video | 0 of 4 |
 | 6. Submit | 30 Dec | Submitted early | 0 of 2 |
 
@@ -26,11 +26,12 @@
 
 ## Phase 2: Remind (26 Dec)
 
-- 🟡 2.1 Silent reminder card before the deadline
-- 🟡 2.2 Snooze and mute for today
-- 🟡 2.3 Saathi speaks the reminder in your language
-- 🟡 2.4 Search and edit saved promises
-- 🟡 2.5 Pause Slack reading with one click
+- ✅ 2.1 Silent reminder card before the deadline
+- ✅ 2.2 Snooze and mute for today
+- ✅ 2.3 Saathi speaks the reminder in your language
+- ✅ 2.4 Search and edit saved promises
+- ✅ 2.5 Pause Slack reading with one click
+- ✅ Extra: every reminder says who, where and what was promised
 
 **Finished when:** a promise due soon reminds you by card and voice.
 
@@ -48,8 +49,7 @@
 
 ## Phase 4: Polish (28 Dec)
 
-- 🟡 Paper & Coral UI on `feature/ui-ux` — Home, companion animations, responsive promise and reminder cards. Check on Windows at 100–200% scaling before merging.
-
+- ✅ 4.0 New design with characters and cards that fit their content (done early, 25 Dec)
 - ⬜ 4.1 Run the demo 20 times and fix what fails
 - ⬜ 4.2 Three friends try it
 - ⬜ 4.3 Faster replies and clear error messages
