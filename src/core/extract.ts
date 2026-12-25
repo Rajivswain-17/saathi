@@ -111,7 +111,8 @@ export function labelChat(text: string, myNames: string[]): string {
 /** The last thing the other side said before the quote, so the promise makes sense later. */
 export function contextOf(quote: string, text: string): string {
   const lines = text.split('\n')
-  const at = lines.findIndex((l) => ` ${plain(l)} `.includes(` ${plain(quote)} `))
+  // People write "haan, bhej dunga" many times. The newest one is meant.
+  const at = lines.findLastIndex((l) => ` ${plain(l)} `.includes(` ${plain(quote)} `))
   const who = (l: string): string => /^([^:]{1,40}):\s/.exec(l)?.[1] ?? ''
   if (at < 1 || !who(lines[at]!)) return ''
   for (let i = at - 1; i >= 0; i--) if (who(lines[i]!) && who(lines[i]!) !== who(lines[at]!)) return lines[i]!.trim().slice(0, 300)
@@ -124,16 +125,16 @@ export function contextOf(quote: string, text: string): string {
  */
 export function speakerOf(quote: string, text: string): { mine: boolean; name: string } | null {
   let name = ''
+  let found: { mine: boolean; name: string } | null = null
   const lines = text.split('\n').filter((l) => l.trim())
   for (const line of lines) {
     const label = /^\s*([^:\n]{1,40}?)\s*:\s+(?=\S)/.exec(line)
     if (label && !/\d$/.test(label[1]!)) name = label[1]!
-    if (` ${plain(line)} `.includes(` ${plain(quote)} `)) {
-      if (name) return { mine: ME.has(plain(name)), name }
-      return lines.length === 1 ? { mine: true, name: '' } : null
-    }
+    if (!` ${plain(line)} `.includes(` ${plain(quote)} `)) continue
+    if (name) found = { mine: ME.has(plain(name)), name }
+    else if (lines.length === 1) found = { mine: true, name: '' }
   }
-  return null
+  return found
 }
 
 /** The model may reorder or respell words, so only half of them must be in the text. */

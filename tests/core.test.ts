@@ -60,6 +60,10 @@ describe('extract', () => {
     expect(labelChat('[7:14 pm, 25/12/2026] Bapuni: Invoice Monday tak bhej dena\n[7:15 pm, 25/12/2026] Rajiv Swain: Haan, bhej dunga', me)).toBe(want)
     expect(labelChat('Milte hain 5:30 pm\nreport bhej dunga', me)).toBe('Milte hain 5:30 pm\nreport bhej dunga')
   })
+  it('uses the newest of two equal replies', () => {
+    const chat = 'Bapuni: Budget sheet bhej dena\nYou: Haan, bhej dunga\nBapuni: Client list bhej dena\nYou: Haan, bhej dunga'
+    expect(parseReply(reply({ ...item, person: '', quote: 'Haan, bhej dunga' }), chat)[0]?.context).toBe('Bapuni: Client list bhej dena')
+  })
   it('tries once more when the reply is broken', async () => {
     let calls = 0
     const flaky = async (): Promise<string> => (++calls === 1 ? '{"items": [' : reply(item))

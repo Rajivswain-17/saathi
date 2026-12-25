@@ -5,7 +5,7 @@ import { due, spokenDue, spokenLate } from './format'
 import { calendar, localDateTime, parseDue } from './time'
 import type { Commitment } from './types'
 
-const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'about', 'set_person', 'set_time', 'write_email', 'close', 'unclear'] as const
+const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'about', 'set_person', 'set_time', 'write_email', 'close', 'unclear'] as const
 
 /** One exchange in the conversation. */
 export interface Turn {
@@ -25,7 +25,7 @@ export type Command =
   | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'set_time' | 'write_email'; id: string }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
-  | { intent: 'remember' | 'list' | 'close' | 'unclear' }
+  | { intent: 'remember' | 'list' | 'more' | 'close' | 'unclear' }
   /** The user wants something done, but it is not clear to which promise. */
   | { intent: 'which' }
 
@@ -58,6 +58,7 @@ intent:
 - write_email: prepare or write a mail for a promise, such as "mail bana do", "email ready karo formal style mein".
 - remember: a NEW task to save, such as "yaad rakhna, kal Priya ko invoice bhejna hai", "promise mein add kar do", "mujhe kal remind karna ki report bhejni hai". Also when "earlier" shows Saathi asking for the details of a new task and the user now gives them. A sentence that only says when to remind again, with no task, is snooze or snooze_tomorrow.
 - list: they ask what is pending or due, in general.
+- more: Saathi just read part of the list and they want the rest, such as "aur do kya hai?", "baaki batao", "tell me more", or "haan" after "Do you want to hear them?".
 - about: they ask about one promise: who it is for, when it is due, or where it was made, such as "kisko bhejna hai?", "kab tak?", "client report kiske liye hai?".
 - set_time: they say by when a promise in the list must be finished, or change its deadline, such as "isko kal 5 baje tak kar do", "deadline Monday hai", or "kal shaam tak" when Saathi just asked when to finish it. "Remind me later" is snooze, not set_time.
 - set_person: they tell you who a promise is for, such as "wo Priya ke liye hai", "Bapuni ko bhejna hai".
@@ -84,7 +85,9 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
  */
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null): Command {
   const r = Reply.parse(JSON.parse(content))
-  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'close' || r.intent === 'unclear') return { intent: r.intent }
+  // "Aur do kya hai?" is easily mistaken for a new list.
+  if (r.intent === 'list' && /(?:^| )(?:aur|baaki|baki|more|rest|remaining|others?|next)(?: |$)/.test(plain(said))) return { intent: 'more' }
+  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'close' || r.intent === 'unclear') return { intent: r.intent }
   const words = plain(r.named)
   // In "wo Amit ke liye hai", Amit is the answer and not the promise being looked for.
   const isAnswer = r.intent === 'set_person' && ` ${words} `.includes(` ${plain(r.person)} `)
@@ -256,12 +259,17 @@ export function taskLine(c: SpokenTask, now = new Date()): string {
   return `You have to ${task}${who}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
 }
 
-/** The answer to "what is pending?", most urgent first and short enough to listen to. */
-export function pendingLine(promises: Commitment[], now = new Date()): string {
+/** More than three tasks at once are hard to remember by ear. */
+export const LIST_SIZE = 3
+
+/** The answer to "what is pending?", most urgent first. `from` continues a list that was read before. */
+export function pendingLine(promises: Commitment[], now = new Date(), from = 0): string {
   if (!promises.length) return 'You have no pending promises.'
-  const items = promises.slice(0, 3).map((c) => taskLine(c, now))
-  const more = promises.length - items.length
-  return `You have ${promises.length === 1 ? 'one pending promise' : `${promises.length} pending promises`}. ${items.join(' ')}${more > 0 ? ` And ${more} more.` : ''}`
+  const items = promises.slice(from, from + LIST_SIZE).map((c) => taskLine(c, now))
+  const left = promises.length - from - items.length
+  const start = from ? (items.length === 1 ? 'Here is the other one.' : `Here are the next ${items.length}.`)
+    : `You have ${promises.length === 1 ? 'one pending promise' : `${promises.length} pending promises`}.`
+  return `${start} ${items.join(' ')}${left > 0 ? ` There ${left === 1 ? 'is 1 more' : `are ${left} more`}. Do you want to hear ${left === 1 ? 'it' : 'them'}?` : ''}`
 }
 
 /** Spoken minutes, such as `30 minutes` or `2 hours`. */

@@ -10,7 +10,7 @@ import { sayReminder, sayReply } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { taskLine } from '../core/voice'
+import { LIST_SIZE, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
@@ -75,6 +75,8 @@ function createCard(): void {
     width: 394, height: 320, backgroundColor: '#f7f3ea', show: false, frame: false, resizable: false, maximizable: false, minimizable: false,
     alwaysOnTop: true, skipTaskbar: true, title: 'Saathi card', icon, webPreferences
   })
+  // Sent only when the user drags the card, so it stays where they put it.
+  card.on('will-move', (_, to) => (corner = { x: to.x + to.width, y: to.y + to.height }))
   card.on('close', (e) => {
     if (quitting) return
     e.preventDefault()
@@ -88,26 +90,32 @@ function setCard(next: CardState): void {
   card?.webContents.send('card', next)
 }
 
-// The renderer reports natural content height in CSS pixels. Resize once per
-// layout change and keep the lower-right corner fixed, even after a drag.
+// The renderer reports natural content height in CSS pixels. Resize once per layout change.
 let desiredHeight = 320
+/** The lower-right corner of the card. Reading the size back from Windows makes it grow at 125% or 150% scaling. */
+let corner: { x: number; y: number } | null = null
+
+function layoutCard(): void {
+  if (!card || card.isDestroyed() || !corner) return
+  const { workArea: a } = screen.getDisplayNearestPoint({ x: corner.x - 20, y: corner.y - 20 })
+  const width = Math.min(394, a.width - 32)
+  const height = Math.min(Math.max(142, desiredHeight), 650, a.height - 32)
+  const x = Math.max(a.x + 16, Math.min(corner.x, a.x + a.width - 16) - width)
+  const y = Math.max(a.y + 16, Math.min(corner.y, a.y + a.height - 16) - height)
+  card.setBounds({ x, y, width, height })
+}
 
 function fitCard(height: number): void {
-  if (!card || card.isDestroyed()) return
+  if (Math.ceil(height) === desiredHeight) return
   desiredHeight = Math.ceil(height)
-  const rect = card.getBounds()
-  const a = screen.getDisplayMatching(rect).workArea
-  const h = Math.min(Math.max(142, desiredHeight), 650, a.height - 32)
-  const y = Math.max(a.y + 16, Math.min(rect.y + rect.height, a.y + a.height - 16) - h)
-  if (rect.height !== h || rect.y !== y) card.setBounds({ ...rect, y, height: h })
+  layoutCard()
 }
 
 function placeCard(focus: boolean): void {
   if (!card) return
   const { workArea: a } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  const width = Math.min(394, a.width - 32)
-  const height = Math.min(650, desiredHeight, a.height - 32)
-  card.setBounds({ x: a.x + a.width - width - 16, y: a.y + a.height - height - 16, width, height })
+  corner = { x: a.x + a.width - 16, y: a.y + a.height - 16 }
+  layoutCard()
   // Without focus, the app the user is typing in stays in front.
   if (focus) card.show()
   else card.showInactive()
@@ -161,6 +169,8 @@ let turns: Turn[] = []
 /** True from opening the microphone until nobody answers any more. */
 let talking = false
 let topic: string | null = null
+/** How many pending promises were read out so far. */
+let listed = 0
 
 function quiet(): void {
   speech++
@@ -168,6 +178,7 @@ function quiet(): void {
   talking = false
   turns = []
   topic = null
+  listed = 0
   card?.webContents.send('quiet')
 }
 
@@ -285,9 +296,16 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
         dropReminder(command.id)
         break
       }
-      case 'list': {
+      case 'list':
+      case 'more': {
         const mine = pending.filter((c) => c.direction === 'mine')
-        english = pendingLine(mine)
+        const from = command.intent === 'more' && listed < mine.length ? listed : 0
+        if (command.intent === 'more' && listed > 0 && listed >= mine.length) {
+          english = 'That was all. You have no other pending promises.'
+          break
+        }
+        english = pendingLine(mine, new Date(), from)
+        listed = Math.min(mine.length, from + LIST_SIZE)
         // "Send it to whom?" after hearing about one promise means that promise.
         topic = mine.length === 1 ? mine[0]!.id : null
         break

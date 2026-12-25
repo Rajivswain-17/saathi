@@ -40,3 +40,26 @@ it('remembers a task told by voice', async () => {
   console.log(`remember: ${passed}/${CASES.length} correct`)
   expect(passed).toBeGreaterThanOrEqual(5)
 })
+
+const READ: Turn[] = [{ heard: 'Aaj mera kya pending hai?', reply: 'Aapke 5 pending promises hain. Aapko client report send karni hai. 2 aur hain. Kya aap unhe sunna chahte hain?' }]
+const MORE: [string, string][] = [
+  ['Aur do aur kya kya hai, thoda batayenge?', 'more'],
+  ['Haan, batao.', 'more'],
+  ['Baaki ke do bata do.', 'more'],
+  ['Yes, tell me the rest.', 'more'],
+  ['Nahi, bas.', 'close']
+]
+
+it('continues a list that was cut short', async () => {
+  const key = process.env.SARVAM_API_KEY ?? ''
+  let passed = 0
+  await Promise.all(
+    MORE.map(async ([said, want], i) => {
+      await new Promise((r) => setTimeout(r, i * 1500))
+      const got = await understand(key, said, LIST, null, READ).catch((e: Error) => ({ intent: e.message }))
+      if (got.intent === want) passed++
+      console.log(`more ${got.intent === want ? 'PASS' : 'FAIL'} ${said} -> ${got.intent}`)
+    })
+  )
+  expect(passed).toBe(MORE.length)
+})
