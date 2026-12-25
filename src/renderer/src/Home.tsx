@@ -1,5 +1,5 @@
 import { Companion, DeleteAction, Greeting, Icon, TaskIcon } from './Companions'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
 import { due, madeIn } from '../../core/format'
 
@@ -19,14 +19,8 @@ export function Home() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
 
-  const known = useRef<Set<string> | null>(null)
-  const [added, setAdded] = useState<string[]>([])
   const refresh = useCallback(async () => {
-    const next = await window.saathi.list()
-    const previous = known.current
-    known.current = new Set(next.map(c => c.id))
-    if (previous) setAdded(next.filter(c => !previous.has(c.id)).map(c => c.id))
-    setItems(next)
+    setItems(await window.saathi.list())
     setInfo(await window.saathi.info())
   }, [])
 
@@ -40,12 +34,6 @@ export function Home() {
       off()
     }
   }, [refresh])
-
-  useEffect(() => {
-    if (!added.length) return
-    const timer = setTimeout(() => setAdded([]), 3500)
-    return () => clearTimeout(timer)
-  }, [added])
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   const inTab = items.filter((c) =>
@@ -80,7 +68,7 @@ export function Home() {
       {tab === 'Settings' ? <Settings info={info} onSaved={refresh} /> : shown.length === 0 ? (
         <p className="empty">{inTab.length ? 'No promise matches your search.' : EMPTY[tab]}</p>
       ) : (
-        <ul className="list">{shown.map((c) => <Row key={c.id} c={c} fresh={added.includes(c.id)} />)}</ul>
+        <ul className="list">{shown.map((c) => <Row key={c.id} c={c} />)}</ul>
       )}
       </div>
       <footer>
@@ -91,12 +79,7 @@ export function Home() {
   )
 }
 
-function Row({ c, fresh }: { c: Commitment; fresh: boolean }) {
-  const row = useRef<HTMLLIElement>(null)
-  useEffect(() => {
-    if (!fresh || !row.current || document.hidden || document.activeElement?.matches('input, textarea')) return
-    row.current.scrollIntoView({ block: 'nearest' })
-  }, [fresh])
+function Row({ c }: { c: Commitment }) {
   const when = due(c.dueAt)
   const place = madeIn(c)
   const [edit, setEdit] = useState<Edit | null>(null)
@@ -123,7 +106,7 @@ function Row({ c, fresh }: { c: Commitment; fresh: boolean }) {
     )
   }
   return (
-    <li ref={row} className={fresh ? 'fresh' : undefined}>
+    <li>
       <TaskIcon item={c} />
       <div className="details">
         <h2>{c.action}</h2>

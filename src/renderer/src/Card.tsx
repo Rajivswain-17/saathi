@@ -5,11 +5,11 @@ import { countdown, due, madeIn } from '../../core/format'
 
 export function Card() {
   const [state, setState] = useState<CardState | null>(null)
-  const saving = useRef(false)
+  const [note, setNote] = useState('')
 
   useEffect(() => {
     const show = (s: CardState): void => {
-      saving.current = false
+      setNote('')
       setState(s)
     }
     void window.saathi.cardState().then(show)
@@ -43,7 +43,7 @@ export function Card() {
     return () => removeEventListener('keydown', esc)
   }, [])
 
-  const finished = state?.phase === 'saved' || state?.phase === 'none'
+  const finished = note !== '' || state?.phase === 'none'
   useEffect(() => {
     if (!finished) return
     const t = setTimeout(() => void window.saathi.closeCard(), 3500)
@@ -63,29 +63,27 @@ export function Card() {
     report()
     root.scrollTop = 0
     return () => observer.disconnect()
-  }, [state])
+  }, [state, note])
 
   if (!state) return null
   const save = async (drafts: FoundDraft[]): Promise<void> => {
-    if (saving.current) return
-    saving.current = true
     try {
-      await window.saathi.remember(drafts)
+      const r = await window.saathi.remember(drafts)
+      setNote(r.saved ? (r.saved > 1 ? `${r.saved} promises saved.` : 'Saved. Saathi will remember it.') : 'Saathi already remembers this one.')
     } catch {
-      saving.current = false
       setState({ phase: 'error', text: state.text, message: 'Saathi could not save that. Check the task and the date.' })
     }
   }
 
   return (
-    <main className={state.phase === 'saved' ? 'card receipt' : 'card'}>
+    <main className="card">
       <header>
-        <b><Companion key={state.phase} role={state.phase === 'remind' ? 'remind' : 'remember'} />Saathi</b>
+        <b><Companion role={note ? 'verify' : state.phase === 'remind' ? 'remind' : 'remember'} />Saathi</b>
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
       <section ref={panel} aria-live="polite">
         <div className="content">
-          <Body state={state} onSave={save} />
+          {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
         </div>
       </section>
     </main>
@@ -94,17 +92,6 @@ export function Card() {
 
 function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) => Promise<void> }) {
   switch (state.phase) {
-    case 'saved': {
-      const { saved, duplicates } = state
-      return (
-        <>
-          <div className="stage"><Icon name="check" />{saved ? 'Saved' : 'Already saved'}</div>
-          <h1>{saved > 1 ? `Saathi will remember all ${saved} promises.` : saved ? 'Saathi will remember it.' :
-            duplicates > 1 ? 'Saathi already remembers these.' : 'Saathi already remembers this one.'}</h1>
-          {saved > 0 && duplicates > 0 && <small>{duplicates} already saved</small>}
-        </>
-      )
-    }
     case 'input':
       return <Input key={state.reason} reason={state.reason} />
     case 'thinking':

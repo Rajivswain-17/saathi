@@ -44,7 +44,6 @@ export interface Edit {
 }
 
 export type CardState =
-  | { phase: 'saved'; text: string; saved: number; duplicates: number }
   | { phase: 'remind'; text: string; items: Reminder[] }
   | { phase: 'input'; reason: string; text: string }
   | { phase: 'thinking'; text: string }

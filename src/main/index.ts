@@ -63,7 +63,7 @@ function showHome(): void {
 
 function createCard(): void {
   card = new BrowserWindow({
-    width: 394, height: 320, transparent: true, backgroundColor: '#00000000', show: false, frame: false, resizable: false, maximizable: false, minimizable: false,
+    width: 394, height: 320, backgroundColor: '#f7f3ea', show: false, frame: false, resizable: false, maximizable: false, minimizable: false,
     alwaysOnTop: true, skipTaskbar: true, title: 'Saathi card', icon, webPreferences
   })
   card.on('close', (e) => {
@@ -365,10 +365,9 @@ function registerIpc(): void {
   handle('remember', (value) => {
     const drafts = z.array(DraftInput).min(1).max(20).parse(value)
     const saved = drafts.filter((d) => store.add(d)).length
-    const duplicates = drafts.length - saved
-    setCard({ phase: 'saved', text: '', saved, duplicates })
+    state = { phase: 'input', reason: '', text: '' }
     changed()
-    return { saved, duplicates }
+    return { saved, duplicates: drafts.length - saved }
   })
   handle('close-card', () => closeCard())
 }
