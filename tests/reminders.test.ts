@@ -13,8 +13,8 @@ import type { Commitment } from '../src/core/types'
 const at = (h: number, m = 0, d = 26): Date => new Date(2026, 11, d, h, m)
 const NEW: Schedule = { reminded: '', snoozedUntil: null }
 const c: Commitment = {
-  id: '1', direction: 'mine', action: 'Send report', person: 'Priya', dueAt: '2026-12-26T18:00', quote: 'q',
-  source: 'typed', app: '', status: 'pending', createdAt: at(10, 0, 25).toISOString()
+  id: '1', direction: 'mine', action: 'Send report', person: 'Priya', dueAt: '2026-12-26T18:00', quote: 'q', context: '',
+  source: 'typed', app: '', place: '', status: 'pending', createdAt: at(10, 0, 25).toISOString()
 }
 
 describe('when to remind', () => {
@@ -24,7 +24,7 @@ describe('when to remind', () => {
     expect(dueStage(c, { ...NEW, reminded: 'early' }, at(17))).toBeNull()
     expect(dueStage(c, { ...NEW, reminded: 'early' }, at(17, 30))).toBe('soon')
     expect(dueStage(c, { ...NEW, reminded: 'soon' }, at(17, 45))).toBeNull()
-    expect(dueStage(c, { ...NEW, reminded: 'soon' }, at(18))).toBe('late')
+    expect(dueStage(c, { ...NEW, reminded: 'soon' }, at(18))).toBe('now')
     expect(dueStage(c, { ...NEW, reminded: 'late' }, at(23))).toBeNull()
   })
   it('shows one reminder, not three, when Saathi was closed', () => {
@@ -45,7 +45,7 @@ describe('when to remind', () => {
     const s: Schedule = { reminded: 'late', snoozedUntil: '2026-12-26T19:00' }
     expect(dueStage(c, s, at(18, 59))).toBeNull()
     expect(dueStage(c, s, at(19))).toBe('snoozed')
-    expect(snoozeTime('10m', new Date(2026, 11, 26, 17, 30, 20))).toBe('2026-12-26T17:41')
+    expect(new Date(snoozeTime('10m', at(17, 30)))).toEqual(at(17, 40))
     expect(snoozeTime('tomorrow', at(23, 0, 31))).toBe('2027-01-01T09:00')
   })
 })
@@ -85,10 +85,11 @@ describe('spoken reminders', () => {
     ] as const) expect(languageOf(text)).toBe(language)
   })
   it('says only the saved facts', () => {
-    expect(englishLine(c, at(17))).toMatch(/^You have to send report for Priya by 6:00.pm today\.$/i)
-    expect(englishLine({ ...c, action: 'Call Priya', dueAt: null }, at(17))).toBe('You have to call Priya.')
-    expect(englishLine(c, at(19))).toMatch(/^You had to send report/)
-    expect(englishLine({ ...c, direction: 'waiting' }, at(17))).toMatch(/^Priya promised to send report for you/)
+    const slack = { ...c, source: 'slack' as const }
+    expect(englishLine(slack, at(17))).toMatch(/^You promised Priya on Slack yesterday to send report\. Please finish it by 6:00.pm today\.$/i)
+    expect(englishLine({ ...c, action: 'Call Priya', dueAt: null }, at(17))).toBe('You promised yesterday to call Priya.')
+    expect(englishLine({ ...c, person: '' }, at(19))).toMatch(/The deadline was 6:00.pm today\. You have not told me who it is for\.$/i)
+    expect(englishLine({ ...slack, direction: 'waiting' }, at(17))).toMatch(/^Priya promised you on Slack yesterday to send report\./)
   })
   it('says the deadline in words', () => {
     expect(spokenDue('2026-12-26T18:00', at(17))).toMatch(/^by 6:00.pm today$/i)

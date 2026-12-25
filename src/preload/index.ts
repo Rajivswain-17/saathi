@@ -15,6 +15,7 @@ const api: SaathiApi = {
   snooze: (id, choice) => ipcRenderer.invoke('snooze', id, choice),
   mute: (on) => ipcRenderer.invoke('mute', on),
   setVoice: (mode) => ipcRenderer.invoke('set-voice', mode),
+  setNames: (names) => ipcRenderer.invoke('set-names', names),
   tryVoice: () => ipcRenderer.invoke('try-voice'),
   pauseSlack: (on) => ipcRenderer.invoke('pause-slack', on),
   info: () => ipcRenderer.invoke('info'),

@@ -11,6 +11,8 @@ export interface Draft {
   /** Local time, `YYYY-MM-DDTHH:mm`. Null when no deadline was given. */
   dueAt: string | null
   quote: string
+  /** What the other person said just before, such as `Bapuni: Invoice Monday tak bhej dena`. */
+  context: string
 }
 
 /** A draft together with where it came from. */
@@ -18,6 +20,8 @@ export interface Found extends Draft {
   source: Source
   /** Program the text came from, for example `chrome.exe`. */
   app: string
+  /** The chat it was made in, such as `Slack #sales`. Empty when unknown. */
+  place: string
 }
 
 export interface Commitment extends Found {
@@ -27,7 +31,7 @@ export interface Commitment extends Found {
 }
 
 export interface Reminder extends Commitment {
-  stage: 'early' | 'soon' | 'late' | 'snoozed'
+  stage: 'early' | 'soon' | 'now' | 'late' | 'snoozed'
 }
 
 export type VoiceMode = 'off' | 'important' | 'all'
@@ -63,6 +67,8 @@ export interface Info {
   slack: SlackInfo
   slackPaused: boolean
   voice: VoiceMode
+  /** The user's names in chats, separated by commas. */
+  names: string
   /** True when reminders are muted until midnight. */
   muted: boolean
   hasKey: boolean
@@ -78,6 +84,7 @@ export interface SaathiApi {
   snooze(id: string, choice: '10m' | '1h' | 'tomorrow'): Promise<void>
   mute(on: boolean): Promise<void>
   setVoice(mode: VoiceMode): Promise<void>
+  setNames(names: string): Promise<void>
   tryVoice(): Promise<{ ok: boolean; message: string }>
   pauseSlack(on: boolean): Promise<void>
   info(): Promise<Info>

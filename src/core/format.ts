@@ -17,6 +17,20 @@ export const appName = (program: string): string => {
   return name ? name[0]!.toUpperCase() + name.slice(1) : ''
 }
 
+/** Where a promise was made, for example `Slack #sales`. */
+export const madeIn = (c: { place: string; app: string }): string => c.place || appName(c.app)
+
+/** How far away the deadline is, for example `in 5 min`. Empty when it is more than a day away. */
+export function countdown(value: string | null, now = new Date()): string {
+  if (!value) return ''
+  const minutes = Math.round((new Date(value).getTime() - now.getTime()) / 60_000)
+  const size = Math.abs(minutes)
+  if (size >= 24 * 60) return ''
+  if (size === 0) return 'now'
+  const text = size < 60 ? `${size} min` : `${Math.round(size / 60)} hr`
+  return minutes > 0 ? `in ${text}` : `${text} ago`
+}
+
 /** The deadline as words for a spoken reminder, such as `by 6:00 pm today`. */
 export function spokenDue(value: string | null, now = new Date()): string {
   if (!value) return 'no deadline'

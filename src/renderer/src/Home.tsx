@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
-import { appName, due } from '../../core/format'
+import { due, madeIn } from '../../core/format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Settings'] as const
 type Tab = (typeof TABS)[number]
@@ -38,7 +38,7 @@ export function Home() {
     tab === 'Done' ? c.status === 'done' : c.status === 'pending' && c.direction === (tab === 'Waiting for' ? 'waiting' : 'mine')
   )
   const shown = inTab.filter((c) => {
-    const text = `${c.action} ${c.person} ${c.quote}`.toLowerCase()
+    const text = `${c.action} ${c.person} ${c.quote} ${c.context} ${c.place}`.toLowerCase()
     return words.every((w) => text.includes(w))
   })
 
@@ -71,7 +71,7 @@ export function Home() {
 
 function Row({ c }: { c: Commitment }) {
   const when = due(c.dueAt)
-  const from = c.app ? `From ${appName(c.app)}` : 'Added by you'
+  const place = madeIn(c)
   const [edit, setEdit] = useState<Edit | null>(null)
   const [message, setMessage] = useState('')
   if (edit) {
@@ -99,8 +99,12 @@ function Row({ c }: { c: Commitment }) {
     <li>
       <div>
         <h2>{c.action}</h2>
-        <small>{c.person ? `${c.person} · ` : ''}{from}</small>
-        {c.quote && <q>{c.quote}</q>}
+        <p className="who">
+          {c.person ? <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person}</b></> : <button className="add" onClick={() => setEdit({ action: c.action, person: '', dueAt: c.dueAt })}>Add who it is for</button>}
+          {place && ` · ${place}`}
+        </p>
+        {c.context && <q>{c.context}</q>}
+        {c.quote && <q>{c.context && c.direction === 'mine' ? `You: ${c.quote}` : c.quote}</q>}
       </div>
       <div className="side">
         <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.status === 'done' ? 'You marked it done' : when.text}</strong>
@@ -142,6 +146,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
         </div>
         <p role="status">{message}</p>
       </form>
+      {info && <Names key={info.names} names={info.names} />}
       {info && <Reminders info={info} />}
       {info && <Slack slack={info.slack} paused={info.slackPaused} />}
       <section>
@@ -155,6 +160,20 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
         <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, and the words of a spoken reminder are sent to Sarvam. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
+  )
+}
+
+function Names({ names }: { names: string }) {
+  const [value, setValue] = useState(names)
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void window.saathi.setNames(value) }}>
+      <h2>Your name in chats</h2>
+      <p>Lets you select a whole conversation, so Saathi knows which messages are yours. Separate several names with commas.</p>
+      <div className="keyrow">
+        <input id="names" aria-label="Your name in chats" value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} />
+        <button className="go" disabled={value.trim() === names}>Save name</button>
+      </div>
+    </form>
   )
 }
 
@@ -174,7 +193,7 @@ function Reminders({ info }: { info: Info }) {
   return (
     <section>
       <h2>Reminders</h2>
-      <p>A quiet card 2 hours before, another 30 minutes before, and a last one at the deadline.</p>
+      <p>A quiet card 2 hours before, another 30 minutes before, and one at the exact deadline.</p>
       <fieldset className="chats">
         <legend>Speak aloud</legend>
         {VOICE.map(([mode, label]) => (

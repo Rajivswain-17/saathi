@@ -8,7 +8,7 @@ import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { sayReminder } from '../core/speech'
 import { localDate, parseLocal } from '../core/time'
-import type { CardState, Commitment, Draft, Found, Info, Reminder, Source, VoiceMode } from '../core/types'
+import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
 import { SlackService } from './slack'
@@ -107,11 +107,12 @@ function showWaiting(): void {
   placeCard(false)
 }
 
-function onSlackFound(drafts: Draft[]): void {
-  waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack' })))
+function onSlackFound(drafts: Draft[], chat: SlackChat): void {
+  waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
   if (!card?.isVisible()) showWaiting()
 }
 
+const myNames = (): string[] => [...(store.setting('names') ?? '').split(','), store.setting('slack.name') ?? '']
 const muted = (): boolean => store.setting('muted.on') === localDate(new Date())
 const voice = (): VoiceMode => (store.setting('voice') as VoiceMode | null) ?? 'important'
 
@@ -153,7 +154,7 @@ function checkReminders(): void {
   setCard({ phase: 'remind', text: '', items })
   placeCard(false)
   const mode = voice()
-  const first = items.find((r) => mode === 'all' || r.stage === 'soon' || r.stage === 'snoozed')
+  const first = items.find((r) => mode === 'all' || r.stage === 'soon' || r.stage === 'now' || r.stage === 'snoozed')
   // The card is already on screen, so a voice problem is only logged.
   if (mode !== 'off' && first) say(first).catch((e: unknown) => console.error('Reminder voice failed:', friendlyError(e)))
 }
@@ -201,7 +202,7 @@ function buildMenu(): void {
 async function find(text: string, now?: Date): Promise<Draft[]> {
   const key = loadSecret('sarvam')
   if (!key) throw new Error('Add your Sarvam API key in Settings first.')
-  return extract(text, sarvamComplete(key), now)
+  return extract(text, sarvamComplete(key), now, myNames())
 }
 
 async function analyse(text: string): Promise<void> {
@@ -210,7 +211,7 @@ async function analyse(text: string): Promise<void> {
   let next: CardState
   try {
     const from = origin
-    const drafts = (await find(text)).map((d): Found => ({ ...d, ...from }))
+    const drafts = (await find(text)).map((d): Found => ({ ...d, ...from, place: '' }))
     next = drafts.length ? { phase: 'found', text, drafts } : { phase: 'none', text }
   } catch (e) {
     next = { phase: 'error', text, message: friendlyError(e) }
@@ -243,7 +244,9 @@ const DraftInput = z.object({
   dueAt: z.string().nullable().refine((v) => v === null || parseLocal(v) !== null),
   quote: z.string().max(500),
   source: z.enum(['shortcut', 'typed', 'slack']),
-  app: z.string().max(260)
+  app: z.string().max(260),
+  place: z.string().max(220),
+  context: z.string().max(300)
 })
 const Chats = z.array(z.object({ id: z.string().regex(/^[A-Z0-9]+$/), name: z.string().max(200), direct: z.boolean() })).max(50)
 const Id = z.uuid()
@@ -288,10 +291,14 @@ function registerIpc(): void {
     store.setSetting('voice', z.enum(['off', 'important', 'all']).parse(mode))
     changed()
   })
+  handle('set-names', (names) => {
+    store.setSetting('names', z.string().max(200).parse(names).trim() || null)
+    changed()
+  })
   handle('try-voice', async () => {
     const sample: Commitment = {
-      id: '', direction: 'mine', action: 'Send the report', person: '', dueAt: `${localDate(new Date())}T18:00`, quote: 'Haan, shaam tak report bhej dunga',
-      source: 'typed', app: '', status: 'pending', createdAt: ''
+      id: '', direction: 'mine', action: 'Send the report', person: 'Priya', dueAt: `${localDate(new Date())}T18:00`, quote: 'Haan, shaam tak report bhej dunga', context: '',
+      source: 'slack', app: '', place: '', status: 'pending', createdAt: new Date().toISOString()
     }
     try {
       await say(sample)
@@ -301,7 +308,7 @@ function registerIpc(): void {
     }
   })
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -365,7 +372,7 @@ else {
     buildMenu()
     tray.on('click', showHome)
     void slack.start()
-    setInterval(checkReminders, 15_000)
+    setInterval(checkReminders, 5_000)
     // The mute ends at midnight, so keep the menu tick right.
     setInterval(buildMenu, 10 * 60_000)
   })

@@ -12,6 +12,7 @@ A Windows desktop assistant that remembers the promises you make in chats, in an
 - Check or edit the card, then click **Remember**
 - Promises stay on your computer after a restart
 - **Reminders:** a quiet card 2 hours before, another 30 minutes before that can speak in your language, and a last one at the deadline. Snooze or mute any time
+- Every promise shows who it is for, where you made it and what was said, and the voice says it too
 - Search and edit saved promises, and pause Slack with one click
 - Separate lists for what you promised and what you are waiting for
 

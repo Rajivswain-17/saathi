@@ -19,7 +19,7 @@ function setup(messages: Message[]) {
   }
   const map = new Map<string, string>()
   const seen: string[] = []
-  const draft = (quote: string): Draft => ({ direction: 'mine', action: 'Send report', person: '', dueAt: null, quote })
+  const draft = (quote: string): Draft => ({ direction: 'mine', action: 'Send report', person: '', dueAt: null, quote, context: '' })
   return { api, messages, seen, draft, cursors: { get: (c: string) => map.get(c) ?? null, set: (c: string, t: string) => void map.set(c, t) } }
 }
 

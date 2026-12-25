@@ -1,5 +1,6 @@
 import { SarvamAIClient } from 'sarvamai'
-import { spokenDue } from './format'
+import { due, spokenDue } from './format'
+import { localDateTime } from './time'
 import type { Commitment } from './types'
 
 /** The 11 languages Bulbul can speak, with the script each is written in. */
@@ -36,15 +37,19 @@ export interface Line {
   text: string
 }
 
-/** An exact English sentence made only from saved facts, so nothing can be invented. */
+/** Exact English sentences made only from saved facts, so nothing can be invented. Says who, where, what and when. */
 export function englishLine(c: Commitment, now = new Date()): string {
   const task = c.action.replace(/[.!?\s]+$/, '')
   const verb = task.charAt(0).toLowerCase() + task.slice(1)
-  // "Call Ravi" needs no "for Ravi".
-  const person = c.person && !task.toLowerCase().includes(c.person.toLowerCase()) ? ` for ${c.person}` : ''
-  if (c.direction === 'waiting') return `${c.person || 'Someone'} promised to ${verb} for you, ${spokenDue(c.dueAt, now)}.`
-  const late = c.dueAt !== null && new Date(c.dueAt) < now
-  return `You ${late ? 'had' : 'have'} to ${verb}${person}${c.dueAt ? ` ${spokenDue(c.dueAt, now)}` : ''}.`
+  // "Call Ravi" already says who.
+  const named = c.person !== '' && task.toLowerCase().includes(c.person.toLowerCase())
+  const where = c.source === 'slack' ? ' on Slack' : ''
+  const made = /^(Today|Yesterday),/.exec(due(localDateTime(new Date(c.createdAt)), now).text)?.[1]?.toLowerCase()
+  const day = made ? ` ${made}` : ''
+  const deadline = c.dueAt ? (new Date(c.dueAt) < now ? ` The deadline was ${spokenDue(c.dueAt, now).replace(/^by /, '')}.` : ` ${c.direction === 'mine' ? 'Please finish it' : 'It should come'} ${spokenDue(c.dueAt, now)}.`) : ''
+  if (c.direction === 'waiting') return `${c.person || 'Someone'} promised you${where}${day} to ${verb}.${deadline}`
+  const to = c.person && !named ? ` ${c.person}` : ''
+  return `You promised${to}${where}${day} to ${verb}.${deadline}${c.person ? '' : ' You have not told me who it is for.'}`
 }
 
 export async function writeLine(client: SarvamAIClient, c: Commitment): Promise<Line> {

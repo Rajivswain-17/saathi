@@ -18,7 +18,7 @@ export class SlackService {
     private store: Store,
     private find: (text: string, now: Date) => Promise<Draft[]>,
     private explain: (e: unknown) => string,
-    private onFound: (drafts: Draft[]) => void,
+    private onFound: (drafts: Draft[], chat: SlackChat) => void,
     private onChange: () => void
   ) {}
 
@@ -48,6 +48,8 @@ export class SlackService {
       }
       this.api = api
       this.me = me.id
+      // Knowing the user's name lets the shortcut read a whole copied conversation.
+      api.name(me.id).then((n) => this.store.setSetting('slack.name', n), () => undefined)
       this.set({ state: 'on', team: me.team, message: '' })
       this.next()
     } catch (e) {
@@ -130,7 +132,7 @@ export class SlackService {
         return this.find(text, now)
       })
       const wanted = !this.paused() && this.chosen().some((c) => c.id === chat.id)
-      if (this.api === api && wanted && drafts.length) this.onFound(drafts)
+      if (this.api === api && wanted && drafts.length) this.onFound(drafts, chat)
       if (this.api === api) this.set({ ...this.info, state: 'on', message: '' })
       return STEP_MS
     } catch (e) {

@@ -73,6 +73,50 @@ ${calendar(now)}`
 export const plain = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
 const ME = new Set(['you', 'me', 'main'])
+const CLOCK = '\\d{1,2}:\\d{2}(?:\\s*[ap]\\.?m\\.?)?'
+const HEADER = new RegExp(`^(.{1,40}?)\\s+${CLOCK}$`, 'i')
+const ONLY_CLOCK = new RegExp(`^${CLOCK}$`, 'i')
+
+/**
+ * Turns a copied conversation into `Name: message` lines, with the user as `You`.
+ * Chat apps copy the name and time above each message, for example `Bapuni  3:37 PM`.
+ */
+export function labelChat(text: string, myNames: string[]): string {
+  const mine = new Set(myNames.map(plain).filter(Boolean))
+  // WhatsApp starts each copied line with `[3:37 pm, 25/12/2026] `.
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/^\[\d{1,2}:\d{2}[^\]]*\]\s*/, '').trim()).filter(Boolean)
+  const relabel = (l: string): string => {
+    const m = /^([^:]{1,40}):\s+(.*)$/.exec(l)
+    return m && mine.has(plain(m[1]!)) ? `You: ${m[2]}` : l
+  }
+  const nameAt = (i: number): { name: string; size: number } | null => {
+    const same = HEADER.exec(lines[i]!)
+    if (same) return { name: same[1]!, size: 1 }
+    return lines[i]!.length <= 40 && ONLY_CLOCK.test(lines[i + 1] ?? '') ? { name: lines[i]!, size: 2 } : null
+  }
+  // `Milte hain 5:30 pm` looks like a header too. Trust the layout only if the user's own name is in it.
+  if (!lines.some((_, i) => mine.has(plain(nameAt(i)?.name ?? '')))) return lines.map(relabel).join('\n')
+  const out: string[] = []
+  let name = ''
+  for (let i = 0; i < lines.length; i++) {
+    const header = nameAt(i)
+    if (header) {
+      name = mine.has(plain(header.name)) ? 'You' : header.name.replace(/:/g, ' ')
+      i += header.size - 1
+    } else out.push(name ? `${name}: ${lines[i]}` : lines[i]!)
+  }
+  return out.join('\n')
+}
+
+/** The last thing the other side said before the quote, so the promise makes sense later. */
+export function contextOf(quote: string, text: string): string {
+  const lines = text.split('\n')
+  const at = lines.findIndex((l) => ` ${plain(l)} `.includes(` ${plain(quote)} `))
+  const who = (l: string): string => /^([^:]{1,40}):\s/.exec(l)?.[1] ?? ''
+  if (at < 1 || !who(lines[at]!)) return ''
+  for (let i = at - 1; i >= 0; i--) if (who(lines[i]!) && who(lines[i]!) !== who(lines[at]!)) return lines[i]!.trim().slice(0, 300)
+  return ''
+}
 
 /**
  * Works out who said the quote from the chat itself, because the model is not always right.
@@ -112,7 +156,10 @@ export function parseReply(content: string, text: string): Draft[] {
     const key = `${mine}|${plain(action)}`
     if (seen.has(key)) return []
     seen.add(key)
-    const person = !mine && speaker?.name ? speaker.name : i.person.trim()
+    const context = contextOf(i.quote, text)
+    // If the model gives no name, the person who asked just before is the one it is for.
+    const asker = mine ? (/^([^:]{1,40}):/.exec(context)?.[1] ?? '') : (speaker?.name ?? '')
+    const person = mine ? i.person.trim() || asker : asker || i.person.trim()
     return [
       {
         direction: mine ? 'mine' : 'waiting',
@@ -120,7 +167,8 @@ export function parseReply(content: string, text: string): Draft[] {
         // A name that is not in the text was made up, so leave it blank for the user.
         person: said(person) && !ME.has(plain(person)) ? person.slice(0, 80) : '',
         dueAt: mostlySaid(i.deadline_words) ? parseDue(i.due_date, i.due_time) : null,
-        quote: i.quote.trim().slice(0, 500)
+        quote: i.quote.trim().slice(0, 500),
+        context
       }
     ]
   })
@@ -151,8 +199,8 @@ export function sarvamComplete(apiKey: string): Complete {
   }
 }
 
-export async function extract(text: string, complete: Complete, now = new Date()): Promise<Draft[]> {
-  const clean = text.trim()
+export async function extract(text: string, complete: Complete, now = new Date(), myNames: string[] = []): Promise<Draft[]> {
+  const clean = labelChat(text, myNames)
   if (!clean) return []
   if (clean.length > MAX_TEXT) throw new Error(`That is too much text. Select up to ${MAX_TEXT} characters.`)
   const ask = async (): Promise<Draft[]> => parseReply(await complete(systemPrompt(now), JSON.stringify({ text: clean })), clean)

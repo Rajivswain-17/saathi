@@ -31,13 +31,22 @@ export class Store {
         COMMIT;
       `)
     }
+    if (version < 2) {
+      this.db.exec(`
+        BEGIN;
+        ALTER TABLE commitments ADD COLUMN context TEXT NOT NULL DEFAULT '';
+        ALTER TABLE commitments ADD COLUMN place TEXT NOT NULL DEFAULT '';
+        PRAGMA user_version = 2;
+        COMMIT;
+      `)
+    }
   }
 
   /** Returns false when the same promise is already pending. */
   add(d: Found): boolean {
     const r = this.db
-      .prepare(`INSERT INTO commitments (id, dedupe, direction, action, person, due_at, quote, source, app, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?) ON CONFLICT DO NOTHING`)
-      .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, d.source, d.app, new Date().toISOString())
+      .prepare(`INSERT INTO commitments (id, dedupe, direction, action, person, due_at, quote, source, app, status, created_at, context, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT DO NOTHING`)
+      .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, d.source, d.app, new Date().toISOString(), d.context, d.place)
     return Number(r.changes) === 1
   }
 
@@ -52,6 +61,8 @@ export class Store {
         person: String(r.person),
         dueAt: r.due_at === null ? null : String(r.due_at),
         quote: String(r.quote),
+        context: String(r.context),
+        place: String(r.place),
         source: r.source as Source,
         app: String(r.app),
         status: r.status as Status,

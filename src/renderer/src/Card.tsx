@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
-import { due } from '../../core/format'
+import { countdown, due, madeIn } from '../../core/format'
 
 export function Card() {
   const [state, setState] = useState<CardState | null>(null)
@@ -109,7 +109,19 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
   }
 }
 
-const STAGE: Record<Reminder['stage'], string> = { early: 'Coming up', soon: 'Due soon', late: 'Deadline passed', snoozed: 'You asked me to remind you' }
+/** Who the promise is with, and where it was made. */
+function Who({ of: c }: { of: FoundDraft }) {
+  const place = madeIn(c)
+  return <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person || 'someone (not set)'}</b>{place && ` · ${place}`}</>
+}
+
+/** The two lines of chat that explain the promise. */
+function Talk({ of: c }: { of: FoundDraft }) {
+  if (!c.quote) return null
+  return <blockquote>{c.context && <span>{c.context}</span>}{c.context && c.direction === 'mine' ? `You: ${c.quote}` : c.quote}</blockquote>
+}
+
+const STAGE: Record<Reminder['stage'], string> = { early: 'Coming up', soon: 'Due soon', now: 'Due now', late: 'Deadline passed', snoozed: 'You asked me to remind you' }
 
 function Remind({ items }: { items: Reminder[] }) {
   return (
@@ -119,8 +131,9 @@ function Remind({ items }: { items: Reminder[] }) {
           <article key={r.id}>
             <small className={r.stage === 'late' ? 'late' : ''}>{r.direction === 'waiting' ? 'You are waiting for' : STAGE[r.stage]}</small>
             <h1>{r.action}</h1>
-            <p>{r.person ? `${r.direction === 'waiting' ? 'From' : 'With'} ${r.person} · ` : ''}{due(r.dueAt).text}</p>
-            {items.length === 1 && r.quote && <blockquote>{r.quote}</blockquote>}
+            <p><Who of={r} /></p>
+            <p><b>{due(r.dueAt).text}</b>{countdown(r.dueAt) && ` · ${countdown(r.dueAt)}`}</p>
+            <Talk of={r} />
             <div className="acts">
               <button className="go" onClick={() => void window.saathi.setStatus(r.id, 'done')}>Done</button>
               <button onClick={() => void window.saathi.snooze(r.id, '10m')}>10 min</button>
@@ -165,6 +178,8 @@ function Input({ reason }: { reason: string }) {
 function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraft[]) => Promise<void> }) {
   const [left, setLeft] = useState(drafts)
   const [editing, setEditing] = useState<number | null>(null)
+  // Keep the question on screen while the user types the answer.
+  const [asked] = useState(() => new Set(drafts.filter((d) => !d.person).map((d) => d.quote)))
   const change = (i: number, part: Partial<FoundDraft>): void => setLeft(left.map((d, j) => (j === i ? { ...d, ...part } : d)))
   const drop = (i: number): void => {
     const next = left.filter((_, j) => j !== i)
@@ -185,11 +200,15 @@ function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraf
               </div>
             ) : (
               <>
-                <small>{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}{d.source === 'slack' ? ' · from Slack' : ''}</small>
+                <small>{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
                 <h1>{d.action}</h1>
-                <p>{d.person ? `With ${d.person}` : 'Person not known'} · {due(d.dueAt).text}</p>
-                {d.quote && <blockquote>{d.quote}</blockquote>}
+                <p><Who of={d} /></p>
+                <p><b>{due(d.dueAt).text}</b></p>
+                <Talk of={d} />
               </>
+            )}
+            {editing !== i && asked.has(d.quote) && (
+              <input aria-label="Who is this for?" placeholder="Who is this for?" value={d.person} maxLength={80} onChange={(e) => change(i, { person: e.target.value })} />
             )}
             <div className="links">
               <button disabled={editing === i && !d.action.trim()} onClick={() => setEditing(editing === i ? null : i)}>{editing === i ? 'Done editing' : 'Edit'}</button>
