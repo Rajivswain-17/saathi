@@ -94,6 +94,7 @@ export interface SaathiApi {
   slackChats(): Promise<{ all: SlackChat[]; chosen: string[]; error: string }>
   slackChoose(chats: SlackChat[]): Promise<void>
   openCard(): Promise<void>
+  fitCard(height: number): void
   cardState(): Promise<CardState>
   analyse(text: string): Promise<void>
   remember(drafts: Found[]): Promise<{ saved: number; duplicates: number }>

@@ -1,3 +1,4 @@
+import { Companion, DeleteAction, Greeting, Icon, TaskIcon } from './Companions'
 import { useCallback, useEffect, useState } from 'react'
 import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
 import { due, madeIn } from '../../core/format'
@@ -15,6 +16,7 @@ export function Home() {
   const [tab, setTab] = useState<Tab>('My promises')
   const [items, setItems] = useState<Commitment[]>([])
   const [info, setInfo] = useState<Info | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
 
   const refresh = useCallback(async () => {
@@ -44,27 +46,35 @@ export function Home() {
 
   return (
     <main className="home">
-      <header>
-        <h1>Saathi</h1>
-        <button className="go" onClick={() => void window.saathi.openCard()}>Add a promise</button>
-      </header>
+      <header><Companion role="listen" />Saathi</header>
+      {tab !== 'Settings' && <Greeting items={items} names={info?.names ?? ''} />}
       <nav aria-label="Sections">
         {TABS.map((t) => (
-          <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
+          <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setTab(t); setSearch(''); setSearchOpen(false) }}>{t}</button>
         ))}
+        {tab !== 'Settings' && inTab.length > 0 && (
+          <button className="toggle" aria-label="Search promises" aria-expanded={searchOpen}
+            onClick={() => { setSearchOpen(!searchOpen); setSearch('') }}><Icon name="search" /></button>
+        )}
       </nav>
+      <div className="scroll" key={tab}>
       {info && !info.hasKey && tab !== 'Settings' && (
         <p className="alert">Saathi needs your Sarvam API key to find promises. <button onClick={() => setTab('Settings')}>Add key</button></p>
       )}
       {info?.muted && <p className="alert">Reminders are muted until midnight. <button onClick={() => void window.saathi.mute(false)}>Turn on</button></p>}
-      {tab !== 'Settings' && inTab.length > 0 && (
-        <input id="search" className="search" type="search" aria-label="Search promises" placeholder="Search by task, person or message" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {tab !== 'Settings' && inTab.length > 0 && searchOpen && (
+        <input autoFocus id="search" className="search" type="search" aria-label="Search promises" placeholder="Search by task, person or message" value={search} onChange={(e) => setSearch(e.target.value)} />
       )}
       {tab === 'Settings' ? <Settings info={info} onSaved={refresh} /> : shown.length === 0 ? (
         <p className="empty">{inTab.length ? 'No promise matches your search.' : EMPTY[tab]}</p>
       ) : (
         <ul className="list">{shown.map((c) => <Row key={c.id} c={c} />)}</ul>
       )}
+      </div>
+      <footer>
+        <small>{info?.shortcutOk === false ? 'Shortcut unavailable' : 'Ctrl + Shift + Space · Capture a promise'}</small>
+        <button className="go" onClick={() => void window.saathi.openCard()}>＋ Add a promise</button>
+      </footer>
     </main>
   )
 }
@@ -97,7 +107,8 @@ function Row({ c }: { c: Commitment }) {
   }
   return (
     <li>
-      <div>
+      <TaskIcon item={c} />
+      <div className="details">
         <h2>{c.action}</h2>
         <p className="who">
           {c.person ? <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person}</b></> : <button className="add" onClick={() => setEdit({ action: c.action, person: '', dueAt: c.dueAt })}>Add who it is for</button>}
@@ -107,13 +118,13 @@ function Row({ c }: { c: Commitment }) {
         {c.quote && <q>{c.context && c.direction === 'mine' ? `You: ${c.quote}` : c.quote}</q>}
       </div>
       <div className="side">
-        <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.status === 'done' ? 'You marked it done' : when.text}</strong>
+        <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.status === 'done' ? 'You marked it done' : when.late ? `Overdue · ${when.text}` : when.text}</strong>
         <div className="links">
           {c.status === 'pending'
-            ? <button onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
-            : <button onClick={() => void window.saathi.setStatus(c.id, 'pending')}>Reopen</button>}
+            ? <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
+            : <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'pending')}>Reopen</button>}
           {c.status === 'pending' && <button onClick={() => setEdit({ action: c.action, person: c.person, dueAt: c.dueAt })}>Edit</button>}
-          <button onClick={() => void window.saathi.remove(c.id)}>Delete</button>
+          <DeleteAction onRemove={() => void window.saathi.remove(c.id)} />
         </div>
       </div>
     </li>

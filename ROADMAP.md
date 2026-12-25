@@ -48,6 +48,8 @@
 
 ## Phase 4: Polish (28 Dec)
 
+- 🟡 Paper & Coral UI on `feature/ui-ux` — Home, companion animations, responsive promise and reminder cards. Check on Windows at 100–200% scaling before merging.
+
 - ⬜ 4.1 Run the demo 20 times and fix what fails
 - ⬜ 4.2 Three friends try it
 - ⬜ 4.3 Faster replies and clear error messages

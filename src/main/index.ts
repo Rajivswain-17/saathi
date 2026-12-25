@@ -40,7 +40,13 @@ const webPreferences = { preload: join(__dirname, '../preload/index.js'), sandbo
 
 function showHome(): void {
   if (!home) {
-    home = new BrowserWindow({ width: 920, height: 680, minWidth: 420, minHeight: 480, title: 'Saathi', icon, show: false, autoHideMenuBar: true, webPreferences })
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+    const minWidth = Math.min(420, area.width)
+    const minHeight = Math.min(480, area.height)
+    home = new BrowserWindow({
+      width: Math.max(minWidth, Math.min(920, area.width - 32)),
+      height: Math.max(minHeight, Math.min(680, area.height - 32)),
+      minWidth, minHeight, backgroundColor: '#f7f3ea', title: 'Saathi', icon, show: false, autoHideMenuBar: true, webPreferences })
     home.once('ready-to-show', () => home?.show())
     home.on('close', (e) => {
       if (quitting) return
@@ -57,7 +63,7 @@ function showHome(): void {
 
 function createCard(): void {
   card = new BrowserWindow({
-    width: 400, height: 420, show: false, frame: false, resizable: false, maximizable: false, minimizable: false,
+    width: 394, height: 320, backgroundColor: '#f7f3ea', show: false, frame: false, resizable: false, maximizable: false, minimizable: false,
     alwaysOnTop: true, skipTaskbar: true, title: 'Saathi card', icon, webPreferences
   })
   card.on('close', (e) => {
@@ -73,11 +79,26 @@ function setCard(next: CardState): void {
   card?.webContents.send('card', next)
 }
 
+// The renderer reports natural content height in CSS pixels. Resize once per
+// layout change and keep the lower-right corner fixed, even after a drag.
+let desiredHeight = 320
+
+function fitCard(height: number): void {
+  if (!card || card.isDestroyed()) return
+  desiredHeight = Math.ceil(height)
+  const rect = card.getBounds()
+  const a = screen.getDisplayMatching(rect).workArea
+  const h = Math.min(Math.max(142, desiredHeight), 650, a.height - 32)
+  const y = Math.max(a.y + 16, Math.min(rect.y + rect.height, a.y + a.height - 16) - h)
+  if (rect.height !== h || rect.y !== y) card.setBounds({ ...rect, y, height: h })
+}
+
 function placeCard(focus: boolean): void {
   if (!card) return
   const { workArea: a } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  const [w = 400, h = 420] = card.getSize()
-  card.setPosition(a.x + a.width - w - 16, a.y + a.height - h - 16)
+  const width = Math.min(394, a.width - 32)
+  const height = Math.min(650, desiredHeight, a.height - 32)
+  card.setBounds({ x: a.x + a.width - width - 16, y: a.y + a.height - height - 16, width, height })
   // Without focus, the app the user is typing in stays in front.
   if (focus) card.show()
   else card.showInactive()
@@ -262,6 +283,9 @@ function handle<T>(channel: string, fn: (...args: unknown[]) => T): void {
 const changed = (): void => home?.webContents.send('changed')
 
 function registerIpc(): void {
+  ipcMain.on('card-height', (event, height: unknown) => {
+    if (event.sender === card?.webContents && typeof height === 'number' && Number.isFinite(height) && height > 0) fitCard(height)
+  })
   handle('list', () => store.list())
   handle('set-status', (id, status) => {
     store.setStatus(Id.parse(id), z.enum(['pending', 'done', 'rejected']).parse(status))

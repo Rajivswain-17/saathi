@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Companion, Icon } from './Companions'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
 import { countdown, due, madeIn } from '../../core/format'
 
@@ -49,6 +50,21 @@ export function Card() {
     return () => clearTimeout(t)
   }, [finished, state])
 
+  const panel = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const root = panel.current
+    if (!root) return
+    const content = root.querySelector<HTMLElement>('.content')!
+    const header = root.previousElementSibling!
+    const report = (): void => window.saathi.fitCard(Math.ceil(content.getBoundingClientRect().height + header.getBoundingClientRect().height + 4))
+    const observer = new ResizeObserver(report)
+    observer.observe(content)
+    observer.observe(header)
+    report()
+    root.scrollTop = 0
+    return () => observer.disconnect()
+  }, [state, note])
+
   if (!state) return null
   const save = async (drafts: FoundDraft[]): Promise<void> => {
     try {
@@ -62,11 +78,13 @@ export function Card() {
   return (
     <main className="card">
       <header>
-        <b>Saathi</b>
+        <b><Companion role={note ? 'verify' : state.phase === 'remind' ? 'remind' : 'remember'} />Saathi</b>
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
-      <section aria-live="polite">
-        {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
+      <section ref={panel} aria-live="polite">
+        <div className="content">
+          {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
+        </div>
       </section>
     </main>
   )
@@ -118,10 +136,21 @@ function Who({ of: c }: { of: FoundDraft }) {
 /** The two lines of chat that explain the promise. */
 function Talk({ of: c }: { of: FoundDraft }) {
   if (!c.quote) return null
-  return <blockquote>{c.context && <span>{c.context}</span>}{c.context && c.direction === 'mine' ? `You: ${c.quote}` : c.quote}</blockquote>
+  return <blockquote>{c.context && <span>{c.context}</span>}{c.context && c.direction === 'mine' && <><mark>You</mark> · </>}{c.quote}</blockquote>
 }
 
 const STAGE: Record<Reminder['stage'], string> = { early: 'Coming up', soon: 'Due soon', now: 'Due now', late: 'Deadline passed', snoozed: 'You asked me to remind you' }
+
+function ReminderButtons({ r }: { r: Reminder }) {
+  return (
+    <div className="acts reminder-buttons">
+      <button className="go" onClick={() => void window.saathi.setStatus(r.id, 'done')}>Done</button>
+      <button onClick={() => void window.saathi.snooze(r.id, '10m')}>10 min</button>
+      <button onClick={() => void window.saathi.snooze(r.id, '1h')}>1 hour</button>
+      <button onClick={() => void window.saathi.snooze(r.id, 'tomorrow')}>Tomorrow</button>
+    </div>
+  )
+}
 
 function Remind({ items }: { items: Reminder[] }) {
   return (
@@ -134,16 +163,14 @@ function Remind({ items }: { items: Reminder[] }) {
             <p><Who of={r} /></p>
             <p><b>{due(r.dueAt).text}</b>{countdown(r.dueAt) && ` · ${countdown(r.dueAt)}`}</p>
             <Talk of={r} />
-            <div className="acts">
-              <button className="go" onClick={() => void window.saathi.setStatus(r.id, 'done')}>Done</button>
-              <button onClick={() => void window.saathi.snooze(r.id, '10m')}>10 min</button>
-              <button onClick={() => void window.saathi.snooze(r.id, '1h')}>1 hour</button>
-              <button onClick={() => void window.saathi.snooze(r.id, 'tomorrow')}>Tomorrow</button>
-            </div>
+            {items.length > 1 && <ReminderButtons r={r} />}
           </article>
         ))}
       </div>
-      <div className="links foot"><button onClick={() => void window.saathi.mute(true)}>Mute reminders today</button></div>
+      <div className="foot">
+        {items.length === 1 && items[0] && <ReminderButtons r={items[0]} />}
+        <div className="links"><button onClick={() => void window.saathi.mute(true)}>Mute reminders today</button></div>
+      </div>
     </>
   )
 }
@@ -200,10 +227,10 @@ function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraf
               </div>
             ) : (
               <>
-                <small>{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
+                <small className="stage"><Icon name="star" />{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
                 <h1>{d.action}</h1>
                 <p><Who of={d} /></p>
-                <p><b>{due(d.dueAt).text}</b></p>
+                <p className="deadline"><Icon name="clock" /><b>{due(d.dueAt).text}</b></p>
                 <Talk of={d} />
               </>
             )}

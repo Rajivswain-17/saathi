@@ -25,6 +25,7 @@ const api: SaathiApi = {
   slackChats: () => ipcRenderer.invoke('slack-chats'),
   slackChoose: (chats) => ipcRenderer.invoke('slack-choose', chats),
   openCard: () => ipcRenderer.invoke('open-card'),
+  fitCard: (height) => ipcRenderer.send('card-height', height),
   cardState: () => ipcRenderer.invoke('card-state'),
   analyse: (text) => ipcRenderer.invoke('analyse', text),
   remember: (drafts) => ipcRenderer.invoke('remember', drafts),
