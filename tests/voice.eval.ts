@@ -8,7 +8,7 @@ import type { Command } from '../src/core/voice'
 import type { Commitment } from '../src/core/types'
 
 const make = (id: string, action: string, person: string): Commitment => ({
-  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', status: 'pending', createdAt: '2026-12-26T04:00:00Z'
+  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', proof: null, status: 'pending', createdAt: '2026-12-26T04:00:00Z'
 })
 const LIST = [make('a', 'Send budget sheet', 'Bapuni'), make('b', 'Send invoice', 'Priya'), make('c', 'Call the design team', 'Rahul')]
 

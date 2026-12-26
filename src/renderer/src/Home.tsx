@@ -1,6 +1,7 @@
 import { Companion, DeleteAction, Greeting, Icon, TaskIcon } from './Companions'
 import { useCallback, useEffect, useState } from 'react'
 import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
+import { MailSettings } from './Mail'
 import { due, madeIn } from '../../core/format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Settings'] as const
@@ -118,8 +119,10 @@ function Row({ c }: { c: Commitment }) {
         {c.quote && <q>{c.context && c.direction === 'mine' ? `You: ${c.quote}` : c.quote}</q>}
       </div>
       <div className="side">
-        <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.status === 'done' ? 'You marked it done' : when.late ? `Overdue · ${when.text}` : when.text}</strong>
+        <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.proof ? <span className="verified"><Icon name="check" />Verified in Gmail</span> : c.status === 'done' ? 'You marked it done' : when.late ? `Overdue · ${when.text}` : when.text}</strong>
+        {c.proof && <small>Sent to {c.proof.to}{c.proof.file && ` with ${c.proof.file}`}</small>}
         <div className="links">
+          {c.status === 'pending' && c.direction === 'mine' && <button onClick={() => void window.saathi.mailWrite(c.id)}>Write email</button>}
           {c.status === 'pending'
             ? <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
             : <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'pending')}>Reopen</button>}
@@ -159,6 +162,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </form>
       {info && <Names key={info.names} names={info.names} />}
       {info && <Reminders info={info} />}
+      {info && <MailSettings mail={info.mail} />}
       {info && <Slack slack={info.slack} paused={info.slackPaused} />}
       <section>
         <h2>Shortcut</h2>
@@ -168,7 +172,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </section>
       <section>
         <h2>Your data</h2>
-        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown, and the words Saathi speaks are sent to Sarvam. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
   )

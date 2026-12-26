@@ -14,10 +14,11 @@ A Windows desktop assistant that remembers the promises you make in chats, in an
 - **Reminders:** a quiet card 2 hours before, another 30 minutes before that can speak in your language, and a last one at the deadline. Snooze or mute any time
 - Every promise shows who it is for, where you made it and what was said, and the voice says it too
 - **Talk to Saathi:** answer after a spoken reminder, or press **Ctrl+Alt+M** at any time. Say "ho gaya", "10 minute baad", "aaj kya pending hai?" "ye kisko bhejna hai?" or "yaad rakhna, ...". Saathi stays open, listens again and remembers what you were talking about
+- **Emails:** say "uske liye mail ready karo, formal style mein" or click **Write email**. Saathi finds the file, writes the email and shows it. Change it by typing or by voice. It is sent only when you click **Send**, and then checked in Gmail. See [how to connect](docs/gmail.md)
 - Search and edit saved promises, and pause Slack with one click
 - Separate lists for what you promised and what you are waiting for
 
-Next: email with approval and proof. See [SPEC.md](SPEC.md).
+Next: interrupting Saathi while it speaks. See [ROADMAP.md](ROADMAP.md).
 
 ## Run it
 
@@ -41,7 +42,9 @@ Open **Settings** in Saathi and paste your key.
 - Slack access only reads, and only the chats you tick, from the moment you tick them.
 - Selected text, and new messages in ticked Slack chats with a little context, are sent to Sarvam. So are the words of a spoken reminder. Promises are stored in a local SQLite database.
 - The microphone is on only while the card shows "Listening". The sentence is sent to Sarvam and is not saved.
-- The Sarvam key and Slack token are encrypted by Windows and never written to the code.
+- Saathi searches for attachments only in folders you add. File names go to Sarvam when it writes an email, but never the files.
+- Emails are sent only by a click on Send. Neither the model nor your voice can send one.
+- The Sarvam key, Slack token and Gmail login are encrypted by Windows and never written to the code.
 
 ## Develop
 

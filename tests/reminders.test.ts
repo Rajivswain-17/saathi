@@ -14,7 +14,7 @@ const at = (h: number, m = 0, d = 26): Date => new Date(2026, 11, d, h, m)
 const NEW: Schedule = { reminded: '', snoozedUntil: null }
 const c: Commitment = {
   id: '1', direction: 'mine', action: 'Send report', person: 'Priya', dueAt: '2026-12-26T18:00', quote: 'q', context: '',
-  source: 'typed', app: '', place: '', status: 'pending', createdAt: at(10, 0, 25).toISOString()
+  source: 'typed', app: '', place: '', proof: null, status: 'pending', createdAt: at(10, 0, 25).toISOString()
 }
 
 describe('when to remind', () => {
@@ -64,6 +64,16 @@ describe('stored reminders', () => {
       expect(s.schedule('a')).toEqual(NEW)
       s.close()
     }
+  })
+  it('keeps proof only until the promise is opened again', () => {
+    const s = new Store(':memory:')
+    s.add(c)
+    const id = s.list()[0]!.id
+    const proof = { to: 'a@b.co', subject: 'Hi', file: '', at: '2026-12-26T10:00:00Z' }
+    s.finish(id, proof)
+    expect(s.list()[0]).toMatchObject({ status: 'done', proof })
+    s.setStatus(id, 'pending')
+    expect(s.list()[0]).toMatchObject({ status: 'pending', proof: null })
   })
   it('restarts reminders when the deadline changes, and refuses a copy', () => {
     const s = new Store(':memory:')

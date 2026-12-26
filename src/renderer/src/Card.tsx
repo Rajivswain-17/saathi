@@ -1,4 +1,5 @@
 import { Companion, Icon } from './Companions'
+import { Mail, SentProof, Working } from './Mail'
 import { TalkStrip } from './Talk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
@@ -82,7 +83,7 @@ export function Card() {
   return (
     <main className="card">
       <header>
-        <b><Companion role={note ? 'verify' : state.phase === 'remind' ? 'remind' : state.phase === 'voice' ? 'listen' : 'remember'} />Saathi</b>
+        <b><Companion role={note || state.phase === 'sent' ? 'verify' : state.phase === 'email' || state.phase === 'working' ? 'prepare' : state.phase === 'remind' ? 'remind' : state.phase === 'voice' ? 'listen' : 'remember'} />Saathi</b>
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
       <section ref={panel} aria-live="polite">
@@ -99,6 +100,12 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
   switch (state.phase) {
     case 'input':
       return <Input key={state.reason} reason={state.reason} />
+    case 'working':
+      return <Working state={state} />
+    case 'email':
+      return <Mail key={state.mail.rev} mail={state.mail} />
+    case 'sent':
+      return <SentProof state={state} />
     case 'voice':
       return <h1>Talk to Saathi</h1>
     case 'thinking':
@@ -176,7 +183,7 @@ function Remind({ items }: { items: Reminder[] }) {
       </div>
       <div className="foot">
         {items.length === 1 && items[0] && <ReminderButtons r={items[0]} />}
-        <div className="links"><button onClick={() => void window.saathi.mute(true)}>Mute reminders today</button></div>
+        <div className="links">{items.length === 1 && items[0]?.direction === 'mine' && <button onClick={() => void window.saathi.mailWrite(items[0]!.id)}>Write email</button>}<button onClick={() => void window.saathi.mute(true)}>Mute reminders today</button></div>
       </div>
     </>
   )

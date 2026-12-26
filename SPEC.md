@@ -15,7 +15,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 | Remember | Promises found in chats are saved only after the user clicks Remember. A task the user asks for by voice is saved at once and read back. Edit, snooze, search, delete |
 | Remind | Silent card first; voice only near the deadline. Snooze and mute |
 | Prepare | Email with a file from allowed folders. Changes by voice. Live steps and Cancel |
-| Approve | Nothing is sent without a clear yes to the exact email on screen. Any edit needs a new yes |
+| Approve | Nothing is sent without a click on Send for the exact email on screen. Voice can write and change it, but not send it |
 | Prove | Finds the message in Gmail's Sent folder and checks recipient and attachment |
 | Voice | Hold a key to talk; the mic also opens for about 8 seconds after a reminder. No language setting |
 

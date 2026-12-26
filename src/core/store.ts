@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import type { Schedule, Stage } from './reminders'
-import type { Commitment, Direction, Draft, Edit, Found, Source, Status } from './types'
+import type { Commitment, Direction, Draft, Edit, Found, Proof, Source, Status } from './types'
 
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const key = (d: Draft): string => [d.direction, norm(d.action), norm(d.person), d.dueAt ?? ''].join('|')
@@ -40,6 +40,14 @@ export class Store {
         COMMIT;
       `)
     }
+    if (version < 3) {
+      this.db.exec(`
+        BEGIN;
+        ALTER TABLE commitments ADD COLUMN proof TEXT;
+        PRAGMA user_version = 3;
+        COMMIT;
+      `)
+    }
   }
 
   /** Returns false when the same promise is already pending. */
@@ -66,12 +74,19 @@ export class Store {
         source: r.source as Source,
         app: String(r.app),
         status: r.status as Status,
+        proof: r.proof ? (JSON.parse(String(r.proof)) as Proof) : null,
         createdAt: String(r.created_at)
       }))
   }
 
   setStatus(id: string, status: Status): void {
-    this.db.prepare('UPDATE OR IGNORE commitments SET status = ? WHERE id = ?').run(status, id)
+    // Proof belongs to one sending. A promise that is opened again needs new proof.
+    this.db.prepare('UPDATE OR IGNORE commitments SET status = ?, proof = NULL WHERE id = ?').run(status, id)
+  }
+
+  /** Marks a promise as done because Gmail shows the sent email. */
+  finish(id: string, proof: Proof): void {
+    this.db.prepare("UPDATE commitments SET status = 'done', proof = ? WHERE id = ?").run(JSON.stringify(proof), id)
   }
 
   /** Returns false when the change would copy another pending promise. */

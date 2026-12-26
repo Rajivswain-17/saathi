@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import type { CardState, MailInfo, MailText, MailView } from '../../core/types'
+
+type Of<P extends CardState['phase']> = Extract<CardState, { phase: P }>
+
+const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
+const day = (ms: number): string => new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Live steps while Saathi writes or sends. */
+export function Working({ state }: { state: Of<'working'> }) {
+  return (
+    <>
+      <h1>{state.title}</h1>
+      <ul className="steps">
+        {state.steps.map((s) => <li key={s.label} className={s.state} aria-current={s.state === 'now' ? 'step' : undefined}>{s.label}</li>)}
+      </ul>
+      {state.canCancel && <div className="acts"><button onClick={() => void window.saathi.closeCard()}>Cancel</button></div>}
+    </>
+  )
+}
+
+/** The exact email that will be sent. Only the Send button sends it. */
+export function Mail({ mail }: { mail: MailView }) {
+  const [t, setT] = useState<MailText>({ to: mail.to, subject: mail.subject, body: mail.body })
+  const change = (part: Partial<MailText>): void => {
+    const next = { ...t, ...part }
+    setT(next)
+    void window.saathi.mailEdit(next)
+  }
+  return (
+    <>
+      <h1>Check your email</h1>
+      <div className="mail">
+        <label>To{mail.person && ` ${mail.person}`}
+          <input type="email" value={t.to} autoFocus={!mail.to} placeholder={mail.person ? `${mail.person}’s email address` : 'Email address'} maxLength={254} onChange={(e) => change({ to: e.target.value })} />
+        </label>
+        <label>Subject<input value={t.subject} maxLength={200} onChange={(e) => change({ subject: e.target.value })} /></label>
+        <label>Message<textarea rows={7} value={t.body} maxLength={10000} onChange={(e) => change({ body: e.target.value })} /></label>
+        {mail.file && (
+          <div className="file">
+            {mail.choices.length > 1 ? (
+              <select aria-label="Attached file" value={mail.file.id} onChange={(e) => void window.saathi.mailFile(Number(e.target.value))}>
+                {mail.choices.map((c) => <option key={c.id} value={c.id}>{c.name} ({day(c.changed)})</option>)}
+              </select>
+            ) : <b>{mail.file.name}</b>}
+            <small>{size(mail.file.size)}</small>
+            <button aria-label={`Remove ${mail.file.name}`} onClick={() => void window.saathi.mailFile(null)}>Remove</button>
+          </div>
+        )}
+        {mail.note && <p className="hint">{mail.note}</p>}
+        {mail.error && <p className="problem" role="alert">{mail.error}</p>}
+        <small>{mail.from ? `From ${mail.from}` : 'Gmail is not connected yet. Open Settings to connect it.'}</small>
+      </div>
+      <div className="acts">
+        <button className="go" onClick={() => void window.saathi.mailSend({ ...t, rev: mail.rev })}>Send</button>
+        <button onClick={() => void window.saathi.talk()}>Change by voice</button>
+      </div>
+    </>
+  )
+}
+
+/** What Saathi found in Gmail after sending. */
+export function SentProof({ state }: { state: Of<'sent'> }) {
+  return (
+    <>
+      <h1>{state.ok ? 'Sent and checked' : 'Sent, please check it'}</h1>
+      <ul className="steps">
+        {state.checks.map((c) => <li key={c.label} className={c.ok ? 'done' : 'failed'}>{c.label}</li>)}
+      </ul>
+      {!state.ok && <p>The email left your Gmail, but not everything could be confirmed. The promise stays open. Please look in your Sent folder.</p>}
+      <div className="acts"><button className="go" onClick={() => void window.saathi.closeCard()}>Close</button></div>
+    </>
+  )
+}
+
+export function MailSettings({ mail }: { mail: MailInfo }) {
+  return (
+    <>
+      <section>
+        <h2>Gmail</h2>
+        {mail.state === 'on' ? (
+          <>
+            <p>Connected as <b>{mail.address}</b>. Saathi sends only after you click Send, then reads that one email back to check it.</p>
+            <div className="links">
+              <button onClick={() => void window.saathi.mailConnect()}>Connect again</button>
+              <button onClick={() => void window.saathi.mailDisconnect()}>Disconnect Gmail</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>Choose the JSON file you downloaded from Google, then sign in on Google’s page. The steps are in docs/gmail.md.</p>
+            <div className="acts"><button className="go" onClick={() => void window.saathi.mailConnect()}>{mail.state === 'connecting' ? 'Start again' : 'Connect Gmail'}</button></div>
+          </>
+        )}
+        <p role="status">{mail.message}</p>
+      </section>
+      <section>
+        <h2>Files</h2>
+        <p>Saathi looks for attachments only in these folders. A file leaves this computer only when you send it.</p>
+        <ul className="folders">
+          {mail.folders.map((f) => <li key={f}><span>{f}</span><button aria-label={`Remove ${f}`} onClick={() => void window.saathi.folderRemove(f)}>Remove</button></li>)}
+        </ul>
+        <div className="links">
+          <button onClick={() => void window.saathi.folderAdd()}>Add a folder</button>
+          <button onClick={() => void window.saathi.resumePick()}>{mail.resume ? `My resume: ${mail.resume}` : 'Choose my resume'}</button>
+        </div>
+      </section>
+    </>
+  )
+}

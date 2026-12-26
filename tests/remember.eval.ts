@@ -5,7 +5,7 @@ import type { Commitment } from '../src/core/types'
 
 const NOW = new Date(2026, 11, 26, 3, 55)
 const LIST: Commitment[] = [
-  { id: 'a', direction: 'mine', action: 'Send budget sheet', person: 'Bapuni', dueAt: '2026-12-27T18:00', quote: '', context: '', source: 'slack', app: '', place: '', status: 'pending', createdAt: '2026-12-26T04:00:00Z' }
+  { id: 'a', direction: 'mine', action: 'Send budget sheet', person: 'Bapuni', dueAt: '2026-12-27T18:00', quote: '', context: '', source: 'slack', app: '', place: '', proof: null, status: 'pending', createdAt: '2026-12-26T04:00:00Z' }
 ]
 const ASKED = 'Sure. Please tell me what you have to do, for whom and when.'
 interface Want {

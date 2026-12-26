@@ -24,8 +24,17 @@ export interface Found extends Draft {
   place: string
 }
 
+/** What Saathi found in Gmail after sending. Only this makes a promise "verified". */
+export interface Proof {
+  to: string
+  subject: string
+  file: string
+  at: string
+}
+
 export interface Commitment extends Found {
   id: string
+  proof: Proof | null
   status: Status
   createdAt: string
 }
@@ -43,7 +52,41 @@ export interface Edit {
   dueAt: string | null
 }
 
+export interface Step {
+  label: string
+  state: 'done' | 'now' | 'todo'
+}
+
+/** The parts of an email the user can type in. */
+export interface MailText {
+  to: string
+  subject: string
+  body: string
+}
+
+export interface MailView extends MailText {
+  /** Goes up with every change, so only the version on screen can be sent. */
+  rev: number
+  person: string
+  file: { id: number; name: string; size: number } | null
+  choices: { id: number; name: string; changed: number }[]
+  note: string
+  error: string
+  from: string
+}
+
+export interface MailInfo {
+  state: 'off' | 'connecting' | 'on' | 'error'
+  address: string
+  message: string
+  folders: string[]
+  resume: string
+}
+
 export type CardState =
+  | { phase: 'working'; text: string; title: string; steps: Step[]; canCancel: boolean }
+  | { phase: 'email'; text: string; mail: MailView }
+  | { phase: 'sent'; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
   /** Opened by the talk shortcut, with nothing else on screen. */
   | { phase: 'voice'; text: string }
   | { phase: 'remind'; text: string; items: Reminder[] }
@@ -67,6 +110,7 @@ export interface SlackInfo {
 
 export interface Info {
   slack: SlackInfo
+  mail: MailInfo
   slackPaused: boolean
   voice: VoiceMode
   /** Open the microphone for a few seconds after a spoken reminder. */
@@ -103,6 +147,17 @@ export interface SaathiApi {
   pauseSlack(on: boolean): Promise<void>
   info(): Promise<Info>
   saveKey(key: string): Promise<{ ok: boolean; message: string }>
+  /** Writes an email for a promise and shows it. Sends nothing. */
+  mailWrite(id: string): Promise<void>
+  mailEdit(text: MailText): Promise<void>
+  mailFile(id: number | null): Promise<void>
+  /** Called only by the Send button. */
+  mailSend(text: MailText & { rev: number }): Promise<void>
+  mailConnect(): Promise<void>
+  mailDisconnect(): Promise<void>
+  folderAdd(): Promise<void>
+  folderRemove(folder: string): Promise<void>
+  resumePick(): Promise<void>
   slackConnect(token: string): Promise<SlackInfo>
   slackDisconnect(): Promise<void>
   slackChats(): Promise<{ all: SlackChat[]; chosen: string[]; error: string }>

@@ -3,6 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
 import icon from '../../assets/icon.png?asset'
+import { mailWish } from '../core/compose'
 import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
@@ -13,6 +14,7 @@ import { englishLine } from '../core/speech'
 import { answerLine, LIST_SIZE, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
+import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
 import { SlackService } from './slack'
@@ -23,6 +25,9 @@ const TALK_SHORTCUTS = ['Control+Alt+M', 'Control+Alt+J', 'Control+Shift+F9']
 
 let store: Store
 let slack: SlackService
+let mail: MailService
+/** True when an open email had to make room for something else. It comes back afterwards. */
+let mailWaits = false
 /** Slack finds that arrived while the card was busy. */
 let waiting: Found[] = []
 let tray: Tray | null = null
@@ -122,9 +127,16 @@ function placeCard(focus: boolean): void {
 }
 
 function closeCard(): void {
+  // The user cannot take back an email that is on its way, so its result stays on screen.
+  if (mail?.sending) return
   run++
   quiet()
+  if (state.phase === 'email') mail.discard()
   setCard({ phase: 'input', reason: '', text: '' })
+  if (mailWaits) {
+    mailWaits = false
+    if (mail.reopen()) return
+  }
   if (waiting.length) return showWaiting()
   card?.hide()
 }
@@ -135,6 +147,7 @@ function keepSlackCard(): void {
   // An interrupted reminder comes back at the next check.
   if (state.phase === 'remind') for (const r of state.items) store.setSchedule(r.id, before.get(r.id) ?? { reminded: '', snoozedUntil: null })
   if (state.phase === 'found') waiting.unshift(...state.drafts.filter((d) => d.source === 'slack'))
+  if (state.phase === 'email') mailWaits = true
   state = { phase: 'input', reason: '', text: '' }
 }
 
@@ -197,7 +210,8 @@ const autoListen = (): boolean => store.setting('listen.auto') !== '0'
 
 /** Opens the microphone from the shortcut. Keeps a reminder on screen, so "this one" has a meaning. */
 function talk(): void {
-  if (card?.isVisible() && (state.phase === 'voice' || state.phase === 'remind')) {
+  if (mail.sending) return
+  if (card?.isVisible() && (state.phase === 'voice' || state.phase === 'remind' || state.phase === 'email')) {
     // Stop the voice first, or Saathi would hear itself.
     speech++
     listenNext = false
@@ -231,11 +245,99 @@ function closeWhenIdle(): void {
   }, 30_000)
 }
 
+/** Shows and speaks a reply, then listens again. */
+async function answer(key: string, english: string, heard: { text: string; language: string }, current: () => boolean): Promise<Turn | null> {
+  const reply = await sayReply(key, english, heard)
+  if (!current()) return null
+  const turn = { heard: heard.text, reply: reply.text }
+  turns.push(turn)
+  const goOn = (): void => {
+    if (!current()) return
+    if (autoListen()) card?.webContents.send('listen')
+    else closeWhenIdle()
+  }
+  if (voice() === 'off') setTimeout(goOn, 1500)
+  else {
+    reply.audio().then(
+      (audio) => {
+        if (!current()) return
+        listenNext = autoListen()
+        card?.webContents.send('speak', audio)
+        if (!listenNext) closeWhenIdle()
+      },
+      () => setTimeout(goOn, 1500)
+    )
+  }
+  return turn
+}
+
+/** Handles a sentence about the email on screen. A voice can never send it. */
+async function changeEmail(key: string, said: string, current: () => boolean): Promise<string | null> {
+  const wish = await mailWish(key, said)
+  if (!current()) return null
+  switch (wish.wish) {
+    case 'change':
+      await mail.change(key, said, current)
+      return 'I have changed it. Please check it again.'
+    case 'attach':
+      return (await mail.attach(key, wish.file, wish.resume, current)) ? 'I have attached the file. Please check that it is the right one.' : 'I could not find that file in your folders.'
+    case 'remove_file':
+      mail.choose(null)
+      return 'Okay, I have removed the file.'
+    case 'send':
+      return 'To be safe, I send only when you click the Send button.'
+    case 'close':
+      closeCard()
+      return null
+    case 'unclear':
+      return 'Sorry, I did not understand that. What should I change in the email?'
+  }
+}
+
+/** Writes an email after a click, without a conversation. */
+async function writeEmail(id: string): Promise<void> {
+  if (mail.sending) return
+  const c = store.list().find((x) => x.id === id && x.status === 'pending')
+  if (!c) return
+  run++
+  keepSlackCard()
+  mailWaits = false
+  const at = run
+  setCard({ phase: 'working', text: '', title: 'Preparing your email', steps: [], canCancel: true })
+  placeCard(true)
+  try {
+    const key = loadSecret('sarvam')
+    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+    await mail.write(key, c, '', () => at === run)
+  } catch (e) {
+    if (at === run) setCard({ phase: 'error', text: '', message: friendlyError(e) })
+  }
+}
+
+async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
+  quiet()
+  const sent = await mail.send(t)
+  if (!sent) return
+  const at = run
+  const key = loadSecret('sarvam')
+  if (key && voice() !== 'off') {
+    const id = speech
+    const text = sent.ok ? `Done. I have sent the email${sent.person ? ` to ${sent.person}` : ''}, and I checked it in Gmail.` : 'The email is sent, but I could not check everything. Please look in your Sent folder.'
+    sayReply(key, text, { text: '', language: 'hi-IN' })
+      .then(async (reply) => {
+        const audio = await reply.audio()
+        if (id === speech && at === run) card?.webContents.send('speak', audio)
+      })
+      .catch((e: unknown) => console.error('Voice failed:', friendlyError(e)))
+  }
+  if (sent.ok) setTimeout(() => at === run && state.phase === 'sent' && closeCard(), 15_000)
+}
+
 /** Does what the user said. Returns what to show, or null if the card has moved on. */
 async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null> {
   const id = ++speech
   listenNext = false
-  const at = run
+  let at = run
   // The card may be closed while Sarvam is thinking. Then nothing must happen.
   const current = (): boolean => id === speech && at === run && card?.isVisible() === true
   let heard = { text: '', language: '' }
@@ -249,6 +351,10 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
       closeWhenIdle()
       return { heard: '', reply: 'I did not hear any words. Please try again.' }
     }
+    if (state.phase === 'email') {
+      const english = await changeEmail(key, heard.text, current)
+      return english === null || !current() ? null : await answer(key, english, heard, current)
+    }
     // With two reminders on screen, "this one" is not clear, so Saathi asks.
     const onScreen = state.phase === 'remind' && state.items.length === 1 ? state.items[0]!.id : null
     const showing = pending.some((c) => c.id === topic) ? topic : onScreen
@@ -259,7 +365,7 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     if (!current()) return null
 
     let english = ''
-    const about = 'id' in command ? list.find((c) => c.id === command.id) : undefined
+    const about = 'id' in command && command.id ? list.find((c) => c.id === command.id) : undefined
     const task = about?.action ?? ''
     if (about) topic = about.id
     switch (command.intent) {
@@ -343,9 +449,19 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
           ? `Okay. I have noted that it is for ${command.person}.`
           : 'You already have the same promise for that person.'
         break
-      case 'write_email':
-        english = 'I cannot write emails yet. That is coming soon.'
+      case 'write_email': {
+        const said = heard.text
+        at = ++run
+        const made = await mail.write(key, about ?? null, said, current)
+        if (!current()) return null
+        if (!made) {
+          setCard({ phase: 'voice', text: '' })
+          english = 'Who is the email for, and what should it say?'
+          break
+        }
+        english = `The email${made.person ? ` for ${made.person}` : ''} is ready. ${made.to ? '' : 'Please type the email address. '}Check it and click Send, or tell me what to change.`
         break
+      }
       case 'which':
         english = 'Which promise do you mean? Please say the name or the task.'
         break
@@ -353,28 +469,7 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
         english = 'Sorry, I did not understand that. Please say it again.'
     }
     changed()
-    const reply = await sayReply(key, english, heard)
-    if (!current()) return null
-    turns.push({ heard: heard.text, reply: reply.text })
-    // Shown first and spoken a moment later. Then Saathi listens again, so the user can go on.
-    const goOn = (): void => {
-      if (!current()) return
-      if (autoListen()) card?.webContents.send('listen')
-      else closeWhenIdle()
-    }
-    if (voice() === 'off') setTimeout(goOn, 1500)
-    else {
-      reply.audio().then(
-        (audio) => {
-          if (!current()) return
-          listenNext = autoListen()
-          card?.webContents.send('speak', audio)
-          if (!listenNext) closeWhenIdle()
-        },
-        () => setTimeout(goOn, 1500)
-      )
-    }
-    return { heard: heard.text, reply: reply.text }
+    return await answer(key, english, heard, current)
   } catch (e) {
     if (!current()) return null
     closeWhenIdle()
@@ -481,6 +576,7 @@ async function analyse(text: string): Promise<void> {
 }
 
 function openInput(reason: string): void {
+  if (mail.sending) return
   run++
   keepSlackCard()
   origin = { source: 'typed', app: '', place: '' }
@@ -489,6 +585,7 @@ function openInput(reason: string): void {
 }
 
 function onShortcut(): void {
+  if (mail.sending) return
   const picked = readSelection()
   if (!picked) return openInput('Saathi could not read a selection there. Paste the message here.')
   keepSlackCard()
@@ -557,7 +654,7 @@ function registerIpc(): void {
   ipcMain.on('speech-ended', (event) => {
     if (event.sender !== card?.webContents || !listenNext) return
     listenNext = false
-    if ((state.phase === 'remind' || state.phase === 'voice') && card?.isVisible()) {
+    if ((state.phase === 'remind' || state.phase === 'voice' || state.phase === 'email') && card?.isVisible()) {
       talking = true
       card.webContents.send('listen')
     }
@@ -578,7 +675,7 @@ function registerIpc(): void {
   handle('try-voice', async () => {
     const sample: Commitment = {
       id: '', direction: 'mine', action: 'Send the report', person: 'Priya', dueAt: `${localDate(new Date())}T18:00`, quote: 'Haan, shaam tak report bhej dunga', context: '',
-      source: 'slack', app: '', place: '', status: 'pending', createdAt: new Date().toISOString()
+      source: 'slack', app: '', place: '', status: 'pending', proof: null, createdAt: new Date().toISOString()
     }
     try {
       await say(sample)
@@ -588,7 +685,7 @@ function registerIpc(): void {
     }
   })
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -600,6 +697,17 @@ function registerIpc(): void {
       return { ok: false, message: friendlyError(e) }
     }
   })
+  const Text = z.object({ to: z.string().max(254), subject: z.string().max(200), body: z.string().max(10_000) })
+  handle('mail-write', (id) => writeEmail(Id.parse(id)))
+  handle('mail-edit', (t) => mail.edit(Text.parse(t)))
+  handle('mail-file', (id) => mail.choose(z.number().int().min(0).nullable().parse(id)))
+  // The only way to send. It is reached by a click on Send, never by the model or by voice.
+  handle('mail-send', (t) => sendEmail(Text.extend({ rev: z.number().int() }).parse(t)))
+  handle('mail-connect', () => mail.connect())
+  handle('mail-disconnect', () => mail.disconnect())
+  handle('folder-add', () => mail.addFolder())
+  handle('folder-remove', (f) => mail.removeFolder(z.string().parse(f)))
+  handle('resume-pick', () => mail.pickResume())
   handle('slack-connect', (value) => {
     const token = z.string().trim().startsWith('xoxp-').max(300).safeParse(value)
     if (!token.success) return { state: 'error', team: '', message: 'Paste the User OAuth Token. It starts with xoxp-.' }
@@ -643,6 +751,7 @@ else {
     app.setAppUserModelId('app.saathi.desktop')
     store = new Store(join(app.getPath('userData'), 'saathi.sqlite'))
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
+    mail = new MailService(store, (next) => setCard(next), () => myNames().find((n) => n.trim())?.trim() ?? '', changed)
     registerIpc()
     // Only the card may use the microphone. Every other permission is refused.
     const mayUse = (contents: Electron.WebContents | null, permission: string): boolean => permission === 'media' && contents !== null && contents === card?.webContents

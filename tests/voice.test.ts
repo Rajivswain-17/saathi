@@ -4,7 +4,7 @@ import { SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
 const make = (id: string, action: string, person: string): Commitment => ({
-  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', status: 'pending', createdAt: '2026-12-26T04:00:00Z'
+  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', proof: null, status: 'pending', createdAt: '2026-12-26T04:00:00Z'
 })
 const A = make('a', 'Send invoice', 'Bapuni')
 const B = make('b', 'Call Priya', 'Priya')
@@ -17,6 +17,9 @@ describe('voice commands', () => {
   })
   it('uses the reminder on screen when nothing was named, whatever the model says', () => {
     expect(parseCommand(say('done', '', 2), 'ho gaya', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('write_email', 'formal style mein', 0), 'uske liye mail ready karo formal style mein', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+    expect(parseCommand(say('write_email', 'Bapuni', 0), 'uske liye mail ready karo', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+    expect(parseCommand(say('write_email', 'Sharma sir', 0), 'Sharma sir ke liye mail banao', [A, B], 'a')).toEqual({ intent: 'write_email', id: null })
     expect(parseCommand(say('write_email', 'उसके लिए', 2), 'उसके लिए मेल बनाओ', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
   })
   it('notes who a promise is for, only with a name the user said', () => {
