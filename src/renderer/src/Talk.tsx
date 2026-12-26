@@ -9,8 +9,11 @@ interface Turn {
   reply: string
 }
 
-/** The conversation, and the strip that shows when the microphone is on. */
-export function TalkStrip() {
+/**
+ * The conversation, and the strip that shows when the microphone is on.
+ * `small` is for the email: only the last answer, at the top, so the email stays in view.
+ */
+export function TalkStrip({ small }: { small: boolean }) {
   const [step, setStep] = useState<Step>('off')
   const [turns, setTurns] = useState<Turn[]>([])
   const [level, setLevel] = useState(0)
@@ -71,20 +74,22 @@ export function TalkStrip() {
   useEffect(() => {
     // Always show the newest message.
     if (list.current) list.current.scrollTop = list.current.scrollHeight
-    end.current?.scrollIntoView({ block: 'nearest' })
-  }, [turns, step])
+    if (!small) end.current?.scrollIntoView({ block: 'nearest' })
+  }, [turns, step, small])
 
   if (step === 'off') return null
+  const last = turns.at(-1)
   return (
-    <div className="chat">
-      <div className="turns" role="log" ref={list}>
+    <div className={small ? 'chat small' : 'chat'}>
+      {small && last && <p className="last">{last.reply}</p>}
+      {!small && <div className="turns" role="log" ref={list}>
         {turns.map((t, i) => (
           <div key={i}>
             {t.heard && <p className="mine">{t.heard}</p>}
             <p className="reply">{t.reply}</p>
           </div>
         ))}
-      </div>
+      </div>}
       <div className="talk" role="status" ref={end}>
         <Companion role="listen" />
         {step === 'listening' && (

@@ -22,7 +22,9 @@ const Reply = z.object({
 })
 
 export type Command =
-  | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'set_time' | 'write_email'; id: string }
+  | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'set_time'; id: string }
+  /** `id` is null for an email that is not about a saved promise. */
+  | { intent: 'write_email'; id: string | null }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
   | { intent: 'remember' | 'list' | 'more' | 'next' | 'ask' | 'close' | 'unclear' }
@@ -103,6 +105,8 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if (named) id = ` ${plain(said)} `.includes(` ${words} `) || picked === showing ? picked : null
   // The user's own words decide first. In set_person, a name is the answer and not a clue.
   if (r.intent !== 'set_person') id = mentioned(said, promises) ?? id
+  // "Priya ma'am ke liye mail banao" may have nothing to do with a saved promise.
+  if (r.intent === 'write_email') return { intent: 'write_email', id: id ?? (named && ` ${plain(said)} `.includes(` ${words} `) ? null : showing) }
   // A question can still be answered by looking through all promises. An action needs one clear promise.
   if (!id) return { intent: r.intent === 'about' ? 'ask' : 'which' }
   if (r.intent === 'set_person') {
@@ -110,7 +114,7 @@ export function parseCommand(content: string, said: string, promises: Commitment
     // The name must be one the user really said.
     return person && ` ${plain(said)} `.includes(` ${plain(person)} `) ? { intent: 'set_person', id, person } : { intent: 'unclear' }
   }
-  if (r.intent !== 'snooze') return { intent: r.intent, id }
+  if (r.intent !== 'snooze') return { intent: r.intent, id } as Command
   return { intent: 'snooze', id, minutes: r.minutes > 0 ? Math.min(r.minutes, 7 * 24 * 60) : 10 }
 }
 

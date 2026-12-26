@@ -6,8 +6,6 @@
 
 Built for the Sarvam Year-End Hackathon, track **Stop Procrastinating**.
 
-> **Email is being tested.** Writing, sending and proving emails is on the [`feature/gmail`](https://github.com/Rajivswain-17/saathi/tree/feature/gmail) branch and joins `main` after the last checks. Everything else here works on `main` today.
-
 ## The problem
 
 *"Haan, kal 11 baje tak bhej dunga."* We say it many times a day, and then we forget. A reminder app only helps if you type the task in, and it still leaves all the work to you.
@@ -23,7 +21,7 @@ Saathi does the whole job:
 3. Press **Ctrl+Alt+M** and ask *"Aaj mera kya pending hai?"* Saathi answers in Hinglish, then listens again.
 4. Say *"Yaad rakhna, kal Priya ko invoice bhejna hai."* It is saved and read back to you.
 5. [Connect Slack](docs/slack.md), and promises appear by themselves.
-6. [Connect Gmail](https://github.com/Rajivswain-17/saathi/blob/feature/gmail/docs/gmail.md), and say *"Uske liye mail ready karo, formal style mein."*
+6. [Connect Gmail](docs/gmail.md), and say *"Uske liye mail ready karo, formal style mein."*
 
 ## Built on Sarvam
 
@@ -37,7 +35,7 @@ your voice ─▶ Saaras ─▶ Sarvam 105B ─▶ plain code ─▶ Mayura ─�
 
 | Product | Where | What it does |
 |---|---|---|
-| **Sarvam 105B** | [`extract.ts`](src/core/extract.ts), [`voice.ts`](src/core/voice.ts), [`compose.ts`](https://github.com/Rajivswain-17/saathi/blob/feature/gmail/src/core/compose.ts) | Finds promises in chats, understands spoken commands, writes and changes emails |
+| **Sarvam 105B** | [`extract.ts`](src/core/extract.ts), [`voice.ts`](src/core/voice.ts), [`compose.ts`](src/core/compose.ts) | Finds promises in chats, understands spoken commands, writes and changes emails |
 | **Saaras v4** | [`voice.ts`](src/core/voice.ts) | Turns your voice into text, with saved names as hints |
 | **Bulbul v4 Flash** | [`speech.ts`](src/core/speech.ts) | Speaks reminders and answers |
 | **Mayura** | [`speech.ts`](src/core/speech.ts) | Turns exact facts into everyday Hinglish, Odia, Tamil and more, not textbook language |
@@ -68,9 +66,10 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - *"Ye kisko bhejna hai?"* It remembers what you were talking about.
 - *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
 
-**Finishes the work** (being tested)
+**Finishes the work**
 - Finds the file in folders you allow, and writes the email, formal or informal
 - *"Thoda chhota karo."* It changes the email while you watch
+- *"Abhi draft mein daal do."* It keeps the email in your Gmail drafts, and the promise stays open until you send it
 - After you click Send, it reads the email back from Gmail and checks the address and the file. Only then is the promise **Verified in Gmail**
 
 ## Languages
@@ -84,14 +83,14 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 49 automatic tests on `main`, and 62 on the email branch. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 68 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
 | Promises in 24 chat messages in 7 languages, with jokes and trick messages | 23 of 24 |
 | 15 spoken commands in Hindi, English and Odia | 15 of 15 |
 | 9 questions about a list of promises | 9 of 9 |
-| 11 wishes about an email | 11 of 11 |
+| 17 wishes about an email | 17 of 17 |
 
 The spoken commands use a clear computer voice, so a noisy room will be harder. The other checks use written sentences.
 
@@ -113,7 +112,7 @@ npm run build
 npm start
 ```
 
-Paste your key in **Settings**. Slack and Gmail are optional: see [docs/slack.md](docs/slack.md) and [docs/gmail.md](https://github.com/Rajivswain-17/saathi/blob/feature/gmail/docs/gmail.md).
+Paste your key in **Settings**. Slack and Gmail are optional: see [docs/slack.md](docs/slack.md) and [docs/gmail.md](docs/gmail.md).
 
 | Command | What it does |
 |---|---|

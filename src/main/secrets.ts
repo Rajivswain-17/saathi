@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-type Name = 'sarvam' | 'slack'
+type Name = 'sarvam' | 'slack' | 'gmail'
 const file = (name: Name): string => join(app.getPath('userData'), `${name}.key`)
 
 /** Secrets are encrypted by Windows for this user. Environment variables are used only in development. */
@@ -13,7 +13,7 @@ export function loadSecret(name: Name): string {
     console.error(`The saved ${name} key could not be opened.`)
   }
   if (app.isPackaged) return ''
-  return (name === 'sarvam' ? process.env.SARVAM_API_KEY : process.env.SLACK_USER_TOKEN) ?? ''
+  return { sarvam: process.env.SARVAM_API_KEY, slack: process.env.SLACK_USER_TOKEN, gmail: undefined }[name] ?? ''
 }
 
 export function saveSecret(name: Name, value: string): void {
