@@ -1,6 +1,6 @@
 # Saathi roadmap
 
-**We are here: Phase 3, step 3.8. Gmail works on the Windows laptop. Next is interrupting Saathi while it speaks.**
+**We are here: Phase 3. Interruption and faster answers are built on `feature/faster-replies` and need a test on the Windows laptop. Next: discuss reading other apps automatically (27 Dec, morning).**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
@@ -8,10 +8,10 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof | 7 of 8 |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 7 of 11 |
 | 4. Polish | 28 Dec | Reliable and good-looking | 1 of 6 |
-| 5. Show | 29 Dec | Installer, README, video | 0 of 4 |
-| 6. Submit | 30 Dec | Submitted early | 0 of 2 |
+| 5. Show | 28-29 Dec | Installer, live page, README, video | 0 of 5 |
+| 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
 
 ## Phase 1: Catch (25 Dec)
 
@@ -44,28 +44,53 @@
 - ✅ 3.5 Approve the exact email before it is sent, or keep it in Gmail drafts
 - ✅ 3.6 Send it, then check Gmail's Sent folder
 - ✅ 3.7 Show live steps with Cancel
-- ⬜ 3.8 Interrupt Saathi while it speaks (after Gmail)
+- 🟡 3.8 Interrupt Saathi while it speaks
+- 🟡 3.9 Faster answers: the voice starts with the first sentence
+- ⬜ 3.10 Read chats automatically in more apps, like Slack (to discuss, see below)
+- ⬜ 3.11 Auto-done: after a message like "bhej diya", Saathi asks "Is this done?"
+- ⬜ If there is time: write a follow-up email to someone who owes you something
 
 **Finished when:** the whole demo works 3 times in a row.
+
+### To discuss on 27 Dec, morning: automatic reading in other apps
+
+**Goal:** no shortcut each time. The user types a promise, and the card appears by itself, as in Slack.
+
+| App | What we know |
+|---|---|
+| Instagram Web | An earlier test could read it |
+| WhatsApp | Our first test failed. Two public projects read it, so we should test again |
+| Discord | Not tested |
+| LinkedIn | Not tested. Its rules are strict about tools that collect data |
+| Gmail | Official connection exists. Needs the user's permission to read more emails |
+| Others | Later, one by one |
+
+- **How:** Windows can share the text of the chat that is open on the screen, as it does for screen readers
+- **Limit:** only the open chat, not closed ones
+- **Privacy:** off at first, the user picks the apps, sees when Saathi reads, and can pause it
+- **Not planned:** sending messages in these apps for the user
+- **First step:** a small test on the laptop. If two or more apps work, build it
 
 ## Phase 4: Polish (28 Dec)
 
 - ✅ 4.0 New design with characters and cards that fit their content (done early, 25 Dec)
 - ⬜ 4.1 Run the demo 20 times and fix what fails
 - ⬜ 4.2 Three friends try it
-- ⬜ 4.3 Faster replies and clear error messages
+- ⬜ 4.3 Clear error messages
 - ⬜ 4.4 Accuracy check with 100 messages
 - ⬜ 4.5 Freeze features
 
-## Phase 5: Show (29 Dec)
+## Phase 5: Show (28-29 Dec)
 
 - ⬜ 5.1 Windows installer
-- ⬜ 5.2 Final README and diagram
-- ⬜ 5.3 Two-minute demo video
-- ⬜ 5.4 One page of feedback for Sarvam
+- ⬜ 5.2 Live page with a demo and a download button
+- ⬜ 5.3 Final README and diagram
+- ⬜ 5.4 Two-minute demo video
+- ⬜ 5.5 One page of feedback for Sarvam
 
-## Phase 6: Submit (30 Dec)
+## Phase 6: Submit (29 Dec, evening)
 
+- ⬜ 6.0 Confirm the deadline in Discord. It may be 12 AM on 30 December, which is the night of the 29th
 - ⬜ 6.1 Check that no keys or private chats are in the repo
 - ⬜ 6.2 Submit early and share the journey post
 
@@ -74,5 +99,6 @@
 - Hackathon checkpoint before 11:59 PM
 - Commit and push
 - Test on the Windows laptop
+- Send a project update and one or two social posts
 
 - Website preview in `website/index.html` uses Alia as the sample user and advances the simulated walkthrough every four seconds. No email is sent.
