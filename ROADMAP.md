@@ -69,6 +69,12 @@
 - ⬜ 6.1 Check that no keys or private chats are in the repo
 - ⬜ 6.2 Submit early and share the journey post
 
+## After the hackathon
+
+- ⬜ Choose the AI in Settings: Sarvam, another service with the user's own key, or models on the laptop
+- ⬜ Private mode: test small open models for Hinglish voice to text on a normal laptop
+- ⬜ One-click Slack and Gmail
+
 ## Every day
 
 - Hackathon checkpoint before 11:59 PM

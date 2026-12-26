@@ -157,6 +157,14 @@ tests         automatic tests, and checks with the real models
 - Interrupting works best with earphones. With loud speakers, the first word or two can get lost.
 - It needs the internet, and it runs only on Windows.
 
+## What's next
+
+These are plans, not features yet.
+
+- **Choose your AI:** keep Sarvam, or use another service when credits run out
+- **Private mode:** small open models turn voice into text on your own laptop, so recordings never leave it
+- **One-click Slack and Gmail**, after their reviews
+
 ## Credits
 
 Built by [Rajiv Swain](https://github.com/Rajivswain-17) with the help of AI coding tools. Planning and small API checks were done before 25 December; the app was built from 25 December. Names and chats in the pictures are made up. Code is under the [MIT License](LICENSE).
