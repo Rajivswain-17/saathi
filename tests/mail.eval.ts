@@ -14,7 +14,11 @@ const REQUESTS: [string, { tone: Tone; file: string; resume: boolean; person: st
   ['Bapuni ko mail banao aur budget sheet attach karo.', { tone: 'normal', file: 'budget sheet', resume: false, person: 'Bapuni', language: 'English' }],
   ['Isko Hindi mein ek mail likho.', { tone: 'normal', file: '', resume: false, person: '', language: 'Hindi' }]
 ]
-const WISHES: [string, MailWish['wish']][] = [
+const WISHES: [string, MailWish['wish'], string?][] = [
+  // The first two failed on the laptop. The name is changed.
+  ['Change his Gmail Rohan Mehta one eight one seven use this Gmail.', 'set_address', 'rohanmehta1817@gmail.com'],
+  ["No, you did not have changed it. Use rohanmehta1817@gmail.com. Use that Gmail which is Bapuni's.", 'set_address', 'rohanmehta1817@gmail.com'],
+  ['Is email id pe bhejo, rahul dot das thirty four at the rate yahoo dot com.', 'set_address', 'rahul.das34@yahoo.com'],
   ['Thoda chhota karo.', 'change'], ['Make it more polite.', 'change'], ['Resume bhi lagao.', 'attach'], ['File hata do.', 'remove_file'],
   ['Haan theek hai, bhej do.', 'send'], ['Rehne do, cancel karo.', 'close'], ['Isme likho ki kal call karenge.', 'change']
 ]
@@ -25,16 +29,17 @@ it('understands wishes about an email', async () => {
   await Promise.all([
     ...REQUESTS.map(async ([said, want], i) => {
       await new Promise((r) => setTimeout(r, i * 1500))
-      const { note: _, ...got } = await mailRequest(key, said)
+      const { note: _, address: _a, ...got } = await mailRequest(key, said)
       const same = got.tone === want.tone && got.resume === want.resume && got.person === want.person && got.language === want.language && (want.resume || got.file.toLowerCase() === want.file)
       if (same) ok++
       console.log(`mail ${same ? 'PASS' : 'FAIL'} ${said} ${JSON.stringify(got)}`)
     }),
-    ...WISHES.map(async ([said, want], i) => {
+    ...WISHES.map(async ([said, want, address], i) => {
       await new Promise((r) => setTimeout(r, 700 + i * 1500))
       const got = await mailWish(key, said)
-      if (got.wish === want) ok++
-      console.log(`mail ${got.wish === want ? 'PASS' : 'FAIL'} ${said} ${JSON.stringify(got)}`)
+      const same = got.wish === want && (!address || (got.wish === 'set_address' && got.address === address))
+      if (same) ok++
+      console.log(`mail ${same ? 'PASS' : 'FAIL'} ${said} ${JSON.stringify(got)}`)
     })
   ])
   console.log(`mail wishes: ${ok}/${total} correct`)

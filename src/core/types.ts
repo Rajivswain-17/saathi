@@ -73,6 +73,8 @@ export interface MailView extends MailText {
   note: string
   error: string
   from: string
+  /** What Saathi changed last, to show it to the user. */
+  changed: 'to' | 'text' | 'file' | ''
 }
 
 export interface MailInfo {

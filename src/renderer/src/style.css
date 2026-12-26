@@ -205,3 +205,13 @@ article .reminder-buttons { margin-top: 10px; }
 .folders span { overflow-wrap: anywhere; }
 .folders button { min-height: 32px; padding: 2px 12px; font-size: 14px; }
 .side > small { display: block; }
+
+/* While an email is open, talking happens above it and never moves it. */
+.chat.small { order: -1; position: sticky; top: 0; z-index: 1; gap: 6px; margin: -8px -8px 0; padding: 8px !important; background: var(--paper); }
+.chat.small .last { font-weight: 600; font-size: 14px; }
+.chat.small .talk { padding-block: 5px; }
+.chat.small .plush { width: 28px; }
+.content:has(> .chat.small) > .acts { padding-bottom: 20px; }
+.mail textarea { field-sizing: content; min-height: 110px; max-height: 260px; }
+.fresh input, .fresh textarea { animation: fresh 2.4s ease-out; }
+@keyframes fresh { from { background: var(--yellow); box-shadow: 0 0 0 3px var(--coral); } }

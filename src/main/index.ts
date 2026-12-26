@@ -104,7 +104,8 @@ function layoutCard(): void {
   if (!card || card.isDestroyed() || !corner) return
   const { workArea: a } = screen.getDisplayNearestPoint({ x: corner.x - 20, y: corner.y - 20 })
   const width = Math.min(394, a.width - 32)
-  const height = Math.min(Math.max(142, desiredHeight), 650, a.height - 32)
+  // An email needs more room than the other cards.
+  const height = Math.min(Math.max(142, desiredHeight), state.phase === 'email' ? 780 : 650, a.height - 32)
   const x = Math.max(a.x + 16, Math.min(corner.x, a.x + a.width - 16) - width)
   const y = Math.max(a.y + 16, Math.min(corner.y, a.y + a.height - 16) - height)
   card.setBounds({ x, y, width, height })
@@ -277,8 +278,11 @@ async function changeEmail(key: string, said: string, current: () => boolean): P
   if (!current()) return null
   switch (wish.wish) {
     case 'change':
-      await mail.change(key, said, current)
-      return 'I have changed it. Please check it again.'
+      return (await mail.change(key, said, current)) ? 'I have changed the email. Please check it again.' : 'I could not change that. Please say it another way, or type it.'
+    case 'set_address':
+      if (!wish.address) return 'I did not hear the email address clearly. Please type it in the first box.'
+      mail.setAddress(wish.address)
+      return 'I have put in the new address. Please check every letter before you click Send.'
     case 'attach':
       return (await mail.attach(key, wish.file, wish.resume, current)) ? 'I have attached the file. Please check that it is the right one.' : 'I could not find that file in your folders.'
     case 'remove_file':

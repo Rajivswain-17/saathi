@@ -89,7 +89,7 @@ export function Card() {
       <section ref={panel} aria-live="polite">
         <div className="content">
           {note ? <h1>{note}</h1> : <Body state={state} onSave={save} />}
-          <TalkStrip />
+          <TalkStrip small={state.phase === 'email'} />
         </div>
       </section>
     </main>

@@ -31,11 +31,11 @@ export function Mail({ mail }: { mail: MailView }) {
     <>
       <h1>Check your email</h1>
       <div className="mail">
-        <label>To{mail.person && ` ${mail.person}`}
+        <label className={mail.changed === 'to' ? 'fresh' : undefined}>To{mail.person && ` ${mail.person}`}
           <input type="email" value={t.to} autoFocus={!mail.to} placeholder={mail.person ? `${mail.person}’s email address` : 'Email address'} maxLength={254} onChange={(e) => change({ to: e.target.value })} />
         </label>
         <label>Subject<input value={t.subject} maxLength={200} onChange={(e) => change({ subject: e.target.value })} /></label>
-        <label>Message<textarea rows={7} value={t.body} maxLength={10000} onChange={(e) => change({ body: e.target.value })} /></label>
+        <label className={mail.changed === 'text' ? 'fresh' : undefined}>Message<textarea rows={4} value={t.body} maxLength={10000} onChange={(e) => change({ body: e.target.value })} /></label>
         {mail.file && (
           <div className="file">
             {mail.choices.length > 1 ? (

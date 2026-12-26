@@ -175,7 +175,7 @@ export class MailService {
       if (still()) this.show({ phase: 'working', text: '', title: 'Preparing your email', canCancel: true, steps: steps.map((s, i) => ({ ...s, state: i < n ? 'done' : i === n ? 'now' : 'todo' })) })
     }
     at(0)
-    const plainWish: MailRequest = { tone: 'normal', language: 'English', file: '', resume: false, person: '', note: '' }
+    const plainWish: MailRequest = { address: '', tone: 'normal', language: 'English', file: '', resume: false, person: '', note: '' }
     const wish = said ? await mailRequest(key, said) : plainWish
     if (!still() || (!promise && !wish.person && !wish.note)) return null
 
@@ -194,7 +194,7 @@ export class MailService {
     this.now = {
       facts, files, file, draftId: null, promiseId: promise?.id ?? null, warned: false,
       expects: wish.file || (wantsResume ? 'resume' : promise ? fileWords(promise.action, promise.person) : ''),
-      view: { rev: 1, to: this.contact(person), person, ...text, file: null, choices: [], note: '', error: '', from: '' }
+      view: { rev: 1, to: wish.address || this.contact(person), person, ...text, file: null, choices: [], note: '', error: '', from: '', changed: '' }
     }
     this.describeFile(query || (wantsResume ? 'resume' : ''))
     return this.show_()
@@ -242,12 +242,20 @@ export class MailService {
     if (!this.sending) this.now = null
   }
 
-  async change(key: string, wish: string, still: () => boolean): Promise<void> {
+  /** Returns false if the text is still the same, so Saathi never claims a change it did not make. */
+  async change(key: string, wish: string, still: () => boolean): Promise<boolean> {
     const m = this.now
-    if (!m) return
+    if (!m) return false
     const text = await changeMail(key, m.view, wish, m.facts)
-    if (!still() || this.now !== m) return
-    m.view = { ...m.view, ...text, error: '' }
+    if (!still() || this.now !== m || (text.subject === m.view.subject && text.body === m.view.body)) return false
+    m.view = { ...m.view, ...text, error: '', changed: 'text' }
+    this.show_()
+    return true
+  }
+
+  setAddress(address: string): void {
+    if (!this.now || this.sending) return
+    this.now.view = { ...this.now.view, to: address, error: '', changed: 'to' }
     this.show_()
   }
 
@@ -262,6 +270,7 @@ export class MailService {
     m.file = files[0]
     m.facts.attachment = files[0].name
     this.describeFile(query)
+    m.view.changed = 'file'
     if (first) {
       const text = await changeMail(key, m.view, `Mention that the file ${files[0].name} is attached.`, m.facts).catch(() => null)
       if (text && still() && this.now === m) m.view = { ...m.view, ...text }

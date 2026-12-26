@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fileWords, parseMail, parseRequest, parseWish } from '../src/core/compose'
+import { fileWords, parseMail, parseRequest, parseWish, spokenAddress } from '../src/core/compose'
 import { findFiles, matchScore } from '../src/core/files'
 import { buildMessage, checkSent, Gmail, parseClient, startLogin } from '../src/core/gmail'
 import type { Email } from '../src/core/gmail'
@@ -145,7 +145,26 @@ describe('writing', () => {
     const r = { tone: 'informal', language: 'Hindi', file_words: 'budget sheet', person: 'Amit', note: '' }
     expect(parseRequest(r, 'uske liye mail banao informal')).toMatchObject({ language: 'English', file: '', person: '', resume: false })
     expect(parseRequest(r, 'Amit ko Hindi mein mail karo aur budget sheet lagao, resume bhi')).toMatchObject({ language: 'Hindi', file: 'budget sheet', person: 'Amit', resume: true })
-    expect(parseWish({ wish: 'attach', file_words: 'sales report' }, 'sales report lagao')).toEqual({ wish: 'attach', file: 'sales report', resume: false })
+    expect(parseWish({ wish: 'attach', address: '', file_words: 'sales report' }, 'sales report lagao')).toEqual({ wish: 'attach', file: 'sales report', resume: false })
+  })
+  it('takes an address only if it was really said', () => {
+    expect(spokenAddress('No, use rohanmehta1817@gmail.com. Use that Gmail which is Bapuni\'s.', '')).toBe('rohanmehta1817@gmail.com')
+    expect(spokenAddress('Change his Gmail Rohan Mehta one eight one seven use this Gmail.', 'rohanmehta1817@gmail.com')).toBe('rohanmehta1817@gmail.com')
+    expect(spokenAddress('rahul dot das thirty four at the rate yahoo dot com', 'rahul.das34@yahoo.com')).toBe('rahul.das34@yahoo.com')
+    expect(spokenAddress('amit saat aath gmail pe bhejo', 'amit78@gmail.com')).toBe('amit78@gmail.com')
+    expect(spokenAddress('Rajiv ko bhejo', 'rajiv@gmail.com')).toBeNull()
+    expect(spokenAddress('use rohan eighteen gmail', 'rohan1817@gmail.com')).toBeNull()
+  })
+  it('tells a new address from a change of the text', () => {
+    const w = (wish: string, said: string): object => parseWish({ wish, address: '', file_words: '' }, said)
+    expect(w('change', 'No, use rohanmehta1817@gmail.com')).toEqual({ wish: 'set_address', address: 'rohanmehta1817@gmail.com' })
+    expect(parseWish({ wish: 'change', address: 'rohanmehta1817@gmail.com', file_words: '' }, 'Change his Gmail Rohan Mehta one eight one seven use this Gmail.')).toEqual({ wish: 'set_address', address: 'rohanmehta1817@gmail.com' })
+    expect(w('change', 'Make this Gmail shorter')).toEqual({ wish: 'change' })
+    expect(w('change', 'Isme likho ki mera email rajiv@x.com hai')).toEqual({ wish: 'change' })
+    expect(parseRequest({ tone: 'normal', language: 'English', file_words: '', person: '', note: '' }, 'mail to rahul@x.com')).toMatchObject({ address: 'rahul@x.com' })
+  })
+  it('drops a bare file name from the text', () => {
+    expect(parseMail({ subject: 'S', body: 'Hi Bapuni,\n\nThe sheet is attached.\n\nBudget Sheet.pdf\n\nRajiv' }, true, 'Budget Sheet.pdf').body).toBe('Hi Bapuni,\n\nThe sheet is attached.\n\nRajiv')
   })
   it('knows which file a promise is about', () => {
     expect(fileWords('Send budget sheet to Bapuni', 'Bapuni')).toBe('budget sheet')
