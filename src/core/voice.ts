@@ -281,6 +281,31 @@ export function pendingLine(promises: Commitment[], now = new Date(), from = 0):
   return `${start} ${items.join(' ')}${left > 0 ? ` There ${left === 1 ? 'is 1 more' : `are ${left} more`}. Do you want to hear ${left === 1 ? 'it' : 'them'}?` : ''}`
 }
 
+/** Finds the promise Saathi was reading out, from how far it had spoken. -1 when it had not reached one. */
+export function heardItem(english: string, actions: string[], cut: number): number {
+  const text = english.toLowerCase()
+  let from = 0
+  let last = -1
+  actions.forEach((a, i) => {
+    const at = text.indexOf(a.toLowerCase(), from)
+    if (at < 0) return
+    from = at + a.length
+    if (at / text.length <= cut) last = i
+  })
+  return last
+}
+
+/** "Ruko", "wait", "ek minute": the user wants silence, not an answer. */
+export const onlyStop = (said: string): boolean =>
+  /^(?:(?:ok|okay|are|arre|arey|hey|saathi|haan|nahi|no|please|bas|achha|accha) )*(?:ruk|ruko|rukiye|rukna|ruk jao|ruk ja|wait|stop|pause|hold on|(?:ek|one|a|just a) (?:minute|min|second|sec)|bas|chup|suno|listen)(?: (?:ruko|wait|stop|bas|please|na|ji|saathi|karo|ek minute|a minute|a second))*$/.test(plain(said))
+
+/** True when the microphone only caught Saathi's own sentence from the speaker. */
+export function isEcho(said: string, reply: string): boolean {
+  const words = plain(said).split(' ').filter(Boolean)
+  const own = new Set(plain(reply).split(' '))
+  return words.length >= 4 && words.filter((w) => own.has(w)).length / words.length >= 0.85
+}
+
 /** Says which promise to do first: anything late, then the nearest deadline. */
 export function nextLine(promises: Commitment[], now = new Date()): { text: string; id: string | null } {
   if (!promises.length) return { text: 'You have no pending promises.', id: null }

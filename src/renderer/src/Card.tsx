@@ -19,28 +19,6 @@ export function Card() {
   }, [])
 
   useEffect(() => {
-    let sound: HTMLAudioElement | null = null
-    const stop = (): void => {
-      sound?.pause()
-      sound = null
-    }
-    const offSpeak = window.saathi.onSpeak((wav) => {
-      stop()
-      sound = new Audio(`data:audio/wav;base64,${wav}`)
-      sound.onended = () => window.saathi.speechEnded()
-      sound.play().catch((e: unknown) => console.error('Could not play the reminder', e))
-    })
-    const offQuiet = window.saathi.onQuiet(stop)
-    const offHush = window.saathi.onHush(stop)
-    return () => {
-      stop()
-      offSpeak()
-      offQuiet()
-      offHush()
-    }
-  }, [])
-
-  useEffect(() => {
     const esc = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') void window.saathi.closeCard()
     }

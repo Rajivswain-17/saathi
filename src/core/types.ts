@@ -128,6 +128,8 @@ export interface Info {
   voice: VoiceMode
   /** Open the microphone for a few seconds after a spoken reminder. */
   autoListen: boolean
+  /** Let the user talk over Saathi. */
+  interrupt: boolean
   /** Empty when every talk shortcut is used by another app. */
   talkShortcut: string
   /** The user's names in chats, separated by commas. */
@@ -148,13 +150,17 @@ export interface SaathiApi {
   mute(on: boolean): Promise<void>
   setVoice(mode: VoiceMode): Promise<void>
   setAutoListen(on: boolean): Promise<void>
+  setInterrupt(on: boolean): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
-  voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null>
+  /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
+  voiceCommand(wav: Uint8Array, cut?: number): Promise<{ heard: string; reply: string; resume?: boolean } | null>
   /** Starts listening again from the button on the card. */
   talk(): Promise<void>
   /** Nobody spoke, or the reminder has finished speaking. */
   voiceEnded(): void
   speechEnded(): void
+  /** The user started talking over Saathi. */
+  interrupted(): void
   setNames(names: string): Promise<void>
   tryVoice(): Promise<{ ok: boolean; message: string }>
   pauseSlack(on: boolean): Promise<void>
@@ -184,7 +190,7 @@ export interface SaathiApi {
   remember(drafts: Found[]): Promise<{ saved: number; duplicates: number }>
   closeCard(): Promise<void>
   onCard(fn: (s: CardState) => void): () => void
-  onSpeak(fn: (wav: string) => void): () => void
+  onSpeak(fn: (wav: string, mayInterrupt: boolean) => void): () => void
   onListen(fn: () => void): () => void
   /** Stop the voice, but keep the microphone. */
   onHush(fn: () => void): () => void

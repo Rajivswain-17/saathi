@@ -1,6 +1,6 @@
 # Saathi roadmap
 
-**We are here: Phase 3, step 3.8. Gmail works on the Windows laptop. Next is interrupting Saathi while it speaks.**
+**We are here: Phase 3, step 3.8. Interrupting is built on `feature/interruption` and needs a test on the Windows laptop.**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
@@ -44,7 +44,7 @@
 - ✅ 3.5 Approve the exact email before it is sent, or keep it in Gmail drafts
 - ✅ 3.6 Send it, then check Gmail's Sent folder
 - ✅ 3.7 Show live steps with Cancel
-- ⬜ 3.8 Interrupt Saathi while it speaks (after Gmail)
+- 🟡 3.8 Interrupt Saathi while it speaks
 
 **Finished when:** the whole demo works 3 times in a row.
 

@@ -174,7 +174,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </section>
       <section>
         <h2>Your data</h2>
-        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
   )
@@ -220,6 +220,8 @@ function Reminders({ info }: { info: Info }) {
       <fieldset className="chats">
         <legend>Answer by voice</legend>
         <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen for 8 seconds after Saathi speaks</label>
+        <label><input type="checkbox" disabled={!info.autoListen} checked={info.interrupt && info.autoListen} onChange={() => void window.saathi.setInterrupt(!info.interrupt)} />Let me interrupt Saathi while it speaks</label>
+        {info.interrupt && info.autoListen && <p>The microphone is then also open while the card shows “Speaking”. That sound stays on this computer until you talk.</p>}
       </fieldset>
       <p>{info.talkShortcut ? `To talk at any time, press ${info.talkShortcut}. The microphone is off the rest of the time.` : 'Other apps use every talk shortcut. Use “Talk to Saathi” from the icon near the clock.'}</p>
       <div className="links">

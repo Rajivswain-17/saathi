@@ -11,7 +11,7 @@ import { sayReminder, sayReply } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, LIST_SIZE, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, isEcho, LIST_SIZE, onlyStop, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -185,6 +185,8 @@ let talking = false
 let topic: string | null = null
 /** How many pending promises were read out so far. */
 let listed = 0
+/** The promises Saathi is reading out, so "this one" works when it is interrupted. `from` is set for the full list. */
+let reading: { english: string; items: Commitment[]; from: number | null } | null = null
 
 function quiet(): void {
   speech++
@@ -193,6 +195,7 @@ function quiet(): void {
   turns = []
   topic = null
   listed = 0
+  reading = null
   card?.webContents.send('quiet')
 }
 
@@ -204,10 +207,13 @@ async function say(c: Commitment, thenListen = false): Promise<void> {
   const audio = await sayReminder(key, c)
   if (id !== speech) return
   listenNext = thenListen
-  card?.webContents.send('speak', audio)
+  reading = { english: c.action, items: [c], from: null }
+  card?.webContents.send('speak', audio, thenListen && mayInterrupt())
 }
 
 const autoListen = (): boolean => store.setting('listen.auto') !== '0'
+/** Never opens the microphone for people who turned automatic listening off, or behind a hidden card. */
+const mayInterrupt = (): boolean => autoListen() && store.setting('listen.over') !== '0' && card?.isVisible() === true
 
 /** Opens the microphone from the shortcut. Keeps a reminder on screen, so "this one" has a meaning. */
 function talk(): void {
@@ -263,7 +269,7 @@ async function answer(key: string, english: string, heard: { text: string; langu
       (audio) => {
         if (!current()) return
         listenNext = autoListen()
-        card?.webContents.send('speak', audio)
+        card?.webContents.send('speak', audio, listenNext && mayInterrupt())
         if (!listenNext) closeWhenIdle()
       },
       () => setTimeout(goOn, 1500)
@@ -342,7 +348,7 @@ async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
     sayReply(key, text, { text: '', language: 'hi-IN' })
       .then(async (reply) => {
         const audio = await reply.audio()
-        if (id === speech && at === run) card?.webContents.send('speak', audio)
+        if (id === speech && at === run) card?.webContents.send('speak', audio, false)
       })
       .catch((e: unknown) => console.error('Voice failed:', friendlyError(e)))
   }
@@ -350,7 +356,7 @@ async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
 }
 
 /** Does what the user said. Returns what to show, or null if the card has moved on. */
-async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null> {
+async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<{ heard: string; reply: string; resume?: boolean } | null> {
   const id = ++speech
   listenNext = false
   let at = run
@@ -363,6 +369,24 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
     const pending = store.list().filter((c) => c.status === 'pending')
     heard = await transcribe(key, wav, pending.map((c) => c.person))
     if (!current()) return null
+    if (cut !== null) {
+      // A cough, a door or Saathi's own voice is not an interruption, so it goes on speaking.
+      if (!heard.text || isEcho(heard.text, turns.at(-1)?.reply ?? '')) {
+        listenNext = autoListen()
+        return { heard: '', reply: '', resume: true }
+      }
+      const at = reading ? heardItem(reading.english, reading.items.map((c) => c.action), cut) : -1
+      if (reading && at >= 0) {
+        topic = reading.items[at]!.id
+        if (reading.from !== null) listed = reading.from + at + 1
+      }
+      if (onlyStop(heard.text)) {
+        // The answer must be on the card before the next round starts.
+        setTimeout(() => current() && card?.webContents.send('listen'), 150)
+        return { heard: heard.text, reply: heard.language === 'en-IN' ? 'Yes, go ahead.' : 'Haan, boliye.' }
+      }
+    }
+    reading = null
     if (!heard.text) {
       closeWhenIdle()
       return { heard: '', reply: 'I did not hear any words. Please try again.' }
@@ -428,6 +452,7 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
         }
         english = pendingLine(mine, new Date(), from)
         listed = Math.min(mine.length, from + LIST_SIZE)
+        reading = { english, items: mine.slice(from, listed), from }
         // "Send it to whom?" after hearing about one promise means that promise.
         topic = mine.length === 1 ? mine[0]!.id : null
         break
@@ -444,6 +469,7 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
         if (!current()) return null
         english = answerLine(found)
         topic = found.length === 1 ? found[0]!.id : null
+        reading = { english, items: found, from: null }
         break
       }
       case 'about':
@@ -684,13 +710,23 @@ function registerIpc(): void {
       card.webContents.send('listen')
     }
   })
+  ipcMain.on('voice-interrupted', (event) => {
+    if (event.sender !== card?.webContents) return
+    speech++
+    listenNext = false
+    talking = true
+  })
   ipcMain.on('voice-ended', (event) => {
     if (event.sender === card?.webContents) closeWhenIdle()
   })
   handle('talk', () => talk())
-  handle('voice-command', (wav) => voiceCommand(z.instanceof(Uint8Array).refine((w) => w.length > 44 && w.length < 1_500_000).parse(wav)))
+  handle('voice-command', (wav, cut) => voiceCommand(z.instanceof(Uint8Array).refine((w) => w.length > 44 && w.length < 1_500_000).parse(wav), z.number().min(0).max(1).optional().parse(cut) ?? null))
   handle('set-auto-listen', (on) => {
     store.setSetting('listen.auto', z.boolean().parse(on) ? null : '0')
+    changed()
+  })
+  handle('set-interrupt', (on) => {
+    store.setSetting('listen.over', z.boolean().parse(on) ? null : '0')
     changed()
   })
   handle('set-names', (names) => {
@@ -710,7 +746,7 @@ function registerIpc(): void {
     }
   })
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }

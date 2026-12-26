@@ -51,44 +51,133 @@ export class SpeechGate {
   }
 }
 
+/**
+ * Decides when the user talks over Saathi. It knows how loud Saathi is at this moment, and learns how much
+ * of that comes back through the microphone, so a loud speaker does not stop its own sentence.
+ */
+export class BargeGate {
+  private noise = 0.004
+  /** How much of Saathi's voice comes back. Close to 0 with earphones. */
+  leak = 0
+  private learnedMs = 0
+  private loudMs = 0
+
+  /** Returns true once somebody has really been talking for about a third of a second in total. */
+  hear(loudness: number, playing: number, ms: number): boolean {
+    const speaking = playing > 0.01
+    const learning = speaking && this.learnedMs < 450
+    const loud = !learning && loudness > Math.max(0.02, this.noise * 3, this.leak * playing * 2)
+    if (speaking && !loud) {
+      this.learnedMs += ms
+      const back = Math.min(0.5, loudness / playing)
+      this.leak += (back - this.leak) * (learning && back > this.leak ? 0.4 : 0.05)
+    }
+    if (!speaking && !loud) this.noise += (loudness - this.noise) * (loudness < this.noise ? 0.3 : 0.05)
+    // Echo cancelling cuts the user's words into pieces while both are talking, so gaps count back slowly.
+    this.loudMs = loud ? this.loudMs + ms : Math.max(0, this.loudMs - ms * 0.2)
+    return this.loudMs >= 280
+  }
+}
+
+/** What Saathi is saying while the microphone waits for the user to cut in. */
+export interface Over {
+  /** How loud Saathi's own voice is right now. */
+  playing(): number
+  onInterrupt(): void
+}
+/** Kept from before the interruption was noticed, so the first word is not lost. */
+const PRE_ROLL_MS = 1500
+/** Below this, Saathi's voice does not reach the microphone, as with earphones. */
+const NO_ECHO = 0.03
+
+/** Reads how loud a WAV file is over time. The result covers the last third of a second, for slow speakers. */
+export async function loudnessOf(base64: string): Promise<(seconds: number) => number> {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+  const data = (await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes.buffer)).getChannelData(0)
+  const step = RATE / 20
+  const levels = Array.from({ length: Math.ceil(data.length / step) }, (_, i) => {
+    const part = data.subarray(i * step, (i + 1) * step)
+    return Math.sqrt(part.reduce((n, v) => n + v * v, 0) / part.length)
+  })
+  return (seconds) => Math.max(0, ...levels.slice(Math.max(0, Math.floor(seconds * 20) - 7), Math.floor(seconds * 20) + 2))
+}
+
 export interface Listening {
+  /** Settles when the microphone is open. */
+  ready: Promise<void>
   /** The recording, or null when nobody spoke or it was cancelled. */
   result: Promise<Uint8Array | null>
   finish(): void
   cancel(): void
 }
 
-/** Opens the microphone for one sentence, and always closes it again. */
-export function listen(onLevel: (level: number) => void): Listening {
+/**
+ * Opens the microphone for one sentence, and always closes it again. With `over`, it first waits for the user
+ * to talk over Saathi. Until then nothing is kept but the last moment, and nothing leaves this computer.
+ */
+export function listen(onLevel: (level: number) => void, over?: Over): Listening {
+  let open: () => void = () => undefined
+  let fail: (e: unknown) => void = () => undefined
+  const ready = new Promise<void>((yes, no) => ((open = yes), (fail = no)))
+  ready.catch(() => undefined)
+  let waiting = over !== undefined
   let end: (how: 'done' | 'silent' | 'cancel') => void = () => undefined
   const ended = new Promise<'done' | 'silent' | 'cancel'>((r) => (end = r))
   const run = async (): Promise<Uint8Array | null> => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: !over } })
+    // Echo cancelling also removes the user's first words while Saathi speaks. With earphones there is no echo,
+    // so the plain sound is better. Both are kept until it is clear which one to use.
+    const plain = over ? await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false } }).catch(() => null) : null
     const audio = new AudioContext({ sampleRate: RATE })
-    try {
-      const chunks: Float32Array[] = []
-      const gate = new SpeechGate()
-      const source = audio.createMediaStreamSource(stream)
+    const readers: ScriptProcessorNode[] = []
+    const read = (from: MediaStream, hear: (data: Float32Array, loudness: number, ms: number) => void): void => {
       const reader = audio.createScriptProcessor(1024, 1, 1)
       reader.onaudioprocess = (e) => {
-        const data = e.inputBuffer.getChannelData(0)
-        chunks.push(new Float32Array(data))
-        let sum = 0
-        for (const v of data) sum += v * v
-        const loudness = Math.sqrt(sum / data.length)
-        onLevel(Math.min(1, loudness * 9))
-        const next = gate.hear(loudness, (data.length / RATE) * 1000)
-        if (next !== 'wait') end(next)
+        const data = new Float32Array(e.inputBuffer.getChannelData(0))
+        hear(data, Math.sqrt(data.reduce((n, v) => n + v * v, 0) / data.length), (data.length / RATE) * 1000)
       }
-      source.connect(reader)
+      audio.createMediaStreamSource(from).connect(reader)
       reader.connect(audio.destination)
+      readers.push(reader)
+    }
+    try {
+      const chunks: Float32Array[] = []
+      const plainChunks: Float32Array[] = []
+      const gate = new SpeechGate()
+      const barge = new BargeGate()
+      const plainBarge = new BargeGate()
+      let usePlain = false
+      /** Returns true at the moment the user cuts in. */
+      const cutIn = (kept: Float32Array[], by: BargeGate, loudness: number, ms: number): boolean => {
+        if (kept.length * ms > PRE_ROLL_MS) kept.shift()
+        if (!by.hear(loudness, over!.playing(), ms)) return false
+        waiting = false
+        gate.spoke = true
+        usePlain = plain !== null && plainBarge.leak < NO_ECHO
+        over!.onInterrupt()
+        return true
+      }
+      if (plain) read(plain, (data, loudness, ms) => {
+        plainChunks.push(data)
+        if (waiting) cutIn(plainChunks, plainBarge, loudness, ms)
+      })
+      read(stream, (data, loudness, ms) => {
+        chunks.push(data)
+        onLevel(Math.min(1, loudness * 9))
+        if (waiting) return void cutIn(chunks, barge, loudness, ms)
+        const next = gate.hear(loudness, ms)
+        if (next !== 'wait') end(next)
+      })
+      open()
       const how = await ended
-      reader.onaudioprocess = null
-      return how === 'done' && gate.spoke ? toWav(chunks) : null
+      readers.forEach((r) => (r.onaudioprocess = null))
+      return how === 'done' && gate.spoke ? toWav(usePlain ? plainChunks : chunks) : null
     } finally {
-      stream.getTracks().forEach((t) => t.stop())
+      for (const s of [stream, plain]) s?.getTracks().forEach((t) => t.stop())
       void audio.close()
     }
   }
-  return { result: run(), finish: () => end('done'), cancel: () => end('cancel') }
+  const result = run()
+  result.catch(fail)
+  return { ready, result, finish: () => end('done'), cancel: () => end('cancel') }
 }

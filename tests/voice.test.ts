@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search } from '../src/core/voice'
-import { SpeechGate, toWav } from '../src/renderer/src/mic'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, onlyStop } from '../src/core/voice'
+import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
 const make = (id: string, action: string, person: string): Commitment => ({
@@ -129,5 +129,51 @@ describe('knowing when the user has finished', () => {
     expect(w.length).toBe(50)
     expect(new TextDecoder().decode(w.slice(0, 4))).toBe('RIFF')
     expect(new DataView(w.buffer).getInt16(46, true)).toBe(32767)
+  })
+})
+
+describe('interrupting', () => {
+  /** Saathi speaks at changing loudness, and `echo` of it comes back through the microphone. */
+  const talkOver = (echo: number, user: number, from: number, until = 6000): number | null => {
+    const g = new BargeGate()
+    for (let t = 0; t < 6000; t += 64) {
+      const own = 0.1 + 0.08 * Math.sin(t / 130)
+      const said = t >= from && t < until ? user * (0.8 + 0.5 * Math.sin(t / 90)) : 0
+      if (g.hear(0.004 + own * echo + said, 0.18, 64)) return t
+    }
+    return null
+  }
+  it('is not stopped by its own voice, from quiet to loud speakers', () => {
+    for (const echo of [0, 0.05, 0.2, 0.45]) expect(talkOver(echo, 0, 0)).toBeNull()
+  })
+  it('stops within half a second when the user talks', () => {
+    for (const echo of [0, 0.05, 0.2]) {
+      const at = talkOver(echo, 0.12, 2000)
+      expect(at).toBeGreaterThanOrEqual(2200)
+      expect(at).toBeLessThan(2600)
+    }
+  })
+  it('notices words that echo cancelling has cut into pieces', () => {
+    const g = new BargeGate()
+    const run = (loudness: number, frames: number): boolean => Array.from({ length: frames }, () => g.hear(loudness, 0.3, 64)).some(Boolean)
+    expect(run(0.002, 10)).toBe(false)
+    expect(run(0.25, 2)).toBe(false)
+    expect(run(0, 7)).toBe(false)
+    expect(run(0.3, 4)).toBe(true)
+  })
+  it('ignores a door or a key press', () => {
+    expect(talkOver(0.05, 0.3, 2000, 2180)).toBeNull()
+  })
+  it('knows which promise was being read', () => {
+    const line = 'You have 2 pending promises. You have to send invoice to Bapuni today. You have to call Priya tomorrow.'
+    const at = (cut: number): number => heardItem(line, ['Send invoice', 'Call Priya'], cut)
+    expect([at(0.1), at(0.5), at(0.9)]).toEqual([-1, 0, 1])
+  })
+  it('tells "wait" from a real request, and from its own echo', () => {
+    for (const t of ['Ruko.', 'Ek minute ruko', 'Wait, wait', 'Arre bas', 'Okay stop']) expect(onlyStop(t)).toBe(true)
+    for (const t of ['Ruko, ye wala ho gaya', 'Ek minute baad yaad dilana', 'Haan', '10 minute']) expect(onlyStop(t)).toBe(false)
+    expect(isEcho('Bapuni ko invoice send karna hai', 'Aapko aaj Bapuni ko invoice send karna hai.')).toBe(true)
+    expect(isEcho('Bapuni ko invoice send kar diya', 'Aapko aaj Bapuni ko invoice send karna hai.')).toBe(false)
+    expect(isEcho('ho gaya', 'ho gaya hai ye')).toBe(false)
   })
 })

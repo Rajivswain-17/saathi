@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Companion } from './Companions'
-import { listen } from './mic'
+import { listen, loudnessOf } from './mic'
 import type { Listening } from './mic'
 
-type Step = 'off' | 'listening' | 'thinking' | 'idle'
+type Step = 'off' | 'speaking' | 'listening' | 'thinking' | 'idle'
 interface Turn {
   heard: string
   reply: string
@@ -24,11 +24,20 @@ export function TalkStrip({ small }: { small: boolean }) {
   useEffect(() => {
     let alive = true
     let round = 0
-    const start = async (): Promise<void> => {
-      // Pressing the shortcut again means "I have finished speaking".
-      if (mic.current) return mic.current.finish()
+    let sound: HTMLAudioElement | null = null
+    /** The microphone while Saathi speaks. It records nothing until the user cuts in. */
+    let guard: Listening | null = null
+
+    const stop = (): void => {
+      sound?.pause()
+      sound = null
+      guard?.cancel()
+      guard = null
+    }
+
+    /** Waits for the sentence, and shows the answer. `resume` goes on speaking when nobody said a word. */
+    const take = async (now: Listening, cut?: number, resume?: () => void): Promise<void> => {
       const id = ++round
-      const now = listen(setLevel)
       mic.current = now
       setStep('listening')
       // The card may close, or a new round may start, while this one is waiting.
@@ -42,8 +51,9 @@ export function TalkStrip({ small }: { small: boolean }) {
           return window.saathi.voiceEnded()
         }
         setStep('thinking')
-        const r = await window.saathi.voiceCommand(wav)
+        const r = await window.saathi.voiceCommand(wav, cut)
         if (!current()) return
+        if (r?.resume) return resume?.()
         if (r) setTurns((t) => [...t, r].slice(-6))
         setStep(r ? 'idle' : 'off')
       } catch (e) {
@@ -55,9 +65,64 @@ export function TalkStrip({ small }: { small: boolean }) {
         window.saathi.voiceEnded()
       }
     }
-    const offListen = window.saathi.onListen(() => void start())
+
+    const start = (): void => {
+      // Pressing the shortcut again means "I have finished speaking".
+      if (mic.current) return mic.current.finish()
+      void take(listen(setLevel))
+    }
+
+    const speak = async (wav: string, mayInterrupt: boolean): Promise<void> => {
+      stop()
+      const mine = new Audio(`data:audio/wav;base64,${wav}`)
+      sound = mine
+      mine.onended = () => {
+        if (sound !== mine) return
+        stop()
+        setStep((s) => (s === 'speaking' ? 'idle' : s))
+        window.saathi.speechEnded()
+      }
+      /** After two false alarms the room is too noisy, and Saathi just finishes its sentence. */
+      const play = async (tries: number): Promise<void> => {
+        if (mayInterrupt && tries < 2) {
+          try {
+            const loudness = await loudnessOf(wav)
+            if (sound !== mine) return
+            const now = listen(setLevel, {
+              playing: () => (mine.paused ? 0 : loudness(mine.currentTime)),
+              onInterrupt: () => {
+                mine.pause()
+                guard = null
+                window.saathi.interrupted()
+                // People need a moment to react, so they mean what was said just before.
+                const cut = Math.max(0, mine.currentTime - 0.6) / (mine.duration || 1)
+                void take(now, cut, () => {
+                  mine.currentTime = Math.max(0, mine.currentTime - 0.5)
+                  void play(tries + 1)
+                })
+              }
+            })
+            guard = now
+            // The microphone opens first, because some headsets click or change their sound when it does.
+            await Promise.race([now.ready, new Promise((r) => setTimeout(r, 1200))])
+            if (sound !== mine) return
+            setStep('speaking')
+          } catch (e) {
+            guard = null
+            console.error('Saathi cannot be interrupted by voice now', e)
+          }
+        } else setStep((s) => (s === 'thinking' ? 'idle' : s))
+        if (sound === mine) mine.play().catch((e: unknown) => console.error('Could not play the voice', e))
+      }
+      await play(0)
+    }
+
+    const offSpeak = window.saathi.onSpeak((wav, mayInterrupt) => void speak(wav, mayInterrupt))
+    const offListen = window.saathi.onListen(start)
+    const offHush = window.saathi.onHush(stop)
     const offQuiet = window.saathi.onQuiet(() => {
       round++
+      stop()
       mic.current?.cancel()
       mic.current = null
       setTurns([])
@@ -65,8 +130,11 @@ export function TalkStrip({ small }: { small: boolean }) {
     })
     return () => {
       alive = false
+      stop()
       mic.current?.cancel()
+      offSpeak()
       offListen()
+      offHush()
       offQuiet()
     }
   }, [])
@@ -99,6 +167,7 @@ export function TalkStrip({ small }: { small: boolean }) {
             <button onClick={() => mic.current?.finish()}>Send</button>
           </>
         )}
+        {step === 'speaking' && <><b>Speaking</b><span>Just talk to interrupt</span></>}
         {step === 'thinking' && <b>Understanding…</b>}
         {step === 'idle' && (
           <>
