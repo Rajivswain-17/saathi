@@ -1,5 +1,5 @@
 import { Companion, Icon } from './Companions'
-import { Mail, SentProof, Working } from './Mail'
+import { Drafted, Mail, SentProof, Working } from './Mail'
 import { TalkStrip } from './Talk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
@@ -104,6 +104,8 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
       return <Working state={state} />
     case 'email':
       return <Mail key={state.mail.rev} mail={state.mail} />
+    case 'drafted':
+      return <Drafted state={state} />
     case 'sent':
       return <SentProof state={state} />
     case 'voice':

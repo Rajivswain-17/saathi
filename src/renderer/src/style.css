@@ -215,3 +215,5 @@ article .reminder-buttons { margin-top: 10px; }
 .mail textarea { field-sizing: content; min-height: 110px; max-height: 260px; }
 .fresh input, .fresh textarea { animation: fresh 2.4s ease-out; }
 @keyframes fresh { from { background: var(--yellow); box-shadow: 0 0 0 3px var(--coral); } }
+.side > .draft { width: fit-content; margin: 3px 0 0 auto; padding: 1px 9px; border-radius: 99px; background: var(--yellow); color: var(--ink, inherit); font-weight: 600; }
+.links.voice { justify-content: center; padding-bottom: 14px; }

@@ -97,7 +97,8 @@ function subjectLine(s: string): string {
 export function buildMessage(e: Email): string {
   if (/[\r\n]/.test(e.to + e.subject)) throw new Error('The address and subject must be one line.')
   const text = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap(Buffer.from(e.body.replace(/\r?\n/g, '\r\n')).toString('base64'))]
-  const head = [`To: ${e.to}`, `Subject: ${subjectLine(e.subject)}`, 'MIME-Version: 1.0']
+  // A draft may still have no address. Sending checks the address first.
+  const head = [...(e.to ? [`To: ${e.to}`] : []), `Subject: ${subjectLine(e.subject)}`, 'MIME-Version: 1.0']
   if (!e.attachment) return [...head, ...text].join('\r\n')
   const edge = `saathi_${randomBytes(12).toString('hex')}`
   const name = e.attachment.name.replace(/["\\\r\n]/g, '_')
@@ -148,7 +149,15 @@ export function checkSent(m: Message, e: Email): Check[] {
   ]
 }
 
-const Draft = z.object({ id: z.string() })
+const Draft = z.object({ id: z.string(), message: z.object({ id: z.string() }) })
+export interface DraftId {
+  id: string
+  message: string
+}
+const draftId = (json: unknown): DraftId => {
+  const d = Draft.parse(json)
+  return { id: d.id, message: d.message.id }
+}
 const Sent = z.object({ id: z.string() })
 
 export class Gmail {
@@ -182,14 +191,20 @@ export class Gmail {
   }
 
   /** Saves the email as a draft, or replaces the draft from an earlier try. */
-  async saveDraft(e: Email, draftId: string | null): Promise<string> {
+  async saveDraft(e: Email, old: string | null): Promise<DraftId> {
     const body = { message: { raw: Buffer.from(buildMessage(e)).toString('base64url') } }
     const upload = 'https://gmail.googleapis.com/gmail/v1/users/me'
-    if (draftId) {
-      const r = await this.call('PUT', `/drafts/${encodeURIComponent(draftId)}`, body, upload)
-      if (r.status !== 404) return Draft.parse(r.json).id
+    if (old) {
+      const r = await this.call('PUT', `/drafts/${encodeURIComponent(old)}`, body, upload)
+      if (r.status !== 404) return draftId(r.json)
     }
-    return Draft.parse((await this.call('POST', '/drafts', body, upload)).json).id
+    return draftId((await this.call('POST', '/drafts', body, upload)).json)
+  }
+
+  /** Looks a draft up in Gmail. Null when it was sent or deleted there. */
+  async findDraft(id: string): Promise<DraftId | null> {
+    const r = await this.call('GET', `/drafts/${encodeURIComponent(id)}?format=minimal`)
+    return r.status === 404 ? null : draftId(r.json)
   }
 
   /**

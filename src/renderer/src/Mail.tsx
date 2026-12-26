@@ -53,8 +53,23 @@ export function Mail({ mail }: { mail: MailView }) {
       </div>
       <div className="acts">
         <button className="go" onClick={() => void window.saathi.mailSend({ ...t, rev: mail.rev })}>Send</button>
-        <button onClick={() => void window.saathi.talk()}>Change by voice</button>
+        <button onClick={() => void window.saathi.mailDraft({ ...t, rev: mail.rev })}>Save draft</button>
       </div>
+      <div className="links voice"><button onClick={() => void window.saathi.talk()}>Change by voice</button></div>
+    </>
+  )
+}
+
+/** The email waits in Gmail. The promise is not done yet. */
+export function Drafted({ state }: { state: Of<'drafted'> }) {
+  return (
+    <>
+      <h1>Saved as a draft</h1>
+      <ul className="steps">
+        {state.checks.map((c) => <li key={c.label} className={c.ok ? 'done' : 'todo'}>{c.label}</li>)}
+      </ul>
+      <p>It is not sent. The promise stays open, and you can open the draft from My promises.</p>
+      <div className="acts"><button className="go" onClick={() => void window.saathi.closeCard()}>Close</button></div>
     </>
   )
 }

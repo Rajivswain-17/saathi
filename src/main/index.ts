@@ -242,7 +242,7 @@ function closeWhenIdle(): void {
   if (state.phase === 'voice' && waiting.length) return void setTimeout(() => cardFree() && waiting.length && showWaiting(), 4000)
   const id = speech
   setTimeout(() => {
-    if (id === speech && state.phase === 'voice') closeCard()
+    if (id === speech && (state.phase === 'voice' || state.phase === 'drafted')) closeCard()
   }, 30_000)
 }
 
@@ -283,6 +283,8 @@ async function changeEmail(key: string, said: string, current: () => boolean): P
       if (!wish.address) return 'I did not hear the email address clearly. Please type it in the first box.'
       mail.setAddress(wish.address)
       return 'I have put in the new address. Please check every letter before you click Send.'
+    case 'save_draft':
+      return (await mail.saveDraft()) ? 'I have saved the email in your Gmail drafts. It is not sent. I will keep reminding you until you send it.' : 'I could not save the draft. The reason is on the screen.'
     case 'attach':
       return (await mail.attach(key, wish.file, wish.resume, current)) ? 'I have attached the file. Please check that it is the right one.' : 'I could not find that file in your folders.'
     case 'remove_file':
@@ -307,15 +309,25 @@ async function writeEmail(id: string): Promise<void> {
   keepSlackCard()
   mailWaits = false
   const at = run
-  setCard({ phase: 'working', text: '', title: 'Preparing your email', steps: [], canCancel: true })
+  setCard({ phase: 'working', text: '', title: c.draft ? 'Opening your draft' : 'Preparing your email', steps: [], canCancel: true })
   placeCard(true)
   try {
     const key = loadSecret('sarvam')
     if (!key) throw new Error('Add your Sarvam API key in Settings first.')
-    await mail.write(key, c, '', () => at === run)
+    const still = (): boolean => at === run
+    if (!c.draft) return void (await mail.write(key, c, '', still))
+    const problem = await mail.open(c, still)
+    if (problem && still()) setCard({ phase: 'error', text: '', message: problem })
   } catch (e) {
     if (at === run) setCard({ phase: 'error', text: '', message: friendlyError(e) })
   }
+}
+
+async function draftEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
+  quiet()
+  if (!(await mail.saveDraft(t))) return
+  const at = run
+  setTimeout(() => at === run && !talking && state.phase === 'drafted' && closeCard(), 15_000)
 }
 
 async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
@@ -456,6 +468,15 @@ async function voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: st
       case 'write_email': {
         const said = heard.text
         at = ++run
+        // A promise has one draft. Writing a second one would leave two in Gmail.
+        if (about?.draft) {
+          setCard({ phase: 'working', text: '', title: 'Opening your draft', steps: [], canCancel: true })
+          const problem = await mail.open(about, current)
+          if (!current()) return null
+          if (problem) setCard({ phase: 'voice', text: '' })
+          english = problem ?? 'I have opened your draft. Check it and click Send, or tell me what to change.'
+          break
+        }
         const made = await mail.write(key, about ?? null, said, current)
         if (!current()) return null
         if (!made) {
@@ -679,7 +700,7 @@ function registerIpc(): void {
   handle('try-voice', async () => {
     const sample: Commitment = {
       id: '', direction: 'mine', action: 'Send the report', person: 'Priya', dueAt: `${localDate(new Date())}T18:00`, quote: 'Haan, shaam tak report bhej dunga', context: '',
-      source: 'slack', app: '', place: '', status: 'pending', proof: null, createdAt: new Date().toISOString()
+      source: 'slack', app: '', place: '', status: 'pending', proof: null, draft: null, createdAt: new Date().toISOString()
     }
     try {
       await say(sample)
@@ -707,6 +728,7 @@ function registerIpc(): void {
   handle('mail-file', (id) => mail.choose(z.number().int().min(0).nullable().parse(id)))
   // The only way to send. It is reached by a click on Send, never by the model or by voice.
   handle('mail-send', (t) => sendEmail(Text.extend({ rev: z.number().int() }).parse(t)))
+  handle('mail-draft', (t) => draftEmail(Text.extend({ rev: z.number().int() }).parse(t)))
   handle('mail-connect', () => mail.connect())
   handle('mail-disconnect', () => mail.disconnect())
   handle('folder-add', () => mail.addFolder())

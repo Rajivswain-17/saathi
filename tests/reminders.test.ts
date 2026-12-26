@@ -14,7 +14,7 @@ const at = (h: number, m = 0, d = 26): Date => new Date(2026, 11, d, h, m)
 const NEW: Schedule = { reminded: '', snoozedUntil: null }
 const c: Commitment = {
   id: '1', direction: 'mine', action: 'Send report', person: 'Priya', dueAt: '2026-12-26T18:00', quote: 'q', context: '',
-  source: 'typed', app: '', place: '', proof: null, status: 'pending', createdAt: at(10, 0, 25).toISOString()
+  source: 'typed', app: '', place: '', proof: null, draft: null, status: 'pending', createdAt: at(10, 0, 25).toISOString()
 }
 
 describe('when to remind', () => {

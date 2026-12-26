@@ -28,6 +28,7 @@ const api: SaathiApi = {
   mailWrite: (id) => ipcRenderer.invoke('mail-write', id),
   mailEdit: (text) => ipcRenderer.invoke('mail-edit', text),
   mailFile: (id) => ipcRenderer.invoke('mail-file', id),
+  mailDraft: (text) => ipcRenderer.invoke('mail-draft', text),
   mailSend: (text) => ipcRenderer.invoke('mail-send', text),
   mailConnect: () => ipcRenderer.invoke('mail-connect'),
   mailDisconnect: () => ipcRenderer.invoke('mail-disconnect'),

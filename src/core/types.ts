@@ -32,9 +32,19 @@ export interface Proof {
   at: string
 }
 
+/** An email the user kept in Gmail's drafts to send later. */
+export interface SavedDraft extends MailText {
+  id: string
+  /** Gmail gives the draft a new message id with every change, also when it is edited in Gmail. */
+  message: string
+  /** Full path of the attached file, or empty. */
+  file: string
+}
+
 export interface Commitment extends Found {
   id: string
   proof: Proof | null
+  draft: SavedDraft | null
   status: Status
   createdAt: string
 }
@@ -89,6 +99,7 @@ export type CardState =
   | { phase: 'working'; text: string; title: string; steps: Step[]; canCancel: boolean }
   | { phase: 'email'; text: string; mail: MailView }
   | { phase: 'sent'; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
+  | { phase: 'drafted'; text: string; checks: { label: string; ok: boolean }[] }
   /** Opened by the talk shortcut, with nothing else on screen. */
   | { phase: 'voice'; text: string }
   | { phase: 'remind'; text: string; items: Reminder[] }
@@ -153,6 +164,8 @@ export interface SaathiApi {
   mailWrite(id: string): Promise<void>
   mailEdit(text: MailText): Promise<void>
   mailFile(id: number | null): Promise<void>
+  /** Keeps the email in Gmail's drafts. Sends nothing. */
+  mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */
   mailSend(text: MailText & { rev: number }): Promise<void>
   mailConnect(): Promise<void>

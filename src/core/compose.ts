@@ -49,6 +49,9 @@ export interface MailRequest {
 const Request = z.object({ tone: z.enum(['formal', 'informal', 'normal']), language: z.string(), file_words: z.string(), person: z.string(), note: z.string() })
 const LANGUAGES = ['English', 'Hindi', 'Hinglish', 'Odia', 'Bengali', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Marathi', 'Gujarati', 'Punjabi']
 
+/** "For him" is not a name. */
+const NOT_NAMES = /^(?:us|is|un|in|uske|iske|unke|inke|usko|isko|unko|inko|use|ise|him|her|he|she|them|they|it|this|that|me|my|mujhe|mere)(?: (?:ke|ko|liye))*$/i
+
 export function parseRequest(json: unknown, said: string): MailRequest {
   const r = Request.parse(json)
   const words = ` ${plain(said)} `
@@ -59,7 +62,7 @@ export function parseRequest(json: unknown, said: string): MailRequest {
     language: LANGUAGES.find((l) => l.toLowerCase() === r.language.trim().toLowerCase() && words.includes(` ${l.toLowerCase()} `)) ?? 'English',
     file: mostlySaid(r.file_words, said) ? r.file_words.trim().slice(0, 80) : '',
     resume: / (?:resume|cv|biodata) /.test(words),
-    person: r.person.trim() && words.includes(` ${plain(r.person)} `) ? r.person.trim().slice(0, 80) : '',
+    person: r.person.trim() && !NOT_NAMES.test(r.person.trim()) && words.includes(` ${plain(r.person)} `) ? r.person.trim().slice(0, 80) : '',
     note: r.note.trim().slice(0, 500)
   }
 }
@@ -178,8 +181,8 @@ export function spokenAddress(said: string, guess: string): string | null {
   return name.length > 2 && hostSaid && heard.some((h) => h.includes(name)) ? address : null
 }
 
-const WISHES = ['set_address', 'change', 'attach', 'remove_file', 'send', 'close', 'unclear'] as const
-export type MailWish = { wish: 'change' | 'remove_file' | 'send' | 'close' | 'unclear' } | { wish: 'set_address'; address: string | null } | { wish: 'attach'; file: string; resume: boolean }
+const WISHES = ['set_address', 'save_draft', 'change', 'attach', 'remove_file', 'send', 'close', 'unclear'] as const
+export type MailWish = { wish: 'save_draft' | 'change' | 'remove_file' | 'send' | 'close' | 'unclear' } | { wish: 'set_address'; address: string | null } | { wish: 'attach'; file: string; resume: boolean }
 
 export function parseWish(json: unknown, said: string): MailWish {
   const r = z.object({ wish: z.enum(WISHES), address: z.string(), file_words: z.string() }).parse(json)
@@ -203,7 +206,8 @@ set_address: change WHO the email goes to, by giving an email address ("use rahu
 change: change the text, tone, length or language, or add something to it ("thoda chhota karo", "formal kar do", "add my phone number 98...").
 attach: attach a file or another file ("resume bhi lagao", "doosri file lagao, sales report").
 remove_file: take the file away ("file hata do").
-send: send it ("bhej do", "send kar do", "haan theek hai bhejo").
+save_draft: keep the email in Gmail's drafts and not send it now ("draft mein daal do", "save it as a draft", "baad mein bhejunga, abhi draft mein rakho"). Only when they want it kept; "make the draft shorter" is change.
+send: send it now ("bhej do", "send kar do", "haan theek hai bhejo").
 close: stop, not now, cancel the email ("rehne do", "cancel").
 unclear: anything else.
 

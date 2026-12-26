@@ -34,11 +34,11 @@ function fakeGmail(options: { loseAnswer?: boolean; failSend?: boolean } = {}) {
     if (pathname.endsWith('/drafts') && method === 'POST') {
       const id = `d${drafts.size + sent.length + 1}`
       drafts.set(id, body.message.raw)
-      return json({ id })
+      return json({ id, message: { id: 'v1' } })
     }
     const draft = /\/drafts\/(\w+)$/.exec(pathname)?.[1]
-    if (draft && method === 'PUT') return drafts.has(draft) ? (drafts.set(draft, body.message.raw), json({ id: draft })) : json({}, 404)
-    if (draft) return drafts.has(draft) ? json({ id: draft }) : json({}, 404)
+    if (draft && method === 'PUT') return drafts.has(draft) ? (drafts.set(draft, body.message.raw), json({ id: draft, message: { id: 'v1' } })) : json({}, 404)
+    if (draft) return drafts.has(draft) ? json({ id: draft, message: { id: 'v1' } }) : json({}, 404)
     if (pathname.endsWith('/messages')) return json(sent.length ? { messages: [{ id: sent.at(-1)!.id }] } : {})
     if (/\/messages\/\w+$/.test(pathname)) return json({ id: 'm1', labelIds: ['SENT'], payload: { headers: [{ name: 'To', value: 'Bapuni <Bapuni@example.com>' }], parts: [{}, { filename: 'Budget_Sheet.pdf' }] } })
     throw new Error(`Unexpected ${method} ${pathname}`)
@@ -50,23 +50,33 @@ describe('sending', () => {
   it('saves a draft, sends it once and checks it', async () => {
     const g = fakeGmail()
     const gmail = new Gmail(client, 'r')
-    const draft = await gmail.saveDraft(mail, null)
+    const { id: draft } = await gmail.saveDraft(mail, null)
     const id = await gmail.sendDraft(draft, mail)
     expect(g.sent).toHaveLength(1)
     expect((await gmail.verify(id, mail, 1)).every((c) => c.ok)).toBe(true)
   })
+  it('keeps a draft without an address, and sees when it is gone', async () => {
+    const g = fakeGmail()
+    const gmail = new Gmail(client, 'r')
+    const { id } = await gmail.saveDraft({ ...mail, to: '' }, null)
+    expect(Buffer.from(g.drafts.get(id)!, 'base64url').toString()).toMatch(/^Subject:/)
+    expect(await gmail.findDraft(id)).toMatchObject({ id })
+    g.drafts.clear()
+    expect(await gmail.findDraft(id)).toBeNull()
+    expect(g.sent).toHaveLength(0)
+  })
   it('does not send twice when the answer is lost', async () => {
     const g = fakeGmail({ loseAnswer: true })
     const gmail = new Gmail(client, 'r')
-    expect(await gmail.sendDraft(await gmail.saveDraft(mail, null), mail)).toBe('m1')
+    expect(await gmail.sendDraft((await gmail.saveDraft(mail, null)).id, mail)).toBe('m1')
     expect(g.sent).toHaveLength(1)
   })
   it('keeps the draft and says so when Gmail did not send', async () => {
     const g = fakeGmail({ failSend: true })
     const gmail = new Gmail(client, 'r')
-    const draft = await gmail.saveDraft(mail, null)
+    const { id: draft } = await gmail.saveDraft(mail, null)
     await expect(gmail.sendDraft(draft, mail)).rejects.toThrow('not sent')
-    expect(await gmail.saveDraft(mail, draft)).toBe(draft)
+    expect((await gmail.saveDraft(mail, draft)).id).toBe(draft)
     expect([g.sent.length, g.drafts.size]).toEqual([0, 1])
   })
 })
@@ -162,6 +172,11 @@ describe('writing', () => {
     expect(w('change', 'Make this Gmail shorter')).toEqual({ wish: 'change' })
     expect(w('change', 'Isme likho ki mera email rajiv@x.com hai')).toEqual({ wish: 'change' })
     expect(parseRequest({ tone: 'normal', language: 'English', file_words: '', person: '', note: '' }, 'mail to rahul@x.com')).toMatchObject({ address: 'rahul@x.com' })
+  })
+  it('does not take "uske liye" as a name', () => {
+    const person = (p: string, said: string): string => parseRequest({ tone: 'normal', language: 'English', file_words: '', person: p, note: '' }, said).person
+    expect(person('Uske', 'Uske liye mail ready karo')).toBe('')
+    expect(person('Usha', 'Usha ko mail karo')).toBe('Usha')
   })
   it('drops a bare file name from the text', () => {
     expect(parseMail({ subject: 'S', body: 'Hi Bapuni,\n\nThe sheet is attached.\n\nBudget Sheet.pdf\n\nRajiv' }, true, 'Budget Sheet.pdf').body).toBe('Hi Bapuni,\n\nThe sheet is attached.\n\nRajiv')

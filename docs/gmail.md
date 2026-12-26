@@ -29,4 +29,6 @@ Google ends the login of test apps after 7 days. If that happens, click **Connec
 | Manage drafts and send emails | To save your email as a draft and send it after your click |
 | View your email messages | To read back the email it just sent, and check the address and the file |
 
+**Save draft** keeps an email in Gmail to send later. If you change that draft in Gmail, finish it there: Saathi will not overwrite your changes.
+
 Saathi never opens your other emails. If the connection breaks while sending, it searches your Sent folder for that one email, so it is never sent twice.

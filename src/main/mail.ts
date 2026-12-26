@@ -10,7 +10,7 @@ import { friendlyError, plain } from '../core/extract'
 import { fileType, findFiles, MAX_FILE } from '../core/files'
 import type { FoundFile } from '../core/files'
 import { finishLogin, Gmail, GmailError, parseClient, startLogin } from '../core/gmail'
-import type { Email } from '../core/gmail'
+import type { DraftId, Email } from '../core/gmail'
 import type { Store } from '../core/store'
 import type { CardState, Commitment, MailInfo, MailText, MailView, Step } from '../core/types'
 import { deleteSecret, loadSecret, saveSecret } from './secrets'
@@ -200,6 +200,40 @@ export class MailService {
     return this.show_()
   }
 
+  /**
+   * Opens the draft a promise has in Gmail. A draft that was changed in Gmail is finished there, so
+   * nothing the user wrote is replaced. Returns what to tell the user when it cannot be opened here.
+   */
+  async open(c: Commitment, still: () => boolean): Promise<string | null> {
+    const d = c.draft
+    if (!d) return 'This promise has no draft.'
+    if (!this.gmail) return 'Connect Gmail in Settings first.'
+    const there = await this.gmail.findDraft(d.id).catch((e: unknown) => { throw new Error(this.explain(e)) })
+    if (!still()) return null
+    if (!there) {
+      this.store.setDraft(c.id, null)
+      this.changed()
+      return 'This draft is no longer in Gmail. If you sent it there, mark the promise as done. If not, write the email again.'
+    }
+    if (there.message !== d.message) {
+      void shell.openExternal(`https://mail.google.com/mail/?authuser=${encodeURIComponent(this.info.address)}#drafts`)
+      return 'You changed this draft in Gmail, so I opened Gmail. Please finish and send it there, then mark the promise as done.'
+    }
+    const s = d.file ? await stat(d.file).catch(() => null) : null
+    if (!still()) return null
+    const file = s?.isFile() ? { path: d.file, name: basename(d.file), size: s.size, changed: s.mtimeMs } : null
+    const name = d.file ? basename(d.file) : ''
+    this.now = {
+      facts: { promise: c, person: c.person, sender: this.sender(), attachment: file?.name ?? '', tone: 'normal', language: 'English', note: '' },
+      files: file ? [file] : [], file, draftId: d.id, promiseId: c.id, warned: false, expects: name || fileWords(c.action, c.person),
+      view: { rev: 1, to: d.to, person: c.person, subject: d.subject, body: d.body, file: null, choices: [], note: '', error: '', from: '', changed: '' }
+    }
+    this.describeFile('')
+    if (name && !file) this.now.view.note = `${name} is no longer there. Please choose the file again.`
+    this.show_()
+    return null
+  }
+
   private async find(query: string, resume: boolean): Promise<FoundFile[]> {
     if (resume && this.resume()) {
       const s = await stat(this.resume()).catch(() => null)
@@ -289,6 +323,68 @@ export class MailService {
     this.show_()
   }
 
+  /** The email with its file, exactly as it is on screen. */
+  private async email(m: Current): Promise<Email> {
+    const email: Email = { to: m.view.to, subject: m.view.subject, body: m.view.body, attachment: null }
+    if (!m.file) return email
+    const s = await stat(m.file.path).catch(() => null)
+    if (!s) throw new Error(`${m.file.name} is no longer there. Please choose the file again.`)
+    if (s.size !== m.file.size || s.mtimeMs !== m.file.changed) {
+      m.file.size = s.size
+      m.file.changed = s.mtimeMs
+      this.describeFile('')
+      throw new Error(`${m.file.name} was changed after you saw it. Please check it and try again.`)
+    }
+    if (s.size > MAX_FILE) throw new Error('This file is too big for Gmail. Remove it or choose another one.')
+    email.attachment = { name: m.file.name, type: fileType(m.file.name), data: await readFile(m.file.path) }
+    return email
+  }
+
+  /** Puts the email in Gmail's drafts and remembers it with the promise. */
+  private async keep(m: Current, email: Email): Promise<DraftId> {
+    const d = await this.gmail!.saveDraft(email, m.draftId)
+    m.draftId = d.id
+    if (m.promiseId) this.store.setDraft(m.promiseId, { ...d, to: email.to, subject: email.subject, body: email.body, file: m.file?.path ?? '' })
+    this.changed()
+    return d
+  }
+
+  /** Keeps the email in Gmail to send later. True only when Gmail shows the draft. */
+  async saveDraft(shown?: MailText & { rev: number }): Promise<boolean> {
+    const m = this.now
+    if (!m || this.sending) return false
+    const t = shown ?? m.view
+    m.view = { ...m.view, to: t.to.trim(), subject: t.subject.trim(), body: t.body.trim(), error: '' }
+    const stop = (error: string): false => {
+      m.view.error = error
+      this.show_()
+      return false
+    }
+    if (t.rev !== m.view.rev) return stop('The email just changed. Please check it again.')
+    if (m.view.to && !ADDRESS.test(m.view.to)) return stop('That email address does not look right.')
+    if (!this.gmail) return stop('Connect Gmail in Settings first. Your email stays here.')
+    this.sending = true
+    this.show({ phase: 'working', text: '', title: 'Saving your draft', canCancel: false, steps: [{ label: 'Saving a draft in Gmail', state: 'now' }] })
+    try {
+      const d = await this.keep(m, await this.email(m))
+      if (!(await this.gmail.findDraft(d.id))) throw new Error('Gmail does not show the draft. Please try again.')
+      this.now = null
+      this.show({
+        phase: 'drafted', text: '',
+        checks: [
+          { label: 'Found in your Gmail drafts', ok: true },
+          { label: m.view.to ? `To ${m.view.to}` : 'No email address yet', ok: m.view.to !== '' },
+          ...(m.file ? [{ label: `${m.file.name} is attached`, ok: true }] : [])
+        ]
+      })
+      return true
+    } catch (e) {
+      return stop(this.explain(e))
+    } finally {
+      this.sending = false
+    }
+  }
+
   // Sending
 
   /**
@@ -318,28 +414,17 @@ export class MailService {
     const at = (n: number): void => this.show({ phase: 'working', text: '', title: 'Sending your email', canCancel: false, steps: labels.map((label, i) => ({ label, state: i < n ? 'done' : i === n ? 'now' : 'todo' })) })
     try {
       at(0)
-      const email: Email = { to: m.view.to, subject: m.view.subject, body: m.view.body, attachment: null }
-      if (m.file) {
-        const s = await stat(m.file.path).catch(() => null)
-        if (!s) throw new Error(`${m.file.name} is no longer there. Please choose the file again.`)
-        if (s.size !== m.file.size || s.mtimeMs !== m.file.changed) {
-          m.file.size = s.size
-          m.file.changed = s.mtimeMs
-          this.describeFile('')
-          throw new Error(`${m.file.name} was changed after you saw it. Please check it and click Send again.`)
-        }
-        if (s.size > MAX_FILE) throw new Error('This file is too big for Gmail. Remove it or choose another one.')
-        email.attachment = { name: m.file.name, type: fileType(m.file.name), data: await readFile(m.file.path) }
-      }
-      m.draftId = await this.gmail.saveDraft(email, m.draftId)
+      const email = await this.email(m)
+      const { id: draft } = await this.keep(m, email)
       at(1)
-      const id = await this.gmail.sendDraft(m.draftId, email)
+      const id = await this.gmail.sendDraft(draft, email)
       // From here on the email is out. A problem while checking must never lead to sending it again.
       this.now = null
       at(2)
       if (m.view.person) this.store.setSetting(`contact.${plain(m.view.person)}`, m.view.to)
       const checks = await this.gmail.verify(id, email).catch(() => [{ label: 'Saathi could not check your Sent folder', ok: false }])
       const ok = checks.every((c) => c.ok)
+      if (m.promiseId) this.store.setDraft(m.promiseId, null)
       if (ok && m.promiseId) this.store.finish(m.promiseId, { to: m.view.to, subject: m.view.subject, file: m.file?.name ?? '', at: new Date().toISOString() })
       this.changed()
       this.show({ phase: 'sent', text: '', ok, to: m.view.to, checks })

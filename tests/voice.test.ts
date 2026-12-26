@@ -4,7 +4,7 @@ import { SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
 const make = (id: string, action: string, person: string): Commitment => ({
-  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', proof: null, status: 'pending', createdAt: '2026-12-26T04:00:00Z'
+  id, direction: 'mine', action, person, dueAt: '2026-12-26T18:00', quote: '', context: '', source: 'slack', app: '', place: '', proof: null, draft: null, status: 'pending', createdAt: '2026-12-26T04:00:00Z'
 })
 const A = make('a', 'Send invoice', 'Bapuni')
 const B = make('b', 'Call Priya', 'Priya')

@@ -69,6 +69,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 **Finishes the work**
 - Finds the file in folders you allow, and writes the email, formal or informal
 - *"Thoda chhota karo."* It changes the email while you watch
+- *"Abhi draft mein daal do."* It keeps the email in your Gmail drafts, and the promise stays open until you send it
 - After you click Send, it reads the email back from Gmail and checks the address and the file. Only then is the promise **Verified in Gmail**
 
 ## Languages
@@ -82,14 +83,14 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 65 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 68 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
 | Promises in 24 chat messages in 7 languages, with jokes and trick messages | 23 of 24 |
 | 15 spoken commands in Hindi, English and Odia | 15 of 15 |
 | 9 questions about a list of promises | 9 of 9 |
-| 14 wishes about an email | 13 of 14 |
+| 17 wishes about an email | 17 of 17 |
 
 The spoken commands use a clear computer voice, so a noisy room will be harder. The other checks use written sentences.
 

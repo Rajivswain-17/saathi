@@ -20,6 +20,7 @@ const WISHES: [string, MailWish['wish'], string?][] = [
   ["No, you did not have changed it. Use rohanmehta1817@gmail.com. Use that Gmail which is Bapuni's.", 'set_address', 'rohanmehta1817@gmail.com'],
   ['Is email id pe bhejo, rahul dot das thirty four at the rate yahoo dot com.', 'set_address', 'rahul.das34@yahoo.com'],
   ['Thoda chhota karo.', 'change'], ['Make it more polite.', 'change'], ['Resume bhi lagao.', 'attach'], ['File hata do.', 'remove_file'],
+  ['Add it to draft, later I will send.', 'save_draft'], ['Abhi draft mein daal do, baad mein bhejunga.', 'save_draft'], ['Draft ko thoda chhota karo.', 'change'],
   ['Haan theek hai, bhej do.', 'send'], ['Rehne do, cancel karo.', 'close'], ['Isme likho ki kal call karenge.', 'change']
 ]
 

@@ -94,6 +94,16 @@ describe('extract', () => {
 })
 
 describe('store', () => {
+  it('keeps the draft while a promise is open, and drops it when it is done', () => {
+    const s = new Store(':memory:')
+    s.add({ direction: 'mine', action: 'Send resume', person: 'Bapuni', dueAt: null, quote: 'x', context: '', source: 'typed', app: '', place: '' })
+    const id = s.list()[0]!.id
+    const draft = { id: 'd1', message: 'm1', to: '', subject: 'Resume', body: 'Hi', file: '' }
+    s.setDraft(id, draft)
+    expect(s.list()[0]).toMatchObject({ status: 'pending', draft })
+    s.setStatus(id, 'done')
+    expect(s.list()[0]!.draft).toBeNull()
+  })
   it('keeps promises after a restart', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'saathi-')), 'db.sqlite')
     const a = new Store(path)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import type { Schedule, Stage } from './reminders'
-import type { Commitment, Direction, Draft, Edit, Found, Proof, Source, Status } from './types'
+import type { Commitment, Direction, Draft, Edit, Found, Proof, SavedDraft, Source, Status } from './types'
 
 const norm = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const key = (d: Draft): string => [d.direction, norm(d.action), norm(d.person), d.dueAt ?? ''].join('|')
@@ -48,6 +48,14 @@ export class Store {
         COMMIT;
       `)
     }
+    if (version < 4) {
+      this.db.exec(`
+        BEGIN;
+        ALTER TABLE commitments ADD COLUMN draft TEXT;
+        PRAGMA user_version = 4;
+        COMMIT;
+      `)
+    }
   }
 
   /** Returns false when the same promise is already pending. */
@@ -75,18 +83,24 @@ export class Store {
         app: String(r.app),
         status: r.status as Status,
         proof: r.proof ? (JSON.parse(String(r.proof)) as Proof) : null,
+        draft: r.draft ? (JSON.parse(String(r.draft)) as SavedDraft) : null,
         createdAt: String(r.created_at)
       }))
   }
 
   setStatus(id: string, status: Status): void {
     // Proof belongs to one sending. A promise that is opened again needs new proof.
-    this.db.prepare('UPDATE OR IGNORE commitments SET status = ?, proof = NULL WHERE id = ?').run(status, id)
+    this.db.prepare('UPDATE OR IGNORE commitments SET status = ?, proof = NULL, draft = NULL WHERE id = ?').run(status, id)
   }
 
   /** Marks a promise as done because Gmail shows the sent email. */
   finish(id: string, proof: Proof): void {
-    this.db.prepare("UPDATE commitments SET status = 'done', proof = ? WHERE id = ?").run(JSON.stringify(proof), id)
+    this.db.prepare("UPDATE commitments SET status = 'done', proof = ?, draft = NULL WHERE id = ?").run(JSON.stringify(proof), id)
+  }
+
+  /** Remembers the Gmail draft of a promise. The promise stays open, because nothing is sent yet. */
+  setDraft(id: string, draft: SavedDraft | null): void {
+    this.db.prepare('UPDATE commitments SET draft = ? WHERE id = ?').run(draft && JSON.stringify(draft), id)
   }
 
   /** Returns false when the change would copy another pending promise. */

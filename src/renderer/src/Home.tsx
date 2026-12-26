@@ -121,10 +121,12 @@ function Row({ c }: { c: Commitment }) {
       <div className="side">
         <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.proof ? <span className="verified"><Icon name="check" />Verified in Gmail</span> : c.status === 'done' ? 'You marked it done' : when.late ? `Overdue · ${when.text}` : when.text}</strong>
         {c.proof && <small>Sent to {c.proof.to}{c.proof.file && ` with ${c.proof.file}`}</small>}
+        {c.draft && <small className="draft">In Gmail drafts, not sent yet</small>}
         <div className="links">
-          {c.status === 'pending' && c.direction === 'mine' && <button onClick={() => void window.saathi.mailWrite(c.id)}>Write email</button>}
+          {c.draft && <button className="status" onClick={() => void window.saathi.mailWrite(c.id)}>Open draft</button>}
+          {c.status === 'pending' && c.direction === 'mine' && !c.draft && <button onClick={() => void window.saathi.mailWrite(c.id)}>Write email</button>}
           {c.status === 'pending'
-            ? <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
+            ? <button className={c.draft ? undefined : 'status'} onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
             : <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'pending')}>Reopen</button>}
           {c.status === 'pending' && <button onClick={() => setEdit({ action: c.action, person: c.person, dueAt: c.dueAt })}>Edit</button>}
           <DeleteAction onRemove={() => void window.saathi.remove(c.id)} />
