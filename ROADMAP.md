@@ -53,7 +53,7 @@
 - ✅ 4.0 New design with characters and cards that fit their content (done early, 25 Dec)
 - ⬜ 4.1 Run the demo 20 times and fix what fails
 - ⬜ 4.2 Three friends try it
-- ⬜ 4.3 Faster replies and clear error messages
+- 🟡 4.3 Faster replies: the voice starts with the first sentence. Clear error messages are next
 - ⬜ 4.4 Accuracy check with 100 messages
 - ⬜ 4.5 Freeze features
 

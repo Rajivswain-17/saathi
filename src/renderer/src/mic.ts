@@ -1,7 +1,7 @@
 const RATE = 16_000
 const START_MS = 8_000
 const MAX_MS = 25_000
-const SILENCE_MS = 1_400
+const SILENCE_MS = 1_100
 
 /** Builds a 16-bit mono WAV file. */
 export function toWav(chunks: Float32Array[], rate = RATE): Uint8Array {

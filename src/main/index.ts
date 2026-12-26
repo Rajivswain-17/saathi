@@ -8,12 +8,13 @@ import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { sayReminder, sayReply } from '../core/speech'
+import type { SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, isEcho, LIST_SIZE, onlyStop, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
-import type { CardState, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, VoiceMode } from '../core/types'
+import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, SpeechPart, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
@@ -190,6 +191,7 @@ let reading: { english: string; items: Commitment[]; from: number | null } | nul
 
 function quiet(): void {
   speech++
+  answerId++
   listenNext = false
   talking = false
   turns = []
@@ -197,6 +199,25 @@ function quiet(): void {
   listed = 0
   reading = null
   card?.webContents.send('quiet')
+}
+
+const sayPart = (p: Partial<SpeechPart>): void => card?.webContents.send('speak', { wav: '', from: 0, to: 1, first: true, last: true, mayInterrupt: false, ...p } satisfies SpeechPart)
+
+/** Goes up when an answer is over. An interruption alone does not end it, because it may be only a cough. */
+let answerId = 0
+
+/** Sends the parts in order, each as soon as it is ready. Returns false when nothing could be said. */
+async function sayParts(parts: SpokenPart[], canInterrupt: () => boolean, current: () => boolean): Promise<boolean> {
+  for (const [i, p] of parts.entries()) {
+    const wav = await p.audio.catch(() => '')
+    if (!current()) return true
+    if (!wav && i === 0) return false
+    // After a part that failed, Saathi stops instead of leaving out the middle.
+    const last = !wav || i === parts.length - 1
+    sayPart({ wav, from: p.from, to: p.to, first: i === 0, last, mayInterrupt: canInterrupt() })
+    if (last) return true
+  }
+  return false
 }
 
 async function say(c: Commitment, thenListen = false): Promise<void> {
@@ -208,7 +229,7 @@ async function say(c: Commitment, thenListen = false): Promise<void> {
   if (id !== speech) return
   listenNext = thenListen
   reading = { english: c.action, items: [c], from: null }
-  card?.webContents.send('speak', audio, thenListen && mayInterrupt())
+  sayPart({ wav: audio, mayInterrupt: thenListen && mayInterrupt() })
 }
 
 const autoListen = (): boolean => store.setting('listen.auto') !== '0'
@@ -221,10 +242,11 @@ function talk(): void {
   if (card?.isVisible() && (state.phase === 'voice' || state.phase === 'remind' || state.phase === 'email')) {
     // Stop the voice first, or Saathi would hear itself.
     speech++
+    answerId++
     listenNext = false
     talking = true
     card.webContents.send('hush')
-    return card.webContents.send('listen')
+    return card?.webContents.send('listen')
   }
   run++
   keepSlackCard()
@@ -252,30 +274,51 @@ function closeWhenIdle(): void {
   }, 30_000)
 }
 
-/** Shows and speaks a reply, then listens again. */
-async function answer(key: string, english: string, heard: { text: string; language: string }, current: () => boolean): Promise<Turn | null> {
-  const reply = await sayReply(key, english, heard)
-  if (!current()) return null
-  const turn = { heard: heard.text, reply: reply.text }
-  turns.push(turn)
+/** Goes up with every sentence the user says. */
+let turnId = 0
+const showTurn = (turn: ChatTurn): void => card?.webContents.send('turn', turn)
+
+/** Shows and speaks a reply, then listens again. The voice does not wait for the text. */
+async function answer(key: string, english: string, heard: { text: string; language: string }, current: () => boolean): Promise<VoiceAnswer | null> {
+  const id = turnId
+  const aloud = voice() !== 'off'
+  // The microphone needs a moment to open, so it gets ready while the voice is being made.
+  if (aloud && mayInterrupt()) card?.webContents.send('answering')
+  const made = sayReply(key, english, heard, aloud)
+  // The conversation knows the answer at once. The card gets it in the user's language.
+  const turn: Turn = { heard: heard.text, reply: english }
+  const chat = turns
+  chat.push(turn)
+  const text = made.text.then((reply) => {
+    turn.reply = reply
+    return { id, heard: heard.text, reply }
+  })
   const goOn = (): void => {
     if (!current()) return
     if (autoListen()) card?.webContents.send('listen')
     else closeWhenIdle()
   }
-  if (voice() === 'off') setTimeout(goOn, 1500)
-  else {
-    reply.audio().then(
-      (audio) => {
-        if (!current()) return
-        listenNext = autoListen()
-        card?.webContents.send('speak', audio, listenNext && mayInterrupt())
-        if (!listenNext) closeWhenIdle()
-      },
-      () => setTimeout(goOn, 1500)
-    )
+  if (!aloud) {
+    const done = await text
+    if (!current()) return null
+    setTimeout(goOn, 1500)
+    return done
   }
-  return turn
+  // `turns` is replaced when the card closes. Then the text comes too late.
+  void text.then((t) => chat === turns && showTurn(t))
+  const mine = ++answerId
+  const going = (): boolean => mine === answerId && card?.isVisible() === true
+  listenNext = autoListen()
+  void sayParts(made.parts, mayInterrupt, going).then(async (said) => {
+    if (said) return void (current() && !autoListen() && closeWhenIdle())
+    // Without a voice, the user needs a moment to read.
+    await text
+    if (!going()) return
+    listenNext = false
+    sayPart({})
+    setTimeout(goOn, 1500)
+  })
+  return { id, heard: heard.text, reply: '', soon: true }
 }
 
 /** Handles a sentence about the email on screen. A voice can never send it. */
@@ -345,19 +388,15 @@ async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
   if (key && voice() !== 'off') {
     const id = speech
     const text = sent.ok ? `Done. I have sent the email${sent.person ? ` to ${sent.person}` : ''}, and I checked it in Gmail.` : 'The email is sent, but I could not check everything. Please look in your Sent folder.'
-    sayReply(key, text, { text: '', language: 'hi-IN' })
-      .then(async (reply) => {
-        const audio = await reply.audio()
-        if (id === speech && at === run) card?.webContents.send('speak', audio, false)
-      })
-      .catch((e: unknown) => console.error('Voice failed:', friendlyError(e)))
+    void sayParts(sayReply(key, text, { text: '', language: 'hi-IN' }).parts, () => false, () => id === speech && at === run)
   }
   if (sent.ok) setTimeout(() => at === run && state.phase === 'sent' && closeCard(), 15_000)
 }
 
 /** Does what the user said. Returns what to show, or null if the card has moved on. */
-async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<{ heard: string; reply: string; resume?: boolean } | null> {
+async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceAnswer | null> {
   const id = ++speech
+  const turn = ++turnId
   listenNext = false
   let at = run
   // The card may be closed while Sarvam is thinking. Then nothing must happen.
@@ -373,8 +412,9 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<{ hear
       // A cough, a door or Saathi's own voice is not an interruption, so it goes on speaking.
       if (!heard.text || isEcho(heard.text, turns.at(-1)?.reply ?? '')) {
         listenNext = autoListen()
-        return { heard: '', reply: '', resume: true }
+        return { id: turn, heard: '', reply: '', resume: true }
       }
+      answerId++
       const at = reading ? heardItem(reading.english, reading.items.map((c) => c.action), cut) : -1
       if (reading && at >= 0) {
         topic = reading.items[at]!.id
@@ -383,14 +423,16 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<{ hear
       if (onlyStop(heard.text)) {
         // The answer must be on the card before the next round starts.
         setTimeout(() => current() && card?.webContents.send('listen'), 150)
-        return { heard: heard.text, reply: heard.language === 'en-IN' ? 'Yes, go ahead.' : 'Haan, boliye.' }
+        return { id: turn, heard: heard.text, reply: heard.language === 'en-IN' ? 'Yes, go ahead.' : 'Haan, boliye.' }
       }
     }
     reading = null
     if (!heard.text) {
       closeWhenIdle()
-      return { heard: '', reply: 'I did not hear any words. Please try again.' }
+      return { id: turn, heard: '', reply: 'I did not hear any words. Please try again.' }
     }
+    // The user sees at once what Saathi understood.
+    showTurn({ id: turn, heard: heard.text, reply: '' })
     if (state.phase === 'email') {
       const english = await changeEmail(key, heard.text, current)
       return english === null || !current() ? null : await answer(key, english, heard, current)
@@ -524,7 +566,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<{ hear
   } catch (e) {
     if (!current()) return null
     closeWhenIdle()
-    return { heard: heard.text, reply: friendlyError(e) }
+    return { id: turn, heard: heard.text, reply: friendlyError(e) }
   }
 }
 
@@ -707,7 +749,7 @@ function registerIpc(): void {
     listenNext = false
     if ((state.phase === 'remind' || state.phase === 'voice' || state.phase === 'email') && card?.isVisible()) {
       talking = true
-      card.webContents.send('listen')
+      card?.webContents.send('listen')
     }
   })
   ipcMain.on('voice-interrupted', (event) => {

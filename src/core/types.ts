@@ -141,6 +141,30 @@ export interface Info {
   shortcutOk: boolean
 }
 
+/** One question and its answer. The same id comes again when more of it is known. */
+export interface ChatTurn {
+  id: number
+  heard: string
+  reply: string
+}
+export interface VoiceAnswer extends ChatTurn {
+  /** Nobody spoke, so Saathi goes on with its sentence. */
+  resume?: boolean
+  /** The voice and the text follow in a moment. */
+  soon?: boolean
+}
+
+export interface SpeechPart {
+  /** Base64 WAV. Empty when a part could not be made. */
+  wav: string
+  /** Which share of the whole answer this is, from 0 to 1. */
+  from: number
+  to: number
+  first: boolean
+  last: boolean
+  mayInterrupt: boolean
+}
+
 export interface SaathiApi {
   list(): Promise<Commitment[]>
   setStatus(id: string, status: Status): Promise<void>
@@ -153,7 +177,7 @@ export interface SaathiApi {
   setInterrupt(on: boolean): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
-  voiceCommand(wav: Uint8Array, cut?: number): Promise<{ heard: string; reply: string; resume?: boolean } | null>
+  voiceCommand(wav: Uint8Array, cut?: number): Promise<VoiceAnswer | null>
   /** Starts listening again from the button on the card. */
   talk(): Promise<void>
   /** Nobody spoke, or the reminder has finished speaking. */
@@ -190,7 +214,11 @@ export interface SaathiApi {
   remember(drafts: Found[]): Promise<{ saved: number; duplicates: number }>
   closeCard(): Promise<void>
   onCard(fn: (s: CardState) => void): () => void
-  onSpeak(fn: (wav: string, mayInterrupt: boolean) => void): () => void
+  /** One part of what Saathi says. The first part starts the voice, the last one ends it. */
+  onSpeak(fn: (part: SpeechPart) => void): () => void
+  onTurn(fn: (turn: ChatTurn) => void): () => void
+  /** An answer is coming, so the microphone can get ready for an interruption. */
+  onAnswering(fn: () => void): () => void
   onListen(fn: () => void): () => void
   /** Stop the voice, but keep the microphone. */
   onHush(fn: () => void): () => void

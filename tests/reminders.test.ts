@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dueStage, snoozeTime } from '../src/core/reminders'
 import type { Schedule } from '../src/core/reminders'
-import { englishLine, languageOf } from '../src/core/speech'
+import { englishLine, languageOf, speechParts } from '../src/core/speech'
 import { spokenDue } from '../src/core/format'
 import { Store } from '../src/core/store'
 import type { Commitment } from '../src/core/types'
@@ -104,5 +104,20 @@ describe('spoken reminders', () => {
   it('says the deadline in words', () => {
     expect(spokenDue('2026-12-26T18:00', at(17))).toMatch(/^by 6:00.pm today$/i)
     expect(spokenDue('2026-12-29T18:00', at(17))).toMatch(/on Tue/)
+  })
+})
+
+describe('speaking in parts', () => {
+  it('starts with a short part, and loses nothing', () => {
+    const text = 'You have 3 pending promises. You have to send the budget sheet to Bapuni by 6:00 pm on Sat, 2 Jan. You have to call Dr. Rao today. You have to send resume to Bapuni.'
+    const parts = speechParts(text)
+    expect(parts[0]!.text).toBe('You have 3 pending promises.')
+    expect(parts.map((p) => p.text).join(' ')).toBe(text)
+    expect(parts.some((p) => p.text.endsWith('Dr.'))).toBe(false)
+    expect([parts[0]!.from, parts.at(-1)!.to]).toEqual([0, 1])
+    parts.slice(1).forEach((p, i) => expect(p.from).toBe(parts[i]!.to))
+  })
+  it('does not cut a short answer', () => {
+    expect(speechParts('Okay. I will remind you in 10 minutes.')).toHaveLength(1)
   })
 })

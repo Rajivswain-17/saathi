@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { CardState, SaathiApi } from '../core/types'
+import type { ChatTurn, SpeechPart, CardState, SaathiApi } from '../core/types'
 
 const on = <T extends unknown[]>(channel: string, fn: (...a: T) => void): (() => void) => {
   const listener = (_: unknown, ...a: unknown[]): void => fn(...(a as T))
@@ -48,7 +48,9 @@ const api: SaathiApi = {
   remember: (drafts) => ipcRenderer.invoke('remember', drafts),
   closeCard: () => ipcRenderer.invoke('close-card'),
   onCard: (fn) => on<[CardState]>('card', fn),
-  onSpeak: (fn) => on<[string, boolean]>('speak', fn),
+  onSpeak: (fn) => on<[SpeechPart]>('speak', fn),
+  onTurn: (fn) => on<[ChatTurn]>('turn', fn),
+  onAnswering: (fn) => on('answering', fn),
   onListen: (fn) => on('listen', fn),
   onHush: (fn) => on('hush', fn),
   onQuiet: (fn) => on('quiet', fn),
