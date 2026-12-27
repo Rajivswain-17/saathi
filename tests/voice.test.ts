@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, onlyStop } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, onlyStop, whichEmail } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
@@ -21,6 +21,14 @@ describe('voice commands', () => {
     expect(parseCommand(say('write_email', 'Bapuni', 0), 'uske liye mail ready karo', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
     expect(parseCommand(say('write_email', 'Sharma sir', 0), 'Sharma sir ke liye mail banao', [A, B], 'a')).toEqual({ intent: 'write_email', id: null })
     expect(parseCommand(say('write_email', 'उसके लिए', 2), 'उसके लिए मेल बनाओ', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+  })
+  it('keeps to the promise just talked about when its person is named', () => {
+    const C = make('c', 'Send resume', 'Bapuni')
+    const said = 'Uske liye mail ready karo Bapuni ke liye.'
+    expect(parseCommand(say('write_email', 'Bapuni', 0), said, [A, B, C], 'c')).toEqual({ intent: 'write_email', id: 'c' })
+    expect(parseCommand(say('write_email', 'Bapuni', 0), said, [A, B, C], null)).toEqual({ intent: 'write_email', id: null })
+    expect(whichEmail(said, [A, B, C])).toBe('Which promise to Bapuni is the email for? send invoice or send resume?')
+    expect(whichEmail('Sharma sir ko mail karo', [A, B, C])).toBeNull()
   })
   it('notes who a promise is for, only with a name the user said', () => {
     expect(parseCommand(say('set_person', '', 0, 0, 'Priya'), 'wo Priya ke liye hai', [A, B], 'a')).toEqual({ intent: 'set_person', id: 'a', person: 'Priya' })

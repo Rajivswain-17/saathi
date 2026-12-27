@@ -177,7 +177,8 @@ export class MailService {
     at(0)
     const plainWish: MailRequest = { address: '', tone: 'normal', language: 'English', file: '', resume: false, person: '', note: '' }
     const wish = said ? await mailRequest(key, said) : plainWish
-    if (!still() || (!promise && !wish.person && !wish.note)) return null
+    // A name alone does not say what to write.
+    if (!still() || (!promise && !wish.note && !wish.file && !wish.resume)) return null
 
     at(1)
     const query = wish.file || (promise ? fileWords(promise.action, promise.person) : '')

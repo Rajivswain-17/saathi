@@ -177,6 +177,14 @@ describe('writing', () => {
     const person = (p: string, said: string): string => parseRequest({ tone: 'normal', language: 'English', file_words: '', person: p, note: '' }, said).person
     expect(person('Uske', 'Uske liye mail ready karo')).toBe('')
     expect(person('Usha', 'Usha ko mail karo')).toBe('Usha')
+    const note = (n: string, said: string): string => parseRequest({ tone: 'normal', language: 'English', file_words: '', person: '', note: n }, said).note
+    expect(note('Uske liye mail ready karo', 'Uske liye mail ready karo Bapuni ke liye.')).toBe('')
+    expect(note('I will be late', 'mail karo ki main late aaunga')).toBe('I will be late')
+  })
+  it('leaves out "is attached" when there is no file, instead of failing', () => {
+    expect(parseMail({ subject: 'Budget sheet', body: 'Hi Bapuni,\n\nHere is the budget sheet. The file is attached.\n\nRohan' }, false).body).toBe('Hi Bapuni,\n\nHere is the budget sheet.\n\nRohan')
+    expect(parseMail({ subject: 'Budget sheet', body: 'Hi Bapuni,\n\nI am sending the sheet.\n\nThe file is attached.\n\nRohan' }, false).body).toBe('Hi Bapuni,\n\nI am sending the sheet.\n\nRohan')
+    expect(() => parseMail({ subject: 'Sheet', body: 'Hi Bapuni,\n\nPlease find the sheet attached.\n\nRohan' }, false)).toThrow()
   })
   it('drops a bare file name from the text', () => {
     expect(parseMail({ subject: 'S', body: 'Hi Bapuni,\n\nThe sheet is attached.\n\nBudget Sheet.pdf\n\nRajiv' }, true, 'Budget Sheet.pdf').body).toBe('Hi Bapuni,\n\nThe sheet is attached.\n\nRajiv')

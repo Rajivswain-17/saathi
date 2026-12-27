@@ -10,9 +10,9 @@ import { dueStage, snoozeTime } from '../core/reminders'
 import { sayReminder, sayReply } from '../core/speech'
 import type { SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
-import type { Turn } from '../core/voice'
+import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, heardItem, isEcho, LIST_SIZE, onlyStop, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, isEcho, LIST_SIZE, mentioned, onlyStop, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, SpeechPart, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -186,6 +186,8 @@ let talking = false
 let topic: string | null = null
 /** How many pending promises were read out so far. */
 let listed = 0
+/** The request that made Saathi ask "which promise is the email for?". The next sentence may answer it. */
+let emailAsked = ''
 /** The promises Saathi is reading out, so "this one" works when it is interrupted. `from` is set for the full list. */
 let reading: { english: string; items: Commitment[]; from: number | null } | null = null
 
@@ -197,6 +199,7 @@ function quiet(): void {
   turns = []
   topic = null
   listed = 0
+  emailAsked = ''
   reading = null
   card?.webContents.send('quiet')
 }
@@ -443,7 +446,10 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     // Reminders on screen come first, then the user's own promises by deadline.
     const shown = new Set(state.phase === 'remind' ? state.items.map((r) => r.id) : [])
     const list = [...pending.filter((c) => shown.has(c.id)), ...pending.filter((c) => !shown.has(c.id))].slice(0, 30)
-    const command = await understand(key, heard.text, list, showing, turns.slice(-4))
+    const asked = emailAsked
+    emailAsked = ''
+    const answered = asked ? mentioned(heard.text, list) : null
+    const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4))
     if (!current()) return null
 
     let english = ''
@@ -534,7 +540,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
           : 'You already have the same promise for that person.'
         break
       case 'write_email': {
-        const said = heard.text
+        const said = answered ? `${asked} ${heard.text}` : heard.text
         at = ++run
         // A promise has one draft. Writing a second one would leave two in Gmail.
         if (about?.draft) {
@@ -549,7 +555,9 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
         if (!current()) return null
         if (!made) {
           setCard({ phase: 'voice', text: '' })
-          english = 'Who is the email for, and what should it say?'
+          const question = whichEmail(said, pending)
+          if (question) emailAsked = said
+          english = question ?? 'Who is the email for, and what should it say?'
           break
         }
         english = `The email${made.person ? ` for ${made.person}` : ''} is ready. ${made.to ? '' : 'Please type the email address. '}Check it and click Send, or tell me what to change.`
@@ -565,6 +573,8 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     return await answer(key, english, heard, current)
   } catch (e) {
     if (!current()) return null
+    // Nothing is being prepared any more, so the steps must not stay on the card.
+    if (state.phase === 'working') setCard({ phase: 'voice', text: '' })
     closeWhenIdle()
     return { id: turn, heard: heard.text, reply: friendlyError(e) }
   }

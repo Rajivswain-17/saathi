@@ -84,14 +84,14 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 76 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 78 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
 | Promises in 24 chat messages in 7 languages, with jokes and trick messages | 23 of 24 |
 | 15 spoken commands in Hindi, English and Odia | 15 of 15 |
 | 9 questions about a list of promises | 9 of 9 |
-| 17 wishes about an email | 17 of 17 |
+| 17 wishes about an email | 16 of 17 |
 
 The spoken commands use a clear computer voice, so a noisy room will be harder. The other checks use written sentences.
 

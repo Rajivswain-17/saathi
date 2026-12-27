@@ -106,7 +106,12 @@ export function parseCommand(content: string, said: string, promises: Commitment
   // The user's own words decide first. In set_person, a name is the answer and not a clue.
   if (r.intent !== 'set_person') id = mentioned(said, promises) ?? id
   // "Priya ma'am ke liye mail banao" may have nothing to do with a saved promise.
-  if (r.intent === 'write_email') return { intent: 'write_email', id: id ?? (named && ` ${plain(said)} `.includes(` ${words} `) ? null : showing) }
+  if (r.intent === 'write_email') {
+    // But "Bapuni ke liye", right after talking about a promise to Bapuni, means that promise.
+    const now = promises.find((c) => c.id === showing)
+    const other = named && ` ${plain(said)} `.includes(` ${words} `) && !(now && ` ${plain(`${now.person} ${now.action}`)} `.includes(` ${words} `))
+    return { intent: 'write_email', id: id ?? (other ? null : showing) }
+  }
   // A question can still be answered by looking through all promises. An action needs one clear promise.
   if (!id) return { intent: r.intent === 'about' ? 'ask' : 'which' }
   if (r.intent === 'set_person') {
@@ -304,6 +309,15 @@ export function isEcho(said: string, reply: string): boolean {
   const words = plain(said).split(' ').filter(Boolean)
   const own = new Set(plain(reply).split(' '))
   return words.length >= 4 && words.filter((w) => own.has(w)).length / words.length >= 0.85
+}
+
+/** Asks which promise an email is for, and names them. Null when the person has no open promise. */
+export function whichEmail(said: string, promises: Commitment[]): string | null {
+  const text = ` ${plain(said)} `
+  const theirs = promises.filter((c) => c.direction === 'mine' && c.person && text.includes(` ${plain(c.person)} `))
+  if (!theirs.length) return null
+  const tasks = theirs.slice(0, LIST_SIZE).map((c) => c.action.charAt(0).toLowerCase() + c.action.slice(1))
+  return `Which promise to ${theirs[0]!.person} is the email for? ${tasks.length > 1 ? `${tasks.slice(0, -1).join(', ')} or ${tasks.at(-1)}` : tasks[0]}?`
 }
 
 /** Says which promise to do first: anything late, then the nearest deadline. */
