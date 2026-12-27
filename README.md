@@ -63,6 +63,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - A quiet card 2 hours before, a spoken one 30 minutes before, and one at the exact deadline
 - Each reminder says who, where and what: *"Aapne aaj Slack par Bapuni ko budget sheet bhejne ka promise kiya tha."*
 - Snooze, mute for today, or answer by voice
+- Works in the background without a taskbar button. Turn it off and on with one button in Settings
 
 **Talks with you**
 - *"Sabse pehle kya karna chahiye?"* It checks what is late and which deadline is nearest.

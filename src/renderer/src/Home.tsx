@@ -1,6 +1,6 @@
 import { Companion, DeleteAction, Greeting, Icon, TaskIcon } from './Companions'
 import { useCallback, useEffect, useState } from 'react'
-import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
+import type { Background, Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
 import { MailSettings } from './Mail'
 import { Signal } from './Signal'
 import { due, madeIn } from '../../core/format'
@@ -63,6 +63,7 @@ export function Home() {
       {info && !info.hasKey && tab !== 'Settings' && (
         <p className="alert">Saathi needs your Sarvam API key to find promises. <button onClick={() => setTab('Settings')}>Add key</button></p>
       )}
+      {info && !info.background.on && <p className="alert">Saathi is off. It does not read Slack, listen or remind you. <button onClick={() => void window.saathi.setBackground('on', true)}>Turn on</button></p>}
       {info?.muted && <p className="alert">Reminders are muted until midnight. <button onClick={() => void window.saathi.mute(false)}>Turn on</button></p>}
       {tab !== 'Settings' && inTab.length > 0 && searchOpen && (
         <input autoFocus id="search" className="search" type="search" aria-label="Search promises" placeholder="Search by task, person or message" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -154,6 +155,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
   }
   return (
     <div className="settings">
+      {info && <Running info={info} />}
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <h2>Sarvam API key</h2>
         <p>{info?.hasKey ? 'A key is set. Paste a new one to replace it.' : 'Paste your key from the Sarvam dashboard.'} It is stored encrypted on this computer.</p>
@@ -178,6 +180,34 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
         <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
+  )
+}
+
+/** On or off, and how much of Saathi is visible while it works in the background. */
+function Running({ info }: { info: Info }) {
+  const b = info.background
+  const set = (name: keyof Background) => () => void window.saathi.setBackground(name, !b[name])
+  return (
+    <section>
+      <div className="status-row">
+        <div>
+          <h2 className={b.on ? 'on' : 'off'}>{b.on ? 'Saathi is on' : 'Saathi is off'}</h2>
+          <p>{b.on
+            ? `Close this window with × and Saathi leaves the taskbar, but keeps working.${info.talkShortcut ? ` Press ${info.talkShortcut} to talk.` : ''}`
+            : 'Slack, reminders, the microphone and the shortcuts are off. Your promises are kept.'}</p>
+        </div>
+        <button className={b.on ? undefined : 'go'} onClick={set('on')}>{b.on ? 'Disable' : 'Enable'}</button>
+      </div>
+      <fieldset className="chats">
+        <legend>In the background</legend>
+        <label><input type="checkbox" checked={b.quiet} onChange={set('quiet')} />Start without opening this window</label>
+        <label><input type="checkbox" checked={b.tray} onChange={set('tray')} />Show the icon near the clock</label>
+        {!b.tray && <p>To open this window again, start Saathi once more.</p>}
+        <label><input type="checkbox" disabled={b.login === null} checked={b.login === true} onChange={set('login')} />Start with Windows</label>
+        {b.login === null && <p>Starting with Windows works after Saathi is installed.</p>}
+      </fieldset>
+      <div className="links"><button onClick={() => void window.saathi.quit()}>Quit Saathi</button></div>
+    </section>
   )
 }
 

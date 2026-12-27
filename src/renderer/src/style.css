@@ -226,3 +226,8 @@ article .reminder-buttons { margin-top: 10px; }
 .signal.level2 { color: #e07b00; }
 .signal.level3 { color: #15803d; }
 .card header .signal { margin-right: 10px; }
+
+.status-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.status-row > button { flex: none; }
+.settings .status-row h2::before { background: #15803d; }
+.settings .status-row h2.off::before { background: #b42318; }

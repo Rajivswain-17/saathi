@@ -9,7 +9,7 @@
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
 | 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 10 of 11 |
-| 4. Polish | 28 Dec | Reliable and good-looking | 1 of 6 |
+| 4. Polish | 28 Dec | Reliable and good-looking | 1 of 7 |
 | 5. Show | 28-29 Dec | Installer, live page, README, video | 0 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
 
@@ -79,6 +79,7 @@
 - ⬜ 4.3 Clear error messages
 - ⬜ 4.4 Accuracy check with 100 messages
 - ⬜ 4.5 Freeze features
+- 🟡 4.6 Work in the background: a Disable button, a quiet start, and a tray icon you can hide
 
 ## Phase 5: Show (28-29 Dec)
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, session, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -17,7 +17,7 @@ import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
-import type { CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
+import type { Background, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
@@ -191,6 +191,8 @@ function showFinished(): boolean {
 }
 
 function onSlackFound({ drafts, done }: Reading, chat: SlackChat): void {
+  // It was turned off while this message was being read.
+  if (!isOn()) return
   finished.push(...done)
   const known = store.list()
   waiting.push(...drafts.filter((d) => !alreadySaved(d, known)).map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
@@ -287,7 +289,7 @@ let lastLanguage: Language = 'hi-IN'
 let measuring = false
 /** Checks the connection while the user can see Saathi. */
 async function checkSignal(): Promise<void> {
-  if (measuring || !(card?.isVisible() || (home?.isVisible() && !home.isMinimized()))) return
+  if (!isOn() || measuring || !(card?.isVisible() || (home?.isVisible() && !home.isMinimized()))) return
   measuring = true
   signal = await measure()
   measuring = false
@@ -759,6 +761,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
 }
 
 function checkReminders(): void {
+  if (!isOn()) return
   if (muted()) return
   const more = state.phase === 'remind' && card?.isVisible() === true
   // A found promise that nobody is touching goes back in the queue. Typing and talking are never interrupted.
@@ -814,6 +817,57 @@ function mute(on: boolean): void {
   changed()
 }
 
+const isOn = (): boolean => store.setting('app.off') !== '1'
+/** Only an installed Saathi can be started by Windows. */
+const canLogin = (): boolean => app.isPackaged && process.platform === 'win32'
+const background = (): Background => ({
+  on: isOn(), quiet: store.setting('start.quiet') === '1', tray: store.setting('tray.off') !== '1',
+  login: canLogin() ? app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin : null
+})
+
+function setShortcuts(): void {
+  globalShortcut.unregisterAll()
+  if (!isOn()) return
+  shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
+  talkShortcut = TALK_SHORTCUTS.find((s) => globalShortcut.register(s, talk)) ?? ''
+}
+
+function setTray(): void {
+  if (store.setting('tray.off') === '1') {
+    tray?.destroy()
+    tray = null
+    return
+  }
+  if (!tray) {
+    tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
+    tray.on('click', showHome)
+  }
+  tray.setToolTip(isOn() ? 'Saathi' : 'Saathi is off')
+  buildMenu()
+}
+
+function setBackground(name: keyof Background, on: boolean): void {
+  if (name === 'login') {
+    if (canLogin()) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] })
+  } else if (name === 'quiet') store.setSetting('start.quiet', on ? '1' : null)
+  else if (name === 'tray') store.setSetting('tray.off', on ? null : '1')
+  else {
+    store.setSetting('app.off', on ? null : '1')
+    if (on) slack.startFromNow()
+    else {
+      // Nothing may listen, speak or appear any more.
+      waiting = []
+      finished = []
+      // An unsent email stays with its promise as a draft.
+      mailWaits = false
+      closeCard()
+    }
+    setShortcuts()
+  }
+  setTray()
+  changed()
+}
+
 function pauseSlack(on: boolean): void {
   slack.pause(on)
   buildMenu()
@@ -823,6 +877,7 @@ function buildMenu(): void {
   tray?.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Saathi', click: showHome },
+      { label: isOn() ? 'Turn Saathi off' : 'Turn Saathi on', click: () => setBackground('on', !isOn()) },
       { label: 'Add a promise', click: () => openInput('') },
       { label: 'Talk to Saathi', click: talk },
       { type: 'separator' },
@@ -999,8 +1054,10 @@ function registerIpc(): void {
       return { ok: false, message: friendlyError(e) }
     }
   })
+  handle('set-background', (name, on) => setBackground(z.enum(['on', 'quiet', 'tray', 'login']).parse(name), z.boolean().parse(on)))
+  handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -1077,13 +1134,16 @@ else {
       done(mayUse(contents, permission) && !(details as Electron.MediaAccessPermissionRequest).mediaTypes?.includes('video')))
     session.defaultSession.setPermissionCheckHandler((contents, permission) => mayUse(contents, permission))
     createCard()
-    showHome()
-    shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
-    talkShortcut = TALK_SHORTCUTS.find((s) => globalShortcut.register(s, talk)) ?? ''
-    tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
-    tray.setToolTip('Saathi')
-    buildMenu()
-    tray.on('click', showHome)
+    setShortcuts()
+    setTray()
+    // Without a key nothing works yet, so a new user always sees the window.
+    const byWindows = process.argv.includes('--hidden')
+    if (loadSecret('sarvam') === '' || !(byWindows || background().quiet)) showHome()
+    else if (!byWindows && Notification.isSupported()) {
+      const note = new Notification({ title: isOn() ? 'Saathi is running' : 'Saathi is off', body: isOn() && talkShortcut ? `Press ${talkShortcut.replace('Control', 'Ctrl')} to talk.` : 'Click here to open it.', icon, silent: true })
+      note.on('click', showHome)
+      note.show()
+    }
     void slack.start()
     setInterval(checkReminders, 5_000)
     // The mute ends at midnight, so keep the menu tick right.
