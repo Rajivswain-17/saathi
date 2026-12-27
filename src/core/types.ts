@@ -121,7 +121,24 @@ export interface SlackInfo {
   message: string
 }
 
+/** How good the connection to Sarvam is: 0 none, 1 slow, 2 medium, 3 good. */
+export interface Signal {
+  level: 0 | 1 | 2 | 3
+  /** One trip to Sarvam and back. */
+  ms: number | null
+}
+
+/** Where the time of the last spoken answer went, in milliseconds after the user finished. */
+export interface Speed {
+  words: number
+  understood: number
+  voice: number
+  heard: number
+}
+
 export interface Info {
+  signal: Signal | null
+  speed: Speed | null
   slack: SlackInfo
   mail: MailInfo
   slackPaused: boolean
@@ -177,7 +194,11 @@ export interface SaathiApi {
   setInterrupt(on: boolean): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
-  voiceCommand(wav: Uint8Array, cut?: number): Promise<VoiceAnswer | null>
+  voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
+  /** The user has paused. Saathi reads the words already, in case this was the end of the sentence. */
+  earlyWords(id: number, wav: Uint8Array): void
+  /** The first sound of an answer. */
+  voiceStarted(): void
   /** Starts listening again from the button on the card. */
   talk(): Promise<void>
   /** Nobody spoke, or the reminder has finished speaking. */
@@ -217,6 +238,7 @@ export interface SaathiApi {
   /** One part of what Saathi says. The first part starts the voice, the last one ends it. */
   onSpeak(fn: (part: SpeechPart) => void): () => void
   onTurn(fn: (turn: ChatTurn) => void): () => void
+  onSignal(fn: (signal: Signal) => void): () => void
   /** An answer is coming, so the microphone can get ready for an interruption. */
   onAnswering(fn: () => void): () => void
   /** `auto` means Saathi opens the microphone by itself after speaking. */

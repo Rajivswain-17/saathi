@@ -40,6 +40,7 @@ export function TalkStrip({ small }: { small: boolean }) {
     /** Goes up when the voice stops, so late parts are dropped. */
     let voice = 0
     let falseAlarms = 0
+    let earlyIds = 0
     let line: Promise<void> = Promise.resolve()
     /** The microphone while Saathi speaks. It records nothing until the user cuts in. */
     let guard: Listening | null = null
@@ -83,7 +84,7 @@ export function TalkStrip({ small }: { small: boolean }) {
     const show = (turn: ChatTurn): void => setTurns((all) => (all.some((t) => t.id === turn.id) ? all.map((t) => (t.id === turn.id ? turn : t)) : [...all, turn].slice(-6)))
 
     /** Waits for the sentence, and shows the answer. `cut` is how far Saathi had spoken when somebody began to talk. */
-    const take = async (now: Listening, cut?: number): Promise<void> => {
+    const take = async (now: Listening, cut?: number, early?: () => number | undefined): Promise<void> => {
       const id = ++round
       mic.current = now
       if (cut === undefined) setStep('listening')
@@ -100,7 +101,7 @@ export function TalkStrip({ small }: { small: boolean }) {
         }
         if (cut === undefined || held) setStep('thinking')
         const before = voice
-        const r = await window.saathi.voiceCommand(wav, cut)
+        const r = await window.saathi.voiceCommand(wav, cut, early?.())
         if (!current()) return
         if (r?.resume) return goOn()
         if (r && cut === undefined) learnLevel(now.level())
@@ -123,7 +124,12 @@ export function TalkStrip({ small }: { small: boolean }) {
       // Pressing the shortcut again means "I have finished speaking".
       if (mic.current) return mic.current.finish()
       stop()
-      void take(listen(setLevel, { auto }))
+      let early: number | undefined
+      const pause = {
+        begin: (wav: Uint8Array) => window.saathi.earlyWords((early = ++earlyIds), wav),
+        over: () => (early = undefined)
+      }
+      void take(listen(setLevel, { auto, pause }), undefined, () => early)
     }
 
     /** Opens the microphone behind the voice. After three false stops the room is too noisy for it. */
@@ -163,9 +169,10 @@ export function TalkStrip({ small }: { small: boolean }) {
       if (!mine) return
       mine.sound.volume = unsure ? 0.35 : 1
       // Some headsets click or change their sound when the microphone opens, so that comes first.
-      if (guard) await Promise.race([guard.ready.catch(() => undefined), new Promise((r) => setTimeout(r, 1000))])
+      if (guard) await Promise.race([guard.ready.catch(() => undefined), new Promise((r) => setTimeout(r, 500))])
       if (part !== mine) return
       setStep((s) => (guard || unsure ? 'speaking' : s === 'thinking' || s === 'speaking' ? 'idle' : s))
+      mine.sound.onplaying = () => window.saathi.voiceStarted()
       mine.sound.play().catch((e: unknown) => console.error('Could not play the voice', e))
     }
 

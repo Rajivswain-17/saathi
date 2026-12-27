@@ -7,17 +7,18 @@ import { mailWish } from '../core/compose'
 import { extract, friendlyError, sarvamComplete } from '../core/extract'
 import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
-import { sayReminder, sayReply } from '../core/speech'
-import type { SpokenPart } from '../core/speech'
+import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
+import type { Language, SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
-import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, SpeechPart, VoiceAnswer, VoiceMode } from '../core/types'
+import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
+import { measure } from './signal'
 import { SlackService } from './slack'
 
 const SHORTCUT = 'Control+Shift+Space'
@@ -215,6 +216,7 @@ async function sayParts(parts: SpokenPart[], canInterrupt: () => boolean, curren
     const wav = await p.audio.catch(() => '')
     if (!current()) return true
     if (!wav && i === 0) return false
+    if (i === 0) speed.voice = sinceFinished()
     // After a part that failed, Saathi stops instead of leaving out the middle.
     const last = !wav || i === parts.length - 1
     sayPart({ wav, from: p.from, to: p.to, first: i === 0, last, mayInterrupt: canInterrupt() })
@@ -239,10 +241,35 @@ const autoListen = (): boolean => store.setting('listen.auto') !== '0'
 /** Never opens the microphone for people who turned automatic listening off, or behind a hidden card. */
 const mayInterrupt = (): boolean => autoListen() && store.setting('listen.over') !== '0' && card?.isVisible() === true
 
+let signal: Signal | null = null
+/** The language of the last conversation, a good guess for the next one. */
+let lastLanguage: Language = 'hi-IN'
+let measuring = false
+/** Checks the connection while the user can see Saathi. */
+async function checkSignal(): Promise<void> {
+  if (measuring || !(card?.isVisible() || (home?.isVisible() && !home.isMinimized()))) return
+  measuring = true
+  signal = await measure()
+  measuring = false
+  for (const w of [card, home]) if (w && !w.isDestroyed()) w.webContents.send('signal', signal)
+}
+
+/** When the user finished the last sentence, and how long each step took from there. */
+let finishedAt = 0
+let speed: Speed = { words: 0, understood: 0, voice: 0, heard: 0 }
+const sinceFinished = (): number => Math.round(performance.now() - finishedAt)
+
+/** Words that were read while the user paused. They count if nothing was said after them. */
+let early: { id: number; words: ReturnType<typeof transcribe> } | null = null
+
 /** True when Saathi opened the microphone by itself, so the words may come from somebody else. */
 let openedItself = false
 function openMic(auto: boolean): void {
   openedItself = auto
+  void checkSignal()
+  // "What is pending?" is asked most, so the first sentence of its answer is made while the user talks.
+  const key = loadSecret('sarvam')
+  if (key && !auto && voice() !== 'off') prepare(key, pendingLine(store.list().filter((c) => c.status === 'pending' && c.direction === 'mine')), lastLanguage)
   card?.webContents.send('listen', auto)
 }
 
@@ -294,6 +321,7 @@ const showTurn = (turn: ChatTurn): void => card?.webContents.send('turn', turn)
 async function answer(key: string, english: string, heard: { text: string; language: string }, current: () => boolean): Promise<VoiceAnswer | null> {
   const id = turnId
   spoken = english
+  lastLanguage = replyLanguage(heard)
   const aloud = voice() !== 'off'
   // The microphone needs a moment to open, so it gets ready while the voice is being made.
   if (aloud && mayInterrupt()) card?.webContents.send('answering')
@@ -409,7 +437,10 @@ async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
 }
 
 /** Does what the user said. Returns what to show, or null if the card has moved on. */
-async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceAnswer | null> {
+async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number | null): Promise<VoiceAnswer | null> {
+  finishedAt = performance.now()
+  const ready = early && early.id === earlyId ? early.words : null
+  early = null
   const id = ++speech
   const turn = ++turnId
   listenNext = false
@@ -421,7 +452,9 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     const key = loadSecret('sarvam')
     if (!key) throw new Error('Add your Sarvam API key in Settings first.')
     const pending = store.list().filter((c) => c.status === 'pending')
-    heard = await transcribe(key, wav, pending.map((c) => c.person))
+    const names = pending.map((c) => c.person)
+    heard = await (ready?.catch(() => transcribe(key, wav, names)) ?? transcribe(key, wav, names))
+    const words = sinceFinished()
     if (!current()) return null
     const before = { topic, listed, emailAsked }
     /** Nothing was meant for Saathi, so it speaks on as if nothing had happened. */
@@ -492,6 +525,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     const answered = asked ? mentioned(heard.text, list) : null
     const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4), cut !== null && !answersQuestion)
     if (!current()) return null
+    speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
     if (command.intent === 'stop') return waitForUser()
     if (command.intent === 'nod' || (command.intent === 'unclear' && unasked)) return notForMe()
     if (cut !== null) {
@@ -760,6 +794,8 @@ const DraftInput = z.object({
 const Chats = z.array(z.object({ id: z.string().regex(/^[A-Z0-9]+$/), name: z.string().max(200), direct: z.boolean() })).max(50)
 const Id = z.uuid()
 
+const Wav = z.instanceof(Uint8Array).refine((w) => w.length > 44 && w.length < 1_500_000)
+
 function handle<T>(channel: string, fn: (...args: unknown[]) => T): void {
   ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
     // Only Saathi's own two windows may call the app.
@@ -811,6 +847,18 @@ function registerIpc(): void {
       openMic(true)
     }
   })
+  ipcMain.on('voice-started', (event) => {
+    if (event.sender !== card?.webContents || speed.heard) return
+    speed.heard = sinceFinished()
+    changed()
+  })
+  ipcMain.on('early-words', (event, id: unknown, wav: unknown) => {
+    const key = loadSecret('sarvam')
+    if (event.sender !== card?.webContents || !key) return
+    const words = transcribe(key, Wav.parse(wav), store.list().filter((c) => c.status === 'pending').map((c) => c.person))
+    words.catch(() => undefined)
+    early = { id: z.number().int().parse(id), words }
+  })
   ipcMain.on('voice-interrupted', (event) => {
     if (event.sender !== card?.webContents) return
     speech++
@@ -821,7 +869,7 @@ function registerIpc(): void {
     if (event.sender === card?.webContents) closeWhenIdle()
   })
   handle('talk', () => talk())
-  handle('voice-command', (wav, cut) => voiceCommand(z.instanceof(Uint8Array).refine((w) => w.length > 44 && w.length < 1_500_000).parse(wav), z.number().min(0).max(1).optional().parse(cut) ?? null))
+  handle('voice-command', (wav, cut, id) => voiceCommand(Wav.parse(wav), z.number().min(0).max(1).optional().parse(cut) ?? null, z.number().int().optional().parse(id) ?? null))
   handle('set-auto-listen', (on) => {
     store.setSetting('listen.auto', z.boolean().parse(on) ? null : '0')
     changed()
@@ -847,7 +895,7 @@ function registerIpc(): void {
     }
   })
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -918,6 +966,8 @@ else {
     registerIpc()
     // Only the card may use the microphone. Every other permission is refused.
     const mayUse = (contents: Electron.WebContents | null, permission: string): boolean => permission === 'media' && contents !== null && contents === card?.webContents
+    setInterval(() => void checkSignal(), 20_000)
+    setTimeout(() => void checkSignal(), 1500)
     session.defaultSession.setPermissionRequestHandler((contents, permission, done, details) =>
       done(mayUse(contents, permission) && !(details as Electron.MediaAccessPermissionRequest).mediaTypes?.includes('video')))
     session.defaultSession.setPermissionCheckHandler((contents, permission) => mayUse(contents, permission))

@@ -135,11 +135,19 @@ export async function sayReminder(apiKey: string, c: Commitment): Promise<string
   return speak(client, await writeLine(client, c).catch((): Line => ({ language: 'en-IN', text: englishLine(c) })))
 }
 
+/** Makes the first words of a likely answer before it is asked for. They stay in memory, see `once`. */
+export function prepare(apiKey: string, english: string, language: Language): void {
+  const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
+  inLanguage(client, speechParts(english)[0]!.text, language).then((line) => speak(client, line)).catch(() => undefined)
+}
+
 export interface SpokenPart {
   audio: Promise<string>
   from: number
   to: number
 }
+
+export const replyLanguage = (heard: { text: string; language: string }): Language => (heard.language in LANGUAGES ? (heard.language as Language) : languageOf(heard.text))
 
 /**
  * Answers in the language the user just spoke. The voice comes in parts, all made at the same time, so the
@@ -147,7 +155,7 @@ export interface SpokenPart {
  */
 export function sayReply(apiKey: string, english: string, heard: { text: string; language: string }, aloud = true): { text: Promise<string>; parts: SpokenPart[] } {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
-  const spoken = heard.language in LANGUAGES ? (heard.language as Language) : languageOf(heard.text)
+  const spoken = replyLanguage(heard)
   const pieces = speechParts(english)
   const parts = !aloud ? [] : pieces.map((p): SpokenPart => {
     const audio = inLanguage(client, p.text, spoken).catch((): Line => ({ language: 'en-IN', text: p.text })).then((line) => speak(client, line))

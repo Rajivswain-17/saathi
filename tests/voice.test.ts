@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
+import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
 
 const make = (id: string, action: string, person: string): Commitment => ({
@@ -197,5 +198,11 @@ describe('interrupting', () => {
     expect(isEcho('Bapuni ko invoice send karna hai', 'Aapko aaj Bapuni ko invoice send karna hai.')).toBe(true)
     expect(isEcho('Bapuni ko invoice send kar diya', 'Aapko aaj Bapuni ko invoice send karna hai.')).toBe(false)
     expect(isEcho('ho gaya', 'ho gaya hai ye')).toBe(false)
+  })
+})
+
+describe('signal', () => {
+  it('shows three bars only for a quick connection', () => {
+    expect([40, 250, 400, 601, 5000].map(levelOf)).toEqual([3, 3, 2, 1, 1])
   })
 })

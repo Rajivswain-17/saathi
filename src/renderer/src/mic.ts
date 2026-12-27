@@ -40,6 +40,9 @@ export class SpeechGate {
   constructor(private min = 0.012, public silence = SILENCE_MS) {}
 
   /** True while words are coming, with only small gaps. */
+  get quiet(): number {
+    return this.quietMs
+  }
   get talking(): boolean {
     return this.quietMs < 350
   }
@@ -98,6 +101,12 @@ export interface Over {
   /** They are still talking, so it is more than an "okay". */
   onSure(): void
 }
+/** Called when the user pauses, and again when they go on after all. */
+export interface Pause {
+  begin(wav: Uint8Array): void
+  over(): void
+}
+const PAUSE_MS = 450
 /** An "okay, okay" is over by then. */
 const SURE_MS = 1500
 /** How loud the user is, learned when they talk to Saathi. People and a TV behind them are quieter. */
@@ -150,7 +159,7 @@ export interface Listening {
  * to talk over Saathi. Until then nothing is kept but the last moment, and nothing leaves this computer.
  * `auto` means Saathi opened it by itself, so voices much quieter than the user's are ignored.
  */
-export function listen(onLevel: (level: number) => void, { over, auto = false }: { over?: Over; auto?: boolean } = {}): Listening {
+export function listen(onLevel: (level: number) => void, { over, auto = false, pause }: { over?: Over; auto?: boolean; pause?: Pause } = {}): Listening {
   let open: () => void = () => undefined
   let fail: (e: unknown) => void = () => undefined
   const ready = new Promise<void>((yes, no) => ((open = yes), (fail = no)))
@@ -164,11 +173,11 @@ export function listen(onLevel: (level: number) => void, { over, auto = false }:
     const usual = userLevel()
     // The plain sound has no automatic volume, which would make a far voice as loud as a near one. It also keeps
     // the first words, which echo cancelling removes while Saathi speaks. With earphones there is no echo.
-    const asked = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch(() => null)
+    const plainAsked = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch(() => null)
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: !over, autoGainControl: !over || !usual } })
-    let late = false
-    const plain = await Promise.race([asked, new Promise<null>((r) => setTimeout(() => ((late = true), r(null)), 1000))])
-    if (late) void asked.then((s) => s?.getTracks().forEach((t) => t.stop()))
+    /** It joins when it is ready. Waiting for it would only cost time. */
+    let plain: MediaStream | null = null
+    let closed = false
     const audio = new AudioContext({ sampleRate: RATE })
     const readers: ScriptProcessorNode[] = []
     const read = (from: MediaStream, hear: (data: Float32Array, loudness: number, ms: number) => void): void => {
@@ -190,13 +199,15 @@ export function listen(onLevel: (level: number) => void, { over, auto = false }:
       let usePlain = false
       let sinceMs = 0
       let sure = false
+      let paused = false
       let nearMs = 0
       const cutIn = (kept: Float32Array[], by: BargeGate, loudness: number, ms: number): void => {
         if (kept.length * ms > PRE_ROLL_MS) kept.shift()
         if (!by.hear(loudness, over!.playing(), ms) || !waiting) return
         waiting = false
         gate.spoke = true
-        usePlain = plain !== null && plainBarge.leak < NO_ECHO
+        // The plain sound counts only if it was there before the user began.
+        usePlain = plainChunks.length * ms >= 900 && plainBarge.leak < NO_ECHO
         over!.onTalk()
       }
       /** Decides when the user has finished, and whether it is more than an "okay". */
@@ -204,19 +215,31 @@ export function listen(onLevel: (level: number) => void, { over, auto = false }:
         const next = gate.hear(loudness, ms)
         if (next !== 'wait') return end(next)
         sinceMs += ms
+        if (pause && gate.spoke && !paused && gate.quiet >= PAUSE_MS) {
+          paused = true
+          pause.begin(toWav(chunks))
+        } else if (pause && paused && gate.quiet === 0) {
+          paused = false
+          pause.over()
+        }
         if (!over || sure || sinceMs < SURE_MS || !gate.talking) return
         sure = true
         // A real sentence may have a short pause in it.
         gate.silence = SILENCE_MS
         over.onSure()
       }
-      if (plain) read(plain, (data, loudness, ms) => {
+      void plainAsked.then((opened) => {
+        if (!opened) return
+        if (closed) return opened.getTracks().forEach((t) => t.stop())
+        plain = opened
+        read(opened, (data, loudness, ms) => {
         plainChunks.push(data)
         if (waiting) return cutIn(plainChunks, plainBarge, loudness, ms)
         if (over) return usePlain ? follow(loudness, ms) : undefined
         if (loudness > 0.003) heard.push(loudness)
         // Quieter than the user for a while: somebody else.
         nearMs = loudness >= usual * 0.35 ? 250 : Math.max(0, nearMs - ms)
+        })
       })
       read(stream, (data, loudness, ms) => {
         chunks.push(data)
@@ -230,6 +253,7 @@ export function listen(onLevel: (level: number) => void, { over, auto = false }:
       readers.forEach((r) => (r.onaudioprocess = null))
       return how === 'done' && gate.spoke ? toWav(over ? louder(usePlain ? plainChunks : chunks) : chunks) : null
     } finally {
+      closed = true
       for (const s of [stream, plain]) s?.getTracks().forEach((t) => t.stop())
       void audio.close()
     }

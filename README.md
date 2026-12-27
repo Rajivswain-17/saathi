@@ -84,7 +84,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 81 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 82 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -148,6 +148,7 @@ tests         automatic tests, and checks with the real models
 - The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you, or somebody close to you, talks. You can turn interrupting off. Recordings are not saved.
 - Saathi looks for files only in folders you add, and reads back only the email it just sent.
 - Keys and logins are encrypted by Windows and are never in the code.
+- While its window is open, Saathi measures the connection to Sarvam for the signal bars. This sends no data of yours.
 - When you press the shortcut and an app does not share its text, Saathi may briefly use Ctrl+C to read your selection. It never records your typing.
 
 ## Limits
