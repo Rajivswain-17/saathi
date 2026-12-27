@@ -63,7 +63,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 
 **Talks with you**
 - *"Sabse pehle kya karna chahiye?"* It checks what is late and which deadline is nearest.
-- Talk over it at any time. It stops within about a second, and *"ye wala"* means the promise it was reading out
+- Talk over it at any time. *"Ruko"* or a real request stops it, and *"ye wala"* means the promise it was reading out. *"Okay, okay"* does not stop it, and it ignores voices much quieter than yours
 - *"Ye kisko bhejna hai?"* It remembers what you were talking about.
 - *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
 
@@ -84,7 +84,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 78 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 80 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -144,7 +144,7 @@ tests         automatic tests, and checks with the real models
 
 - Your promises are stored on your computer.
 - These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes. File names go too, but never the files.
-- The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you talk. You can turn interrupting off. Recordings are not saved.
+- The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you, or somebody close to you, talks. You can turn interrupting off. Recordings are not saved.
 - Saathi looks for files only in folders you add, and reads back only the email it just sent.
 - Keys and logins are encrypted by Windows and are never in the code.
 - When you press the shortcut and an app does not share its text, Saathi may briefly use Ctrl+C to read your selection. It never records your typing.
@@ -154,6 +154,7 @@ tests         automatic tests, and checks with the real models
 - It can miss a promise or misread a date, so look at the card before you click Remember.
 - It reads Slack channels and direct messages, but not replies inside threads.
 - Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.
+- People who talk right next to you can still make Saathi pause for a moment.
 - Interrupting works best with earphones. With loud speakers, the first word or two can get lost.
 - It needs the internet, and it runs only on Windows.
 

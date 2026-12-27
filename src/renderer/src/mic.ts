@@ -36,10 +36,18 @@ export class SpeechGate {
   private totalMs = 0
   spoke = false
 
+  /** Sounds below `min` never count. `silence` is the pause that ends a sentence. */
+  constructor(private min = 0.012, public silence = SILENCE_MS) {}
+
+  /** True while words are coming, with only small gaps. */
+  get talking(): boolean {
+    return this.quietMs < 350
+  }
+
   /** Returns `wait` while listening, `done` when the user has finished, `silent` when nobody spoke. */
   hear(loudness: number, ms: number): 'wait' | 'done' | 'silent' {
     this.totalMs += ms
-    const loud = loudness > Math.max(0.012, this.noise * 3)
+    const loud = loudness > Math.max(this.min, this.noise * 3)
     // Follow the room's background sound, quickly down and slowly up.
     if (!loud) this.noise += (loudness - this.noise) * (loudness < this.noise ? 0.3 : 0.05)
     this.loudMs = loud ? this.loudMs + ms : 0
@@ -47,7 +55,7 @@ export class SpeechGate {
     // A door or a key press is shorter than a word.
     if (this.loudMs >= 160) this.spoke = true
     if (!this.spoke) return this.totalMs >= START_MS && !loud ? 'silent' : 'wait'
-    return this.quietMs >= SILENCE_MS || this.totalMs >= MAX_MS ? 'done' : 'wait'
+    return this.quietMs >= this.silence || this.totalMs >= MAX_MS ? 'done' : 'wait'
   }
 }
 
@@ -62,11 +70,13 @@ export class BargeGate {
   private learnedMs = 0
   private loudMs = 0
 
+  constructor(private min = 0.02) {}
+
   /** Returns true once somebody has really been talking for about a third of a second in total. */
   hear(loudness: number, playing: number, ms: number): boolean {
     const speaking = playing > 0.01
     const learning = speaking && this.learnedMs < 450
-    const loud = !learning && loudness > Math.max(0.02, this.noise * 3, this.leak * playing * 2)
+    const loud = !learning && loudness > Math.max(this.min, this.noise * 3, this.leak * playing * 2)
     if (speaking && !loud) {
       this.learnedMs += ms
       const back = Math.min(0.5, loudness / playing)
@@ -79,12 +89,34 @@ export class BargeGate {
   }
 }
 
-/** What Saathi is saying while the microphone waits for the user to cut in. */
+/** What Saathi is saying while the microphone waits for the user. */
 export interface Over {
   /** How loud Saathi's own voice is right now. */
   playing(): number
-  onInterrupt(): void
+  /** Somebody began to talk. It may be only an "okay". */
+  onTalk(): void
+  /** They are still talking, so it is more than an "okay". */
+  onSure(): void
 }
+/** An "okay, okay" is over by then. */
+const SURE_MS = 1500
+/** How loud the user is, learned when they talk to Saathi. People and a TV behind them are quieter. */
+const LEVEL = 'voice-level'
+const userLevel = (): number => Number(localStorage.getItem(LEVEL)) || 0
+export function learnLevel(level: number): void {
+  if (!(level > 0.002)) return
+  const old = userLevel()
+  localStorage.setItem(LEVEL, String(old ? old * 0.6 + level * 0.4 : level))
+}
+
+/** Makes a quiet recording louder for speech recognition. */
+function louder(chunks: Float32Array[]): Float32Array[] {
+  let peak = 0
+  for (const c of chunks) for (const v of c) peak = Math.max(peak, Math.abs(v))
+  const gain = peak > 0 ? Math.min(20, 0.7 / peak) : 1
+  return gain > 1 ? chunks.map((c) => c.map((v) => v * gain)) : chunks
+}
+
 /** Kept from before the interruption was noticed, so the first word is not lost. */
 const PRE_ROLL_MS = 1500
 /** Below this, Saathi's voice does not reach the microphone, as with earphones. */
@@ -107,6 +139,8 @@ export interface Listening {
   ready: Promise<void>
   /** The recording, or null when nobody spoke or it was cancelled. */
   result: Promise<Uint8Array | null>
+  /** How loud the user was. */
+  level(): number
   finish(): void
   cancel(): void
 }
@@ -114,8 +148,9 @@ export interface Listening {
 /**
  * Opens the microphone for one sentence, and always closes it again. With `over`, it first waits for the user
  * to talk over Saathi. Until then nothing is kept but the last moment, and nothing leaves this computer.
+ * `auto` means Saathi opened it by itself, so voices much quieter than the user's are ignored.
  */
-export function listen(onLevel: (level: number) => void, over?: Over): Listening {
+export function listen(onLevel: (level: number) => void, { over, auto = false }: { over?: Over; auto?: boolean } = {}): Listening {
   let open: () => void = () => undefined
   let fail: (e: unknown) => void = () => undefined
   const ready = new Promise<void>((yes, no) => ((open = yes), (fail = no)))
@@ -123,11 +158,17 @@ export function listen(onLevel: (level: number) => void, over?: Over): Listening
   let waiting = over !== undefined
   let end: (how: 'done' | 'silent' | 'cancel') => void = () => undefined
   const ended = new Promise<'done' | 'silent' | 'cancel'>((r) => (end = r))
+  /** How loud the user was, without any automatic volume. */
+  const heard: number[] = []
   const run = async (): Promise<Uint8Array | null> => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: !over } })
-    // Echo cancelling also removes the user's first words while Saathi speaks. With earphones there is no echo,
-    // so the plain sound is better. Both are kept until it is clear which one to use.
-    const plain = over ? await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false } }).catch(() => null) : null
+    const usual = userLevel()
+    // The plain sound has no automatic volume, which would make a far voice as loud as a near one. It also keeps
+    // the first words, which echo cancelling removes while Saathi speaks. With earphones there is no echo.
+    const asked = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).catch(() => null)
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: !over, autoGainControl: !over || !usual } })
+    let late = false
+    const plain = await Promise.race([asked, new Promise<null>((r) => setTimeout(() => ((late = true), r(null)), 1000))])
+    if (late) void asked.then((s) => s?.getTracks().forEach((t) => t.stop()))
     const audio = new AudioContext({ sampleRate: RATE })
     const readers: ScriptProcessorNode[] = []
     const read = (from: MediaStream, hear: (data: Float32Array, loudness: number, ms: number) => void): void => {
@@ -143,35 +184,51 @@ export function listen(onLevel: (level: number) => void, over?: Over): Listening
     try {
       const chunks: Float32Array[] = []
       const plainChunks: Float32Array[] = []
-      const gate = new SpeechGate()
-      const barge = new BargeGate()
-      const plainBarge = new BargeGate()
+      const gate = over ? new SpeechGate(usual ? usual * 0.3 : 0.012, 700) : new SpeechGate()
+      const barge = new BargeGate(usual ? usual * 0.45 : 0.02)
+      const plainBarge = new BargeGate(usual ? usual * 0.45 : 0.02)
       let usePlain = false
-      /** Returns true at the moment the user cuts in. */
-      const cutIn = (kept: Float32Array[], by: BargeGate, loudness: number, ms: number): boolean => {
+      let sinceMs = 0
+      let sure = false
+      let nearMs = 0
+      const cutIn = (kept: Float32Array[], by: BargeGate, loudness: number, ms: number): void => {
         if (kept.length * ms > PRE_ROLL_MS) kept.shift()
-        if (!by.hear(loudness, over!.playing(), ms)) return false
+        if (!by.hear(loudness, over!.playing(), ms) || !waiting) return
         waiting = false
         gate.spoke = true
         usePlain = plain !== null && plainBarge.leak < NO_ECHO
-        over!.onInterrupt()
-        return true
+        over!.onTalk()
+      }
+      /** Decides when the user has finished, and whether it is more than an "okay". */
+      const follow = (loudness: number, ms: number): void => {
+        const next = gate.hear(loudness, ms)
+        if (next !== 'wait') return end(next)
+        sinceMs += ms
+        if (!over || sure || sinceMs < SURE_MS || !gate.talking) return
+        sure = true
+        // A real sentence may have a short pause in it.
+        gate.silence = SILENCE_MS
+        over.onSure()
       }
       if (plain) read(plain, (data, loudness, ms) => {
         plainChunks.push(data)
-        if (waiting) cutIn(plainChunks, plainBarge, loudness, ms)
+        if (waiting) return cutIn(plainChunks, plainBarge, loudness, ms)
+        if (over) return usePlain ? follow(loudness, ms) : undefined
+        if (loudness > 0.003) heard.push(loudness)
+        // Quieter than the user for a while: somebody else.
+        nearMs = loudness >= usual * 0.35 ? 250 : Math.max(0, nearMs - ms)
       })
       read(stream, (data, loudness, ms) => {
         chunks.push(data)
         onLevel(Math.min(1, loudness * 9))
-        if (waiting) return void cutIn(chunks, barge, loudness, ms)
-        const next = gate.hear(loudness, ms)
-        if (next !== 'wait') end(next)
+        if (waiting) return cutIn(chunks, barge, loudness, ms)
+        if (over) return usePlain ? undefined : follow(loudness, ms)
+        follow(auto && usual && plain && nearMs === 0 ? Math.min(loudness, 0.005) : loudness, ms)
       })
       open()
       const how = await ended
       readers.forEach((r) => (r.onaudioprocess = null))
-      return how === 'done' && gate.spoke ? toWav(usePlain ? plainChunks : chunks) : null
+      return how === 'done' && gate.spoke ? toWav(over ? louder(usePlain ? plainChunks : chunks) : chunks) : null
     } finally {
       for (const s of [stream, plain]) s?.getTracks().forEach((t) => t.stop())
       void audio.close()
@@ -179,5 +236,7 @@ export function listen(onLevel: (level: number) => void, over?: Over): Listening
   }
   const result = run()
   result.catch(fail)
-  return { ready, result, finish: () => end('done'), cancel: () => end('cancel') }
+  // The louder sounds are speech, and the rest is pauses.
+  const level = (): number => [...heard].sort((a, b) => b - a)[Math.floor(heard.length * 0.2)] ?? 0
+  return { ready, result, level, finish: () => end('done'), cancel: () => end('cancel') }
 }

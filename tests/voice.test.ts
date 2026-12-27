@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, onlyStop, whichEmail } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import type { Commitment } from '../src/core/types'
 
@@ -176,6 +176,16 @@ describe('interrupting', () => {
     const line = 'You have 2 pending promises. You have to send invoice to Bapuni today. You have to call Priya tomorrow.'
     const at = (cut: number): number => heardItem(line, ['Send invoice', 'Call Priya'], cut)
     expect([at(0.1), at(0.5), at(0.9)]).toEqual([-1, 0, 1])
+  })
+  it('knows that "okay, okay" is listening, not interrupting', () => {
+    for (const t of ['Okay okay okay', 'Haan haan, samajh gaya.', 'Accha, theek hai.', 'Hmm', 'Okay, okay, I understand.', 'haan bhai sahi hai']) expect(isNod(t)).toBe(true)
+    for (const t of ['Haan ho gaya', 'Nahi', 'Okay ruko', 'Haan bhej diya', 'Theek hai, kal yaad dilana', '']) expect(isNod(t)).toBe(false)
+  })
+  it('ignores voices that are much quieter than the user', () => {
+    const cuts = (loudness: number, min?: number): boolean => { const g = new BargeGate(min); return Array.from({ length: 40 }, (_, i) => g.hear(i < 10 ? 0.002 : loudness, 0, 64)).some(Boolean) }
+    expect(cuts(0.05)).toBe(true)
+    expect(cuts(0.05, 0.2 * 0.45)).toBe(false)
+    expect(cuts(0.2, 0.2 * 0.45)).toBe(true)
   })
   it('tells "wait" from a real request, and from its own echo', () => {
     for (const t of ['Ruko.', 'Ek minute ruko', 'Wait, wait', 'Arre bas', 'Okay stop']) expect(onlyStop(t)).toBe(true)

@@ -69,6 +69,8 @@ intent:
 - close: dismiss, such as "theek hai", "band karo", "nahi abhi nahi".
 - unclear: anything else, or noise.
 
+If "over" is true, the user did not press anything: Saathi was speaking, and the microphone caught this. It may be other people or a TV. Then use unclear unless the sentence is clearly a request to Saathi or an answer to it.
+
 named: copy the words that name a person or a task in the list, in the script used in "said". "this", "it", "uske liye", "isko", "mail" and times are not names: use "".
 number: the promise those words name. If named is "", or two promises could match, use 0.`
 
@@ -139,11 +141,11 @@ export async function transcribe(apiKey: string, wav: Uint8Array, names: string[
   return { text: r.transcript.trim(), language: r.language_code ?? '' }
 }
 
-export async function understand(apiKey: string, said: string, promises: Commitment[], showing: string | null, earlier: Turn[] = []): Promise<Command> {
+export async function understand(apiKey: string, said: string, promises: Commitment[], showing: string | null, earlier: Turn[] = [], over = false): Promise<Command> {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   // A reply is sometimes cut off or malformed. It is short, so asking again is quick.
   for (let attempt = 0; ; attempt++) {
-    const content = await ask(client, said, promises, earlier, attempt)
+    const content = await ask(client, said, promises, earlier, attempt, over)
     try {
       return parseCommand(content, said, promises, showing)
     } catch (e) {
@@ -152,7 +154,7 @@ export async function understand(apiKey: string, said: string, promises: Commitm
   }
 }
 
-async function ask(client: SarvamAIClient, said: string, promises: Commitment[], earlier: Turn[], attempt: number): Promise<string> {
+async function ask(client: SarvamAIClient, said: string, promises: Commitment[], earlier: Turn[], attempt: number, over: boolean): Promise<string> {
   const res = await client.chat.completionsV2(
     {
       model: 'sarvam-105b-conversations',
@@ -163,6 +165,7 @@ async function ask(client: SarvamAIClient, said: string, promises: Commitment[],
           content: JSON.stringify({
             earlier: earlier.map((t) => ({ user: t.heard, saathi: t.reply })),
             said,
+            ...(over ? { over } : {}),
             promises: promises.map((c, i) => ({ number: i + 1, task: c.action, person: c.person, due: due(c.dueAt).text }))
           })
         }
@@ -303,6 +306,14 @@ export function heardItem(english: string, actions: string[], cut: number): numb
 /** "Ruko", "wait", "ek minute": the user wants silence, not an answer. */
 export const onlyStop = (said: string): boolean =>
   /^(?:(?:ok|okay|are|arre|arey|hey|saathi|haan|nahi|no|please|bas|achha|accha) )*(?:ruk|ruko|rukiye|rukna|ruk jao|ruk ja|wait|stop|pause|hold on|(?:ek|one|a|just a) (?:minute|min|second|sec)|bas|chup|suno|listen)(?: (?:ruko|wait|stop|bas|please|na|ji|saathi|karo|ek minute|a minute|a second))*$/.test(plain(said))
+
+const NODS = new Set('ok okay okey k haan han ha haa ji hmm hm hmmm mm mhm uh huh ah oh achha accha acha theek thik hai sahi right yes yeah yep ya yup sure cool great good nice wow perfect got it i see know understand understood have main maine mai samajh samjh samjha samjhi gaya gayi aa liya bhai yaar na bolo boliye bol aage continue go on ahead sun raha rahi hoon hu hun alright fine so'.split(' '))
+
+/** "Okay, okay, samajh gaya": the user is listening, not interrupting. */
+export const isNod = (said: string): boolean => {
+  const words = plain(said).split(' ').filter(Boolean)
+  return words.length > 0 && words.length <= 14 && words.every((w) => NODS.has(w))
+}
 
 /** True when the microphone only caught Saathi's own sentence from the speaker. */
 export function isEcho(said: string, reply: string): boolean {

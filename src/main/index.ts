@@ -12,7 +12,7 @@ import type { SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, heardItem, isEcho, LIST_SIZE, mentioned, onlyStop, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, SlackChat, Source, SpeechPart, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -239,6 +239,13 @@ const autoListen = (): boolean => store.setting('listen.auto') !== '0'
 /** Never opens the microphone for people who turned automatic listening off, or behind a hidden card. */
 const mayInterrupt = (): boolean => autoListen() && store.setting('listen.over') !== '0' && card?.isVisible() === true
 
+/** True when Saathi opened the microphone by itself, so the words may come from somebody else. */
+let openedItself = false
+function openMic(auto: boolean): void {
+  openedItself = auto
+  card?.webContents.send('listen', auto)
+}
+
 /** Opens the microphone from the shortcut. Keeps a reminder on screen, so "this one" has a meaning. */
 function talk(): void {
   if (mail.sending) return
@@ -249,14 +256,14 @@ function talk(): void {
     listenNext = false
     talking = true
     card.webContents.send('hush')
-    return card?.webContents.send('listen')
+    return openMic(false)
   }
   run++
   keepSlackCard()
   setCard({ phase: 'voice', text: '' })
   placeCard(false)
   talking = true
-  card?.webContents.send('listen')
+  openMic(false)
 }
 
 /** Takes an answered promise off the reminder card, and lets the conversation go on. */
@@ -279,11 +286,14 @@ function closeWhenIdle(): void {
 
 /** Goes up with every sentence the user says. */
 let turnId = 0
+/** What Saathi is saying, in English. */
+let spoken = ''
 const showTurn = (turn: ChatTurn): void => card?.webContents.send('turn', turn)
 
 /** Shows and speaks a reply, then listens again. The voice does not wait for the text. */
 async function answer(key: string, english: string, heard: { text: string; language: string }, current: () => boolean): Promise<VoiceAnswer | null> {
   const id = turnId
+  spoken = english
   const aloud = voice() !== 'off'
   // The microphone needs a moment to open, so it gets ready while the voice is being made.
   if (aloud && mayInterrupt()) card?.webContents.send('answering')
@@ -298,7 +308,7 @@ async function answer(key: string, english: string, heard: { text: string; langu
   })
   const goOn = (): void => {
     if (!current()) return
-    if (autoListen()) card?.webContents.send('listen')
+    if (autoListen()) openMic(true)
     else closeWhenIdle()
   }
   if (!aloud) {
@@ -324,6 +334,8 @@ async function answer(key: string, english: string, heard: { text: string; langu
   return { id, heard: heard.text, reply: '', soon: true }
 }
 
+const UNCLEAR = 'Sorry, I did not understand that. What should I change in the email?'
+
 /** Handles a sentence about the email on screen. A voice can never send it. */
 async function changeEmail(key: string, said: string, current: () => boolean): Promise<string | null> {
   const wish = await mailWish(key, said)
@@ -348,7 +360,7 @@ async function changeEmail(key: string, said: string, current: () => boolean): P
       closeCard()
       return null
     case 'unclear':
-      return 'Sorry, I did not understand that. What should I change in the email?'
+      return UNCLEAR
   }
 }
 
@@ -411,34 +423,49 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     const pending = store.list().filter((c) => c.status === 'pending')
     heard = await transcribe(key, wav, pending.map((c) => c.person))
     if (!current()) return null
+    const before = { topic, listed, emailAsked }
+    /** Nothing was meant for Saathi, so it speaks on as if nothing had happened. */
+    const goOn = (): VoiceAnswer => {
+      ;({ topic, listed, emailAsked } = before)
+      listenNext = autoListen()
+      return { id: turn, heard: '', reply: '', resume: true }
+    }
     if (cut !== null) {
-      // A cough, a door or Saathi's own voice is not an interruption, so it goes on speaking.
-      if (!heard.text || isEcho(heard.text, turns.at(-1)?.reply ?? '')) {
-        listenNext = autoListen()
-        return { id: turn, heard: '', reply: '', resume: true }
-      }
-      answerId++
+      // A cough, a door or Saathi's own voice is not an interruption.
+      if (!heard.text || isEcho(heard.text, turns.at(-1)?.reply ?? '')) return goOn()
+      // "Okay, okay" is not one either, unless Saathi has just asked a question.
+      if (isNod(heard.text) && !(spoken.endsWith('?') && cut > 0.7)) return goOn()
+      card?.webContents.send('hold')
       const at = reading ? heardItem(reading.english, reading.items.map((c) => c.action), cut) : -1
       if (reading && at >= 0) {
         topic = reading.items[at]!.id
         if (reading.from !== null) listed = reading.from + at + 1
       }
       if (onlyStop(heard.text)) {
+        answerId++
         // The answer must be on the card before the next round starts.
-        setTimeout(() => current() && card?.webContents.send('listen'), 150)
+        setTimeout(() => current() && openMic(false), 150)
         return { id: turn, heard: heard.text, reply: heard.language === 'en-IN' ? 'Yes, go ahead.' : 'Haan, boliye.' }
       }
     }
-    reading = null
     if (!heard.text) {
       closeWhenIdle()
       return { id: turn, heard: '', reply: 'I did not hear any words. Please try again.' }
     }
-    // The user sees at once what Saathi understood.
-    showTurn({ id: turn, heard: heard.text, reply: '' })
+    // The user sees at once what Saathi understood. Words said over Saathi may not be for it, so they wait.
+    if (cut === null) showTurn({ id: turn, heard: heard.text, reply: '' })
+    /** Nobody asked for this, so a voice saying "sorry" would only disturb. */
+    const notForMe = (): VoiceAnswer => {
+      if (cut !== null) return goOn()
+      closeWhenIdle()
+      return { id: turn, heard: heard.text, reply: heard.language === 'en-IN' ? 'I did not understand that. Click Talk to say it again.' : 'Samajh nahi aaya. Dobara bolne ke liye Talk dabaiye.' }
+    }
+    const unasked = cut !== null || openedItself
     if (state.phase === 'email') {
       const english = await changeEmail(key, heard.text, current)
-      return english === null || !current() ? null : await answer(key, english, heard, current)
+      if (english === null || !current()) return null
+      if (english === UNCLEAR && unasked) return notForMe()
+      return await answer(key, english, heard, current)
     }
     // With two reminders on screen, "this one" is not clear, so Saathi asks.
     const onScreen = state.phase === 'remind' && state.items.length === 1 ? state.items[0]!.id : null
@@ -449,8 +476,14 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     const asked = emailAsked
     emailAsked = ''
     const answered = asked ? mentioned(heard.text, list) : null
-    const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4))
+    const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4), cut !== null)
     if (!current()) return null
+    if (command.intent === 'unclear' && unasked) return notForMe()
+    if (cut !== null) {
+      answerId++
+      showTurn({ id: turn, heard: heard.text, reply: '' })
+    }
+    reading = null
 
     let english = ''
     const about = 'id' in command && command.id ? list.find((c) => c.id === command.id) : undefined
@@ -759,7 +792,7 @@ function registerIpc(): void {
     listenNext = false
     if ((state.phase === 'remind' || state.phase === 'voice' || state.phase === 'email') && card?.isVisible()) {
       talking = true
-      card?.webContents.send('listen')
+      openMic(true)
     }
   })
   ipcMain.on('voice-interrupted', (event) => {

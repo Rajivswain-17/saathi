@@ -148,7 +148,7 @@ export interface ChatTurn {
   reply: string
 }
 export interface VoiceAnswer extends ChatTurn {
-  /** Nobody spoke, so Saathi goes on with its sentence. */
+  /** Nothing was meant for Saathi, so it goes on with its sentence. */
   resume?: boolean
   /** The voice and the text follow in a moment. */
   soon?: boolean
@@ -219,7 +219,10 @@ export interface SaathiApi {
   onTurn(fn: (turn: ChatTurn) => void): () => void
   /** An answer is coming, so the microphone can get ready for an interruption. */
   onAnswering(fn: () => void): () => void
-  onListen(fn: () => void): () => void
+  /** `auto` means Saathi opens the microphone by itself after speaking. */
+  onListen(fn: (auto: boolean) => void): () => void
+  /** Somebody said real words over Saathi, so it stops while it understands them. */
+  onHold(fn: () => void): () => void
   /** Stop the voice, but keep the microphone. */
   onHush(fn: () => void): () => void
   onQuiet(fn: () => void): () => void

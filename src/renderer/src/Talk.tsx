@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Companion } from './Companions'
-import { listen, loudnessOf } from './mic'
+import { learnLevel, listen, loudnessOf } from './mic'
 import type { Listening } from './mic'
 import type { ChatTurn, SpeechPart } from '../../core/types'
 
@@ -31,7 +31,9 @@ export function TalkStrip({ small }: { small: boolean }) {
     let part: Part | null = null
     let queue: Part[] = []
     let complete = false
-    /** True while the user talks over Saathi. Parts that arrive now wait. */
+    /** Somebody is talking, and Saathi does not know yet if it is only an "okay". It speaks on, more quietly. */
+    let unsure = false
+    /** True when Saathi has stopped for the user. Parts that arrive now wait. */
     let held = false
     /** Which share of the answer was spoken completely. */
     let spokenTo = 0
@@ -49,34 +51,59 @@ export function TalkStrip({ small }: { small: boolean }) {
       queue = []
       complete = false
       held = false
+      unsure = false
       spokenTo = 0
       guard?.cancel()
       guard = null
     }
 
+    /** Stops for the user. The rest is kept, in case it was nothing. */
+    const hold = (): void => {
+      if (!unsure || held) return
+      held = true
+      part?.sound.pause()
+    }
+
+    /** It was only an "okay", a noise or somebody else, so Saathi goes on. */
+    const goOn = (): void => {
+      const paused = held
+      held = false
+      unsure = false
+      if (paused) falseAlarms++
+      watch()
+      setStep(guard ? 'speaking' : 'idle')
+      if (!part) return next()
+      part.sound.volume = 1
+      if (!paused) return
+      part.sound.currentTime = Math.max(0, part.sound.currentTime - 0.5)
+      void play()
+    }
+
     /** Adds a turn, or fills in the rest of one that is already there. */
     const show = (turn: ChatTurn): void => setTurns((all) => (all.some((t) => t.id === turn.id) ? all.map((t) => (t.id === turn.id ? turn : t)) : [...all, turn].slice(-6)))
 
-    /** Waits for the sentence, and shows the answer. `resume` goes on speaking when nobody said a word. */
-    const take = async (now: Listening, cut?: number, resume?: () => void): Promise<void> => {
+    /** Waits for the sentence, and shows the answer. `cut` is how far Saathi had spoken when somebody began to talk. */
+    const take = async (now: Listening, cut?: number): Promise<void> => {
       const id = ++round
       mic.current = now
-      setStep('listening')
+      if (cut === undefined) setStep('listening')
       // The card may close, or a new round may start, while this one is waiting.
       const current = (): boolean => alive && id === round
       try {
         const wav = await now.result
         if (mic.current === now) mic.current = null
         if (!current()) return
+        if (!wav && cut !== undefined) return goOn()
         if (!wav) {
           setStep('idle')
           return window.saathi.voiceEnded()
         }
-        setStep('thinking')
+        if (cut === undefined || held) setStep('thinking')
         const before = voice
         const r = await window.saathi.voiceCommand(wav, cut)
         if (!current()) return
-        if (r?.resume) return resume?.()
+        if (r?.resume) return goOn()
+        if (r && cut === undefined) learnLevel(now.level())
         // A real interruption: the old answer is over, unless a new one has already begun.
         if (cut !== undefined && voice === before) stop()
         if (r?.soon) return
@@ -92,36 +119,36 @@ export function TalkStrip({ small }: { small: boolean }) {
       }
     }
 
-    const start = (): void => {
+    const start = (auto: boolean): void => {
       // Pressing the shortcut again means "I have finished speaking".
       if (mic.current) return mic.current.finish()
       stop()
-      void take(listen(setLevel))
+      void take(listen(setLevel, { auto }))
     }
 
-    /** Opens the microphone behind the voice. After two false alarms the room is too noisy for it. */
+    /** Opens the microphone behind the voice. After three false stops the room is too noisy for it. */
     const watch = (): void => {
-      if (guard || falseAlarms >= 2) return
+      if (guard || falseAlarms >= 3) return
       const now = listen(setLevel, {
-        playing: () => (part && !part.sound.paused ? part.loudness(part.sound.currentTime) : 0),
-        onInterrupt: () => {
-          if (guard === now) guard = null
-          // Somebody talked before the answer began. The answer still comes.
-          if (!part && !spokenTo) return now.cancel()
-          held = true
-          const sound = part?.sound
-          sound?.pause()
-          window.saathi.interrupted()
-          // People need a moment to react, so they mean what was said just before.
-          const cut = part && sound ? part.from + ((part.to - part.from) * Math.max(0, sound.currentTime - 0.6)) / (sound.duration || 1) : spokenTo
-          void take(now, Math.min(1, cut), () => {
-            held = false
-            falseAlarms++
-            watch()
-            if (!sound) return next()
-            sound.currentTime = Math.max(0, sound.currentTime - 0.5)
-            void play()
-          })
+        over: {
+          playing: () => (part && !part.sound.paused ? part.loudness(part.sound.currentTime) * part.sound.volume : 0),
+          onTalk: () => {
+            if (guard === now) guard = null
+            // Somebody talked before the answer began. The answer still comes.
+            if (!part && !spokenTo) return now.cancel()
+            unsure = true
+            const sound = part?.sound
+            if (sound) sound.volume = 0.35
+            window.saathi.interrupted()
+            // People need a moment to react, so they mean what was said just before.
+            const cut = part && sound ? part.from + ((part.to - part.from) * Math.max(0, sound.currentTime - 0.6)) / (sound.duration || 1) : spokenTo
+            void take(now, Math.min(1, cut))
+          },
+          onSure: () => {
+            if (!unsure) return
+            hold()
+            setStep('listening')
+          }
         }
       })
       guard = now
@@ -134,10 +161,11 @@ export function TalkStrip({ small }: { small: boolean }) {
     const play = async (): Promise<void> => {
       const mine = part
       if (!mine) return
+      mine.sound.volume = unsure ? 0.35 : 1
       // Some headsets click or change their sound when the microphone opens, so that comes first.
       if (guard) await Promise.race([guard.ready.catch(() => undefined), new Promise((r) => setTimeout(r, 1000))])
       if (part !== mine) return
-      setStep((s) => (guard ? 'speaking' : s === 'thinking' || s === 'speaking' ? 'idle' : s))
+      setStep((s) => (guard || unsure ? 'speaking' : s === 'thinking' || s === 'speaking' ? 'idle' : s))
       mine.sound.play().catch((e: unknown) => console.error('Could not play the voice', e))
     }
 
@@ -145,7 +173,8 @@ export function TalkStrip({ small }: { small: boolean }) {
     const next = (): void => {
       part = queue.shift() ?? null
       if (part) return void play()
-      if (!complete) return
+      // Saathi has finished, but somebody is still talking. What they say decides what comes next.
+      if (!complete || unsure) return
       stop()
       setStep((s) => (s === 'speaking' || s === 'thinking' ? 'idle' : s))
       window.saathi.speechEnded()
@@ -188,6 +217,7 @@ export function TalkStrip({ small }: { small: boolean }) {
       watch()
     })
     const offListen = window.saathi.onListen(start)
+    const offHold = window.saathi.onHold(hold)
     const offHush = window.saathi.onHush(stop)
     const offQuiet = window.saathi.onQuiet(() => {
       round++
@@ -206,6 +236,7 @@ export function TalkStrip({ small }: { small: boolean }) {
       offTurn()
       offListen()
       offHush()
+      offHold()
       offQuiet()
     }
   }, [])
