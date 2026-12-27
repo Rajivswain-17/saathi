@@ -430,23 +430,31 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
       listenNext = autoListen()
       return { id: turn, heard: '', reply: '', resume: true }
     }
+    /** The user said "wait". Saathi is quiet at once and listens. */
+    const waitForUser = (): VoiceAnswer => {
+      card?.webContents.send('hold')
+      answerId++
+      // The answer must be on the card before the next round starts.
+      setTimeout(() => current() && openMic(false), 150)
+      const chat = turns
+      const known = heard.language === 'en-IN' ? 'Yes, go ahead.' : heard.language === 'hi-IN' ? 'Haan, boliye.' : ''
+      // In other languages the words follow a moment later, so the microphone does not have to wait.
+      if (!known) void sayReply(key, 'Yes, please go ahead.', heard, false).text.then((reply) => chat === turns && showTurn({ id: turn, heard: heard.text, reply }))
+      return { id: turn, heard: heard.text, reply: known }
+    }
+    /** "Haan" at the end of "do you want to hear them?" is an answer. */
+    const answersQuestion = cut !== null && cut > 0.7 && spoken.endsWith('?')
     if (cut !== null) {
       // A cough, a door or Saathi's own voice is not an interruption.
       if (!heard.text || isEcho(heard.text, turns.at(-1)?.reply ?? '')) return goOn()
       // "Okay, okay" is not one either, unless Saathi has just asked a question.
-      if (isNod(heard.text) && !(spoken.endsWith('?') && cut > 0.7)) return goOn()
-      card?.webContents.send('hold')
+      if (isNod(heard.text) && !answersQuestion) return goOn()
       const at = reading ? heardItem(reading.english, reading.items.map((c) => c.action), cut) : -1
       if (reading && at >= 0) {
         topic = reading.items[at]!.id
         if (reading.from !== null) listed = reading.from + at + 1
       }
-      if (onlyStop(heard.text)) {
-        answerId++
-        // The answer must be on the card before the next round starts.
-        setTimeout(() => current() && openMic(false), 150)
-        return { id: turn, heard: heard.text, reply: heard.language === 'en-IN' ? 'Yes, go ahead.' : 'Haan, boliye.' }
-      }
+      if (onlyStop(heard.text)) return waitForUser()
     }
     if (!heard.text) {
       closeWhenIdle()
@@ -462,6 +470,12 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     }
     const unasked = cut !== null || openedItself
     if (state.phase === 'email') {
+      if (cut !== null) {
+        const { intent } = await understand(key, heard.text, [], null, [], true)
+        if (!current()) return null
+        if (intent === 'stop') return waitForUser()
+        if (intent === 'nod' && !answersQuestion) return goOn()
+      }
       const english = await changeEmail(key, heard.text, current)
       if (english === null || !current()) return null
       if (english === UNCLEAR && unasked) return notForMe()
@@ -476,10 +490,12 @@ async function voiceCommand(wav: Uint8Array, cut: number | null): Promise<VoiceA
     const asked = emailAsked
     emailAsked = ''
     const answered = asked ? mentioned(heard.text, list) : null
-    const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4), cut !== null)
+    const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4), cut !== null && !answersQuestion)
     if (!current()) return null
-    if (command.intent === 'unclear' && unasked) return notForMe()
+    if (command.intent === 'stop') return waitForUser()
+    if (command.intent === 'nod' || (command.intent === 'unclear' && unasked)) return notForMe()
     if (cut !== null) {
+      card?.webContents.send('hold')
       answerId++
       showTurn({ id: turn, heard: heard.text, reply: '' })
     }

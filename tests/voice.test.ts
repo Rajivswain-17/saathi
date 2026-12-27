@@ -181,6 +181,10 @@ describe('interrupting', () => {
     for (const t of ['Okay okay okay', 'Haan haan, samajh gaya.', 'Accha, theek hai.', 'Hmm', 'Okay, okay, I understand.', 'haan bhai sahi hai']) expect(isNod(t)).toBe(true)
     for (const t of ['Haan ho gaya', 'Nahi', 'Okay ruko', 'Haan bhej diya', 'Theek hai, kal yaad dilana', '']) expect(isNod(t)).toBe(false)
   })
+  it('accepts "wait" and "okay" that Sarvam recognised in another language', () => {
+    expect(parseCommand(say('stop'), 'Tike ruha', [A, B], 'a')).toEqual({ intent: 'stop' })
+    expect(parseCommand(say('nod'), 'Han bujhigali', [A, B], 'a')).toEqual({ intent: 'nod' })
+  })
   it('ignores voices that are much quieter than the user', () => {
     const cuts = (loudness: number, min?: number): boolean => { const g = new BargeGate(min); return Array.from({ length: 40 }, (_, i) => g.hear(i < 10 ? 0.002 : loudness, 0, 64)).some(Boolean) }
     expect(cuts(0.05)).toBe(true)

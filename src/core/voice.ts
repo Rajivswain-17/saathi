@@ -6,6 +6,8 @@ import { calendar, localDateTime, parseDue } from './time'
 import type { Commitment } from './types'
 
 const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'ask', 'about', 'set_person', 'set_time', 'write_email', 'close', 'unclear'] as const
+/** While Saathi speaks, people also say "okay" or "wait", in any language. */
+const OVER_INTENTS = [...INTENTS, 'nod', 'stop'] as const
 
 /** One exchange in the conversation. */
 export interface Turn {
@@ -14,7 +16,7 @@ export interface Turn {
 }
 
 const Reply = z.object({
-  intent: z.enum(INTENTS),
+  intent: z.enum(OVER_INTENTS),
   named: z.string(),
   number: z.number().int(),
   person: z.string(),
@@ -27,7 +29,7 @@ export type Command =
   | { intent: 'write_email'; id: string | null }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
-  | { intent: 'remember' | 'list' | 'more' | 'next' | 'ask' | 'close' | 'unclear' }
+  | { intent: 'remember' | 'list' | 'more' | 'next' | 'ask' | 'close' | 'unclear' | 'nod' | 'stop' }
   /** The user wants something done, but it is not clear to which promise. */
   | { intent: 'which' }
 
@@ -48,6 +50,7 @@ const schema = {
   required: ['intent', 'named', 'number', 'person', 'minutes'],
   additionalProperties: false
 }
+const overSchema = { ...schema, properties: { ...schema.properties, intent: { type: 'string', enum: OVER_INTENTS } } }
 
 const PROMPT = `You turn one spoken sentence into one command for a promise reminder app. The user speaks English, Hindi, Hinglish, Odia or any Indian language.
 
@@ -69,10 +72,18 @@ intent:
 - close: dismiss, such as "theek hai", "band karo", "nahi abhi nahi".
 - unclear: anything else, or noise.
 
-If "over" is true, the user did not press anything: Saathi was speaking, and the microphone caught this. It may be other people or a TV. Then use unclear unless the sentence is clearly a request to Saathi or an answer to it.
 
 named: copy the words that name a person or a task in the list, in the script used in "said". "this", "it", "uske liye", "isko", "mail" and times are not names: use "".
 number: the promise those words name. If named is "", or two promises could match, use 0.`
+
+/** Added when the words came while Saathi was speaking. */
+const OVER = `
+
+Now Saathi was speaking, and the microphone caught "said" at the same time. First work out what it means in English. It is often short, and in any Indian language written in English letters. Two more intents are possible, and they come before all others:
+- stop: they want Saathi to be quiet or to wait, in any language: "wait", "stop", "one minute", "ruko", "be quiet".
+- nod: they only show that they are listening or have understood, in any language: "okay", "yes yes", "I see", "I understood", "samajh gaya".
+Then the intents above. A short sentence that means "this is finished", "it is done" or "I sent it", in any language, is done.
+Use unclear only when the sentence is about something else, such as people talking to each other about food, travel or a match, or a TV.`
 
 const VERBS = new Set('send share give mail email call make write prepare submit forward show tell update check review finish complete the for and with to'.split(' '))
 
@@ -95,7 +106,7 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if (r.intent === 'list' && /(?:^| )(?:aur|baaki|baki|more|rest|remaining|others?|next)(?: |$)/.test(plain(said))) return { intent: 'more' }
   // "Aaj mera kya pending hai?" means everything, not only what is due today.
   if (r.intent === 'ask' && /kya (?:kya )?pending/.test(plain(said))) return { intent: 'list' }
-  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear') return { intent: r.intent }
+  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear' || r.intent === 'nod' || r.intent === 'stop') return { intent: r.intent }
   const words = plain(r.named)
   // In "wo Amit ke liye hai", Amit is the answer and not the promise being looked for.
   const isAnswer = r.intent === 'set_person' && ` ${words} `.includes(` ${plain(r.person)} `)
@@ -159,20 +170,19 @@ async function ask(client: SarvamAIClient, said: string, promises: Commitment[],
     {
       model: 'sarvam-105b-conversations',
       messages: [
-        { role: 'system', content: PROMPT },
+        { role: 'system', content: over ? PROMPT + OVER : PROMPT },
         {
           role: 'user',
           content: JSON.stringify({
             earlier: earlier.map((t) => ({ user: t.heard, saathi: t.reply })),
             said,
-            ...(over ? { over } : {}),
             promises: promises.map((c, i) => ({ number: i + 1, task: c.action, person: c.person, due: due(c.dueAt).text }))
           })
         }
       ],
       temperature: attempt * 0.3,
       max_tokens: 160,
-      response_format: { type: 'json_schema', json_schema: { name: 'command', strict: true, schema } }
+      response_format: { type: 'json_schema', json_schema: { name: 'command', strict: true, schema: over ? overSchema : schema } }
     },
     { timeoutInSeconds: 15, maxRetries: 1 }
   )

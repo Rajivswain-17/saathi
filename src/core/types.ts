@@ -221,7 +221,7 @@ export interface SaathiApi {
   onAnswering(fn: () => void): () => void
   /** `auto` means Saathi opens the microphone by itself after speaking. */
   onListen(fn: (auto: boolean) => void): () => void
-  /** Somebody said real words over Saathi, so it stops while it understands them. */
+  /** Somebody really wants something, so Saathi stops speaking. */
   onHold(fn: () => void): () => void
   /** Stop the voice, but keep the microphone. */
   onHush(fn: () => void): () => void
