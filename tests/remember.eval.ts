@@ -20,6 +20,8 @@ const CASES: [Turn[], string, Want][] = [
   [[], 'Mujhe Monday subah remind karna ki Rahul ko call karna hai.', { action: /call/i, person: 'Rahul', dueAt: '2026-12-28T09:00' }],
   [[], 'Remember that I have to submit the project report by 5 pm today.', { action: /submit.*report/i, person: '', dueAt: '2026-12-26T17:00' }],
   [[], 'Bijli ka bill bharna hai, yaad rakhna.', { action: /pay.*bill/i, person: '', dueAt: null }],
+  // Said by the owner. The new task must not be mixed with the one before.
+  [[{ heard: 'Yaad rakhna, kal Bapuni ko budget sheet bhejna hai', reply: 'Okay, maine ise save kar liya hai.' }], 'Aur ek add aur ek add kar lo, yaad rakhna kal Bapuni ko resume bhi bhejna hai.', { action: /^send (?:the |my |a )?resume$/i, person: 'Bapuni', dueAt: '2026-12-27T18:00' }],
   [[{ heard: 'Ek nayi cheez yaad rakhna', reply: ASKED }], 'Kal Amit ko contract bhejna hai.', { action: /send.*contract/i, person: 'Amit', dueAt: '2026-12-27T18:00' }]
 ]
 

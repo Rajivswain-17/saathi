@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail, pointedAt, timesFor, timesLine } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -239,5 +239,22 @@ describe('follow-up questions', () => {
   it('deletes only when asked, and does not mix it up with done', () => {
     expect(parseCommand(say('remove', 'invoice', 1), 'invoice wala hata do', [A, B], null)).toEqual({ intent: 'remove', id: 'a' })
     expect(parseCommand(say('list'), 'Kitne promises baaki hain?', [A, B], null)).toEqual({ intent: 'list' })
+  })
+})
+
+describe('ending a talk', () => {
+  it('does not take "okay, bye, done" as a finished promise', () => {
+    expect(parseCommand(say('done'), 'Okay, bye, done.', [A], 'a')).toEqual({ intent: 'close' })
+    expect(parseCommand(say('done', 'invoice', 1), 'Invoice done, bye', [A, B], null)).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done'), 'Ho gaya', [A], 'a')).toEqual({ intent: 'done', id: 'a' })
+  })
+  it('leaves out the words that only ask to add something', () => {
+    expect(withoutCommand('Aur ek add aur ek add kar lo, yaad rakhna kal Bapuni ko resume bhi bhejna hai.')).toBe('yaad rakhna kal Bapuni ko resume bhi bhejna hai.')
+    expect(withoutCommand('Kal address bhejna hai Priya ko')).toBe('Kal address bhejna hai Priya ko')
+    expect(withoutCommand('Add karo')).toBe('Add karo')
+  })
+  it('knows "done" right after saving means nothing more to add', () => {
+    expect(['Done.', 'Okay done', 'Bas itna hi', "That's all, thanks", 'Okay, ho gaya'].map(nothingMore)).toEqual([true, true, true, true, true])
+    expect(['Invoice done', 'Ye wala ho gaya', 'Kal tak done karna hai', 'Ek aur add karo'].map(nothingMore)).toEqual([false, false, false, false])
   })
 })

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import icon from '../../assets/icon.png?asset'
 import { mailWish } from '../core/compose'
-import { findFinished } from '../core/done'
+import { alreadySaved, findFinished } from '../core/done'
 import type { DoneNote } from '../core/done'
 import { extract, friendlyError, labelChat, sarvamComplete } from '../core/extract'
 import type { Reading } from '../core/slack'
@@ -15,7 +15,7 @@ import type { Language, SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, heardItem, HELP, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -192,7 +192,8 @@ function showFinished(): boolean {
 
 function onSlackFound({ drafts, done }: Reading, chat: SlackChat): void {
   finished.push(...done)
-  waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
+  const known = store.list()
+  waiting.push(...drafts.filter((d) => !alreadySaved(d, known)).map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
   if (!cardFree()) return
   if (waiting.length) showWaiting()
   else showFinished()
@@ -216,6 +217,10 @@ let topic: string | null = null
 let listed = 0
 /** The request that made Saathi ask "which promise is the email for?". The next sentence may answer it. */
 let emailAsked = ''
+/** The promise that was marked as done in this talk, in case it was a mistake. */
+let lastDone: string | null = null
+/** The promise that was saved by the last sentence. "Done" then means "nothing more to add". */
+let justSaved: string | null = null
 /** The promise Saathi asked about before deleting it. */
 let deleting: string | null = null
 /** The promises read out last. "Tell the time of each one" is about these. */
@@ -234,6 +239,8 @@ function quiet(): void {
   emailAsked = ''
   justRead = []
   deleting = null
+  lastDone = null
+  justSaved = null
   reading = null
   card?.webContents.send('quiet')
 }
@@ -563,6 +570,12 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const answered = asked ? mentioned(heard.text, list) : null
     // "Dusra wala" leaves only one promise it can be about.
     const pointed = list.find((c) => c.id === pointedAt(heard.text, justRead))
+    const savedNow = justSaved
+    justSaved = null
+    if (savedNow && nothingMore(heard.text)) {
+      closeCard()
+      return null
+    }
     const toDelete = deleting
     deleting = null
     const yes = toDelete !== null && isNod(heard.text)
@@ -597,6 +610,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         const isNew = store.add({ ...found, direction: 'mine', quote: quote.slice(0, 500), context: '', source: 'typed', app: 'Voice', place: '' })
         const saved = store.list().find((c) => c.status === 'pending' && c.direction === 'mine' && c.action === found.action && c.person === found.person && c.dueAt === found.dueAt)
         topic = saved?.id ?? null
+        justSaved = found.dueAt ? topic : null
         english = `${isNew ? 'Okay, I have saved it.' : 'I already have this one.'} ${taskLine(found)}${found.dueAt ? '' : ' When do you want to finish it?'}`
         break
       }
@@ -605,6 +619,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         return null
       case 'done':
         store.setStatus(command.id, 'done')
+        lastDone = command.id
         english = `Great! I have marked the task to ${task.charAt(0).toLowerCase()}${task.slice(1)} as done.`
         dropReminder(command.id)
         break
@@ -669,6 +684,14 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
           english = `Do you want me to delete the promise to ${task.charAt(0).toLowerCase()}${task.slice(1)}?`
         }
         break
+      case 'undo': {
+        const wrong = store.list().find((c) => c.id === lastDone && c.status === 'done')
+        if (wrong) store.setStatus(wrong.id, 'pending')
+        lastDone = null
+        topic = wrong?.id ?? topic
+        english = wrong ? `Sorry, my mistake. I have opened it again. ${taskLine(wrong)}` : 'I have not marked anything as done just now. Which promise do you mean?'
+        break
+      }
       case 'repeat':
         english = before.said || 'I have not said anything yet.'
         break

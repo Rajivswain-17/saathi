@@ -12,13 +12,14 @@ const SAY: [string, string][] = [
   ['Okay, tell the timing of each one.', 'times'], ['Sabka time batao.', 'times'], ['Inki deadline kya hai?', 'times'], ['Kitna time bacha hai?', 'times'], ['Sabu ra samaya kuha.', 'times'],
   ['Pehla wala kisko bhejna hai?', 'about a'], ['Dusra wala ho gaya.', 'done b'], ['The last one is done.', 'done c'], ['Teesra wala kal tak kar do.', 'set_time c'], ['Pehle wale ke liye mail banao.', 'write_email a'],
   ['Kitne promises baaki hain?', 'list'], ['Phir se bolo.', 'repeat'], ['What did you say?', 'repeat'], ['Kal ke liye kya hai?', 'ask'], ['Sabse pehle kya karu?', 'next'],
-  ['Resume wala hata do.', 'remove c'], ['Delete the resume one.', 'remove c'], ['Resume bhej diya.', 'done c'], ['What can you do?', 'help'], ['Thank you.', 'close']
+  ['Resume wala hata do.', 'remove c'], ['Delete the resume one.', 'remove c'], ['Resume bhej diya.', 'done c'], ['What can you do?', 'help'], ['Thank you.', 'close'],
+  ['Okay, bye, done.', 'close'], ["It's not done, I just said to you bye, okay?", 'undo'], ['Nahi nahi, abhi nahi hua, wapas karo.', 'undo'], ['Chalo bye.', 'close']
 ]
 
 it('understands follow-up questions', async () => {
   let ok = 0
   await Promise.all(SAY.map(async ([said, want], i) => {
-    await new Promise((r) => setTimeout(r, i * 900))
+    await new Promise((r) => setTimeout(r, i * 800))
     const pointed = list.find((c) => c.id === pointedAt(said, ['a', 'b', 'c']))
     const c = await understand(key, said, pointed ? [pointed] : list, pointed?.id ?? null, earlier)
     const got = 'id' in c && c.id ? `${c.intent} ${c.id}` : c.intent

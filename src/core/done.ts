@@ -235,3 +235,15 @@ export async function findFinished(apiKey: string, chat: string, all: Commitment
     }
   }
 }
+
+/** True when the user already has this open promise, so it is not shown as new. Another deadline makes it new. */
+export function alreadySaved(d: Pick<Commitment, 'direction' | 'action' | 'person' | 'dueAt'>, open: Commitment[]): boolean {
+  const about = topic(d.action)
+  if (!about.size) return false
+  return open.some((c) => {
+    const own = topic(c.action)
+    return c.status === 'pending' && c.direction === d.direction && (!d.dueAt || d.dueAt === c.dueAt)
+      && (!d.person || !c.person || shared(new Set(plain(d.person).split(' ')), new Set(plain(c.person).split(' '))) > 0)
+      && own.size === about.size && shared(about, own) === about.size
+  })
+}

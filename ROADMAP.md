@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 9 of 11 |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 10 of 11 |
 | 4. Polish | 28 Dec | Reliable and good-looking | 1 of 6 |
 | 5. Show | 28-29 Dec | Installer, live page, README, video | 0 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
@@ -47,7 +47,7 @@
 - ✅ 3.8 Interrupt Saathi while it speaks. "Okay, okay" and background voices do not stop it
 - ✅ 3.9 Faster answers, internet signal bars, and answers to follow-up questions
 - ⬜ 3.10 Read chats automatically in more apps, like Slack (to discuss, see below)
-- 🟡 3.11 Auto-done in Slack: after a message like "bhej diya", Saathi asks "Is this done?"
+- ✅ 3.11 Auto-done in Slack: after a message like "bhej diya", Saathi asks "Is this done?"
 - ⬜ If there is time: write a follow-up email to someone who owes you something
 
 **Finished when:** the whole demo works 3 times in a row.

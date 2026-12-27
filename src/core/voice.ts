@@ -5,7 +5,7 @@ import { due, spokenDue, spokenLate } from './format'
 import { calendar, localDateTime, parseDue } from './time'
 import type { Commitment } from './types'
 
-const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'set_person', 'set_time', 'write_email', 'remove', 'repeat', 'help', 'close', 'unclear'] as const
+const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'set_person', 'set_time', 'write_email', 'remove', 'undo', 'repeat', 'help', 'close', 'unclear'] as const
 /** While Saathi speaks, people also say "okay" or "wait", in any language. */
 const OVER_INTENTS = [...INTENTS, 'nod', 'stop'] as const
 
@@ -29,7 +29,7 @@ export type Command =
   | { intent: 'write_email'; id: string | null }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
-  | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'repeat' | 'help' | 'close' | 'unclear' | 'nod' | 'stop' }
+  | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'undo' | 'repeat' | 'help' | 'close' | 'unclear' | 'nod' | 'stop' }
   /** The user wants something done, but it is not clear to which promise. */
   | { intent: 'which' }
 
@@ -71,9 +71,10 @@ intent:
 - set_time: they say by when a promise in the list must be finished, or change its deadline, such as "isko kal 5 baje tak kar do", "deadline Monday hai", or "kal shaam tak" when Saathi just asked when to finish it. "Remind me later" is snooze, not set_time.
 - set_person: a statement, not a question, that tells you who a promise is for, such as "wo Priya ke liye hai", "Bapuni ko bhejna hai".
 - remove: delete a promise from the list or cancel it, without having done it, such as "isko delete karo", "hata do", "cancel this promise". "Ho gaya" is done, not remove.
+- undo: Saathi just marked something as done by mistake, and they want it back, such as "it's not done", "nahi, abhi nahi hua", "galti se ho gaya, wapas karo".
 - repeat: say the last answer again, such as "phir se bolo", "repeat that", "what did you say?".
 - help: they ask what Saathi is or what it can do.
-- close: dismiss, such as "theek hai", "band karo", "nahi abhi nahi".
+- close: they end the talk or say goodbye, such as "bye", "okay bye, done", "that's all", "theek hai", "band karo", "nahi abhi nahi".
 - unclear: anything else, or noise.
 
 
@@ -106,6 +107,8 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
  */
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null): Command {
   const r = Reply.parse(JSON.parse(content))
+  // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
+  if (isGoodbye(said) && !mentioned(said, promises)) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.
   if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && /(?:^| )(?:aur|baaki|baki|more|rest|remaining|others?|next)(?: |$)/.test(plain(said))) return { intent: 'more' }
   // "Invoice kab tak bhejna hai?" is about one promise, so its details are the answer.
@@ -113,7 +116,7 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if (r.intent === 'ask' && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
   // "Aaj mera kya pending hai?" means everything, not only what is due today.
   if (r.intent === 'ask' && /kya (?:kya )?pending/.test(plain(said))) return { intent: 'list' }
-  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'times' || r.intent === 'repeat' || r.intent === 'help' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear' || r.intent === 'nod' || r.intent === 'stop') return { intent: r.intent }
+  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'times' || r.intent === 'repeat' || r.intent === 'undo' || r.intent === 'help' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear' || r.intent === 'nod' || r.intent === 'stop') return { intent: r.intent }
   const words = plain(r.named)
   // In "wo Amit ke liye hai", Amit is the answer and not the promise being looked for.
   const isAnswer = r.intent === 'set_person' && ` ${words} `.includes(` ${plain(r.person)} `)
@@ -254,8 +257,20 @@ export function parseTask(content: string, said: string, earlier: string[], need
   }
 }
 
+/** Leaves out "aur ek add kar lo", which people often repeat before they say the task. */
+export function withoutCommand(said: string): string {
+  const rest = said.replace(/(?:^|(?<=[\s,.]))(?:(?:aur|or|and|also|ek|one|more|please|ok|okay|bhi)[\s,]+)*add(?:\s+(?:kar\s?(?:lo|do|na)|karo|karna|one more|another|this|it))?(?=[\s,.]|$)[\s,.]*/gi, ' ').replace(/\s+/g, ' ').trim()
+  return rest.split(' ').length >= 3 ? rest : said
+}
+
 /** Understands a new task the user asked Saathi to remember. */
-export const newTask = (apiKey: string, said: string, earlier: string[], now = new Date()): Promise<SpokenTask | null> => readTask(apiKey, said, earlier, false, now)
+export async function newTask(apiKey: string, spoken: string, earlier: string[], now = new Date()): Promise<SpokenTask | null> {
+  const said = withoutCommand(spoken)
+  // "Aur ek add karo, resume bhi bhejna hai" is a task of its own. What was said before would get mixed into it.
+  const alone = await readTask(apiKey, said, [], false, now)
+  const clear = alone && !/^(?:\w+ )?(?:it|that|this|them|something|task|reminder|promise)$/i.test(alone.action)
+  return clear || !earlier.length ? alone : readTask(apiKey, said, earlier, false, now)
+}
 
 /** Reads only the deadline out of a sentence such as "kal shaam tak". */
 export const spokenTime = async (apiKey: string, said: string, now = new Date()): Promise<string | null> =>
@@ -331,6 +346,13 @@ export const onlyStop = (said: string): boolean =>
   /^(?:(?:ok|okay|are|arre|arey|hey|saathi|haan|nahi|no|please|bas|achha|accha) )*(?:ruk|ruko|rukiye|rukna|ruk jao|ruk ja|wait|stop|pause|hold on|(?:ek|one|a|just a) (?:minute|min|second|sec)|bas|chup|suno|listen)(?: (?:ruko|wait|stop|bas|please|na|ji|saathi|karo|ek minute|a minute|a second))*$/.test(plain(said))
 
 const NODS = new Set('ok okay okey k haan han ha haa ji hmm hm hmmm mm mhm uh huh ah oh achha accha acha theek thik hai sahi right yes yeah yep ya yup sure cool great good nice wow perfect got it i see know understand understood have main maine mai samajh samjh samjha samjhi gaya gayi aa liya bhai yaar na bolo boliye bol aage continue go on ahead sun raha rahi hoon hu hun alright fine so'.split(' '))
+
+/** "Okay, bye, done", "chalo tata": the user ends the talk. */
+export const isGoodbye = (said: string): boolean => / (?:bye|byebye|goodbye|good night|alvida|tata|ta ta|see you|chalta hu|chalta hoon|chalti hu|chalti hoon|phir milte hai|phir milte hain) /.test(` ${plain(said)} `) && plain(said).split(' ').length <= 10
+
+/** "Done", "that's all", right after something was saved: nothing more to add. */
+export const nothingMore = (said: string): boolean =>
+  /^(?:(?:ok|okay|haan|yes|no|nahi|bas|thik|theek|hai|thanks|thank you|great|accha|achha) )*(?:done|bas|bas itna hi|itna hi|that s all|thats all|that s it|thats it|nothing|kuch nahi|ho gaya|ho gya)(?: (?:hai|thanks|thank you|bas|saathi|for now|abhi))*$/.test(plain(said))
 
 /** "Okay, okay, samajh gaya": the user is listening, not interrupting. */
 export const isNod = (said: string): boolean => {

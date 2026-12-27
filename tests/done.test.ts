@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alike, linesOf, parseFinished } from '../src/core/done'
+import { alike, alreadySaved, linesOf, parseFinished } from '../src/core/done'
 import { extract, parseReply } from '../src/core/extract'
 import type { Commitment } from '../src/core/types'
 
@@ -79,6 +79,15 @@ describe('finished promises', () => {
     expect(ids('Bapuni: Design files bhej diye\nYou: Mujhe nahi mile', 1, 'design files')).toEqual([])
     expect(ids('Bapuni: bhej diya kya?', 1, 'budget sheet', 'question')).toEqual([])
     expect(ids('You: hello', 9, 'budget sheet')).toEqual([])
+  })
+})
+
+describe('promises that are already saved', () => {
+  const open = [{ ...make('sheet', 'Send budget sheet', 'Bapuni'), dueAt: '2026-12-29T18:00' }]
+  const again = (action: string, person: string, dueAt: string | null): boolean => alreadySaved({ direction: 'mine', action, person, dueAt }, open)
+  it('are not shown again, unless something is different', () => {
+    expect([again('Send budget sheet', 'Bapuni', '2026-12-29T18:00'), again('Share the budget sheet', 'Bapuni', null)]).toEqual([true, true])
+    expect([again('Send budget sheet', 'Bapuni', '2026-12-30T18:00'), again('Send budget sheet', 'Priya', null), again('Send attendance sheet', 'Bapuni', null), again('Send file', 'Bapuni', null)]).toEqual([false, false, false, false])
   })
 })
 
