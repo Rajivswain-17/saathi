@@ -12,7 +12,7 @@ import type { Language, SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, heardItem, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, HELP, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -189,6 +189,10 @@ let topic: string | null = null
 let listed = 0
 /** The request that made Saathi ask "which promise is the email for?". The next sentence may answer it. */
 let emailAsked = ''
+/** The promise Saathi asked about before deleting it. */
+let deleting: string | null = null
+/** The promises read out last. "Tell the time of each one" is about these. */
+let justRead: string[] = []
 /** The promises Saathi is reading out, so "this one" works when it is interrupted. `from` is set for the full list. */
 let reading: { english: string; items: Commitment[]; from: number | null } | null = null
 
@@ -201,6 +205,8 @@ function quiet(): void {
   topic = null
   listed = 0
   emailAsked = ''
+  justRead = []
+  deleting = null
   reading = null
   card?.webContents.send('quiet')
 }
@@ -364,6 +370,11 @@ async function answer(key: string, english: string, heard: { text: string; langu
 
 const UNCLEAR = 'Sorry, I did not understand that. What should I change in the email?'
 
+const taskLeft = (): string => {
+  const n = store.list().filter((c) => c.status === 'pending' && c.direction === 'mine').length
+  return n ? `You have ${n} pending ${n === 1 ? 'promise' : 'promises'} left.` : 'You have no other pending promises.'
+}
+
 /** Handles a sentence about the email on screen. A voice can never send it. */
 async function changeEmail(key: string, said: string, current: () => boolean): Promise<string | null> {
   const wish = await mailWish(key, said)
@@ -456,7 +467,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     heard = await (ready?.catch(() => transcribe(key, wav, names)) ?? transcribe(key, wav, names))
     const words = sinceFinished()
     if (!current()) return null
-    const before = { topic, listed, emailAsked }
+    const before = { topic, listed, emailAsked, said: spoken }
     /** Nothing was meant for Saathi, so it speaks on as if nothing had happened. */
     const goOn = (): VoiceAnswer => {
       ;({ topic, listed, emailAsked } = before)
@@ -523,7 +534,12 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const asked = emailAsked
     emailAsked = ''
     const answered = asked ? mentioned(heard.text, list) : null
-    const command: Command = answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, list, showing, turns.slice(-4), cut !== null && !answersQuestion)
+    // "Dusra wala" leaves only one promise it can be about.
+    const pointed = list.find((c) => c.id === pointedAt(heard.text, justRead))
+    const toDelete = deleting
+    deleting = null
+    const yes = toDelete !== null && isNod(heard.text)
+    const command: Command = yes ? { intent: 'remove', id: toDelete } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, pointed ? [pointed] : list, pointed?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
     if (command.intent === 'stop') return waitForUser()
@@ -584,6 +600,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         english = pendingLine(mine, new Date(), from)
         listed = Math.min(mine.length, from + LIST_SIZE)
         reading = { english, items: mine.slice(from, listed), from }
+        justRead = reading.items.map((c) => c.id)
         // "Send it to whom?" after hearing about one promise means that promise.
         topic = mine.length === 1 ? mine[0]!.id : null
         break
@@ -601,10 +618,38 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         english = answerLine(found)
         topic = found.length === 1 ? found[0]!.id : null
         reading = { english, items: found, from: null }
+        justRead = found.map((c) => c.id)
         break
       }
+      case 'times': {
+        const items = timesFor(heard.text, pointed ? [pointed] : pending, justRead)
+        english = timesLine(items)
+        reading = { english, items: [...items].sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9')), from: null }
+        justRead = items.map((c) => c.id)
+        // Saathi asks for the missing deadline, so "kal shaam tak" then belongs to that promise.
+        const open = items.filter((c) => !c.dueAt)
+        topic = open.length === 1 ? open[0]!.id : items.length === 1 ? items[0]!.id : null
+        break
+      }
+      case 'remove':
+        if (command.id === toDelete) {
+          store.remove(command.id)
+          dropReminder(command.id)
+          topic = null
+          english = `Okay, I have deleted it. ${taskLeft()}`
+        } else {
+          deleting = command.id
+          english = `Do you want me to delete the promise to ${task.charAt(0).toLowerCase()}${task.slice(1)}?`
+        }
+        break
+      case 'repeat':
+        english = before.said || 'I have not said anything yet.'
+        break
+      case 'help':
+        english = HELP
+        break
       case 'about':
-        english = englishLine(about!)
+        english = `${englishLine(about!)}${about!.dueAt ? '' : ' It has no deadline. When do you want to finish it?'}`
         break
       case 'set_time': {
         const dueAt = await spokenTime(key, heard.text)

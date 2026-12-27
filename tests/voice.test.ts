@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail, pointedAt, timesFor, timesLine } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -204,5 +204,40 @@ describe('interrupting', () => {
 describe('signal', () => {
   it('shows three bars only for a quick connection', () => {
     expect([40, 250, 400, 601, 5000].map(levelOf)).toEqual([3, 3, 2, 1, 1])
+  })
+})
+
+describe('times', () => {
+  const now = new Date('2026-12-27T19:30:00')
+  const at = (c: Commitment, dueAt: string | null): Commitment => ({ ...c, dueAt })
+  const list = [at(A, '2026-12-28T18:00'), at(B, '2026-12-27T19:00'), at(make('c', 'Send resume', 'Bapuni'), null)]
+  it('says when each one is due, how much time is left, and what has no time', () => {
+    expect(timesLine(list, now)).toBe('You had to call Priya. It is late, the deadline was today at 7:00 pm. By 6:00 pm tomorrow, you have to send invoice to Bapuni. You have about 23 hours left. You have not set a time to send resume to Bapuni. When do you want to finish it?')
+  })
+  it('is about the promises just read out, unless one is named', () => {
+    const ids = (said: string, read: string[]): string[] => timesFor(said, list, read).map((c) => c.id)
+    expect(ids('tell the timing of each one', ['a', 'b'])).toEqual(['a', 'b'])
+    expect(ids('sabka time batao', [])).toEqual(['a', 'b', 'c'])
+    expect(ids('Priya wala kab tak?', ['a', 'b'])).toEqual(['b'])
+    expect(ids('invoice kab tak bhejna hai', [])).toEqual(['a'])
+  })
+})
+
+describe('follow-up questions', () => {
+  it('finds the promise by its place in the list that was read', () => {
+    const at = (said: string): string | null => pointedAt(said, ['a', 'b', 'c'])
+    expect(['Pehla wala', 'Dusra wala ho gaya', 'the second one', 'teesre wale ka mail', 'The last one is done'].map(at)).toEqual(['a', 'b', 'b', 'c', 'c'])
+    expect(at('Sabse pehle kya karu?')).toBeNull()
+    expect(pointedAt('Dusra wala', [])).toBeNull()
+  })
+  it('does not take "bhej diya" as a name', () => {
+    expect(parseCommand(say('done', 'bhej diya', 0), 'Ho gaya, bhej diya.', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done', 'invoice', 0), 'Ho gaya, bhej diya.', [A, B], 'b')).toEqual({ intent: 'done', id: 'b' })
+    expect(parseCommand(say('done', 'Sharma', 0), 'Sharma wala ho gaya', [A, B], 'a')).toEqual({ intent: 'which' })
+    expect(parseCommand(say('ask'), 'Invoice kab tak bhejna hai?', [A, B], null)).toEqual({ intent: 'about', id: 'a' })
+  })
+  it('deletes only when asked, and does not mix it up with done', () => {
+    expect(parseCommand(say('remove', 'invoice', 1), 'invoice wala hata do', [A, B], null)).toEqual({ intent: 'remove', id: 'a' })
+    expect(parseCommand(say('list'), 'Kitne promises baaki hain?', [A, B], null)).toEqual({ intent: 'list' })
   })
 })
