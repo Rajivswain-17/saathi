@@ -47,7 +47,7 @@
 - ✅ 3.8 Interrupt Saathi while it speaks. "Okay, okay" and background voices do not stop it
 - ✅ 3.9 Faster answers, internet signal bars, and answers to follow-up questions
 - ⬜ 3.10 Read chats automatically in more apps, like Slack (to discuss, see below)
-- ⬜ 3.11 Auto-done: after a message like "bhej diya", Saathi asks "Is this done?"
+- 🟡 3.11 Auto-done in Slack: after a message like "bhej diya", Saathi asks "Is this done?"
 - ⬜ If there is time: write a follow-up email to someone who owes you something
 
 **Finished when:** the whole demo works 3 times in a row.

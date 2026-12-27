@@ -99,6 +99,8 @@ export type CardState =
   | { phase: 'working'; text: string; title: string; steps: Step[]; canCancel: boolean }
   | { phase: 'email'; text: string; mail: MailView }
   | { phase: 'sent'; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
+  /** Somebody wrote that a task is finished. Only the user's click closes the promise. */
+  | { phase: 'finished'; text: string; mine: boolean; quote: string; items: Commitment[] }
   | { phase: 'drafted'; text: string; checks: { label: string; ok: boolean }[] }
   /** Opened by the talk shortcut, with nothing else on screen. */
   | { phase: 'voice'; text: string }

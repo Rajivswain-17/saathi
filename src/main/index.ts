@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import icon from '../../assets/icon.png?asset'
 import { mailWish } from '../core/compose'
-import { extract, friendlyError, sarvamComplete } from '../core/extract'
+import { findFinished } from '../core/done'
+import type { DoneNote } from '../core/done'
+import { extract, friendlyError, labelChat, sarvamComplete } from '../core/extract'
+import type { Reading } from '../core/slack'
 import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
@@ -14,7 +17,7 @@ import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
-import type { CardState, ChatTurn, Commitment, Draft, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
+import type { CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
@@ -32,6 +35,8 @@ let mail: MailService
 let mailWaits = false
 /** Slack finds that arrived while the card was busy. */
 let waiting: Found[] = []
+/** Messages such as "bhej diya" that wait until the card is free. */
+let finished: DoneNote[] = []
 let tray: Tray | null = null
 let home: BrowserWindow | null = null
 let card: BrowserWindow | null = null
@@ -141,6 +146,7 @@ function closeCard(): void {
     if (mail.reopen()) return
   }
   if (waiting.length) return showWaiting()
+  if (showFinished()) return
   card?.hide()
 }
 
@@ -149,6 +155,7 @@ function keepSlackCard(): void {
   quiet()
   // An interrupted reminder comes back at the next check.
   if (state.phase === 'remind') for (const r of state.items) store.setSchedule(r.id, before.get(r.id) ?? { reminded: '', snoozedUntil: null })
+  if (state.phase === 'finished') finished.unshift(finishedNow!)
   if (state.phase === 'found') waiting.unshift(...state.drafts.filter((d) => d.source === 'slack'))
   if (state.phase === 'email') mailWaits = true
   state = { phase: 'input', reason: '', text: '' }
@@ -166,9 +173,29 @@ function showWaiting(): void {
 /** True when the card may be replaced: it is hidden, or a conversation on it has gone quiet. */
 const cardFree = (): boolean => !card?.isVisible() || (state.phase === 'voice' && !talking)
 
-function onSlackFound(drafts: Draft[], chat: SlackChat): void {
+let finishedNow: DoneNote | null = null
+const stillOpen = (note: DoneNote): Commitment[] => store.list().filter((c) => c.status === 'pending' && note.ids.includes(c.id))
+/** Asks if a promise is done. Skips messages that no open promise fits any more. Returns false when there is nothing to ask. */
+function showFinished(): boolean {
+  for (let note = finished.shift(); note; note = finished.shift()) {
+    const items = stillOpen(note)
+    if (!items.length) continue
+    run++
+    quiet()
+    finishedNow = note
+    setCard({ phase: 'finished', text: '', mine: note.mine, quote: note.quote, items })
+    placeCard(false)
+    return true
+  }
+  return false
+}
+
+function onSlackFound({ drafts, done }: Reading, chat: SlackChat): void {
+  finished.push(...done)
   waiting.push(...drafts.map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
-  if (cardFree()) showWaiting()
+  if (!cardFree()) return
+  if (waiting.length) showWaiting()
+  else showFinished()
 }
 
 const myNames = (): string[] => [...(store.setting('names') ?? '').split(','), store.setting('slack.name') ?? '']
@@ -310,7 +337,7 @@ function dropReminder(id: string): void {
 function closeWhenIdle(): void {
   talking = false
   // Slack promises that arrived during the conversation.
-  if (state.phase === 'voice' && waiting.length) return void setTimeout(() => cardFree() && waiting.length && showWaiting(), 4000)
+  if (state.phase === 'voice' && (waiting.length || finished.length)) return void setTimeout(() => cardFree() && (waiting.length ? showWaiting() : showFinished()), 4000)
   const id = speech
   setTimeout(() => {
     if (id === speech && (state.phase === 'voice' || state.phase === 'drafted')) closeCard()
@@ -785,10 +812,16 @@ function buildMenu(): void {
 }
 
 /** Finds promises in a text, or explains what is missing. */
-async function find(text: string, now?: Date): Promise<Draft[]> {
+/** Looks for new promises and, separately, for finished ones. */
+async function find(text: string, now?: Date, partner = '', fresh?: number): Promise<Reading> {
   const key = loadSecret('sarvam')
   if (!key) throw new Error('Add your Sarvam API key in Settings first.')
-  return extract(text, sarvamComplete(key), now, myNames())
+  const [drafts, done] = await Promise.all([
+    extract(text, sarvamComplete(key), now, myNames()),
+    // New promises matter more, so a problem here must not stop them.
+    findFinished(key, labelChat(text, myNames()), store.list(), partner, fresh).catch((e: unknown): DoneNote[] => (console.error('Could not check finished promises:', friendlyError(e)), []))
+  ])
+  return { drafts, done }
 }
 
 async function analyse(text: string): Promise<void> {
@@ -797,8 +830,12 @@ async function analyse(text: string): Promise<void> {
   let next: CardState
   try {
     const from = origin
-    const drafts = (await find(text)).map((d): Found => ({ ...d, ...from }))
-    next = drafts.length ? { phase: 'found', text, drafts } : { phase: 'none', text }
+    const read = await find(text)
+    const drafts = read.drafts.map((d): Found => ({ ...d, ...from }))
+    const note = read.done[0]
+    if (note) finishedNow = note
+    next = drafts.length ? { phase: 'found', text, drafts }
+      : note ? { phase: 'finished', text: '', mine: note.mine, quote: note.quote, items: stillOpen(note) } : { phase: 'none', text }
   } catch (e) {
     next = { phase: 'error', text, message: friendlyError(e) }
   }

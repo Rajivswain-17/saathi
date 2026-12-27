@@ -56,6 +56,9 @@ your voice ─▶ Saaras ─▶ Sarvam 105B ─▶ plain code ─▶ Mayura ─�
 
 It finds the task, the person and the deadline, and keeps what *you* promised apart from what you are *waiting for*.
 
+**Notices when it is done**
+- You write *"budget sheet bhej diya"* in Slack, and Saathi asks "Is this done?" It closes a promise only after your click
+
 **Reminds you**
 - A quiet card 2 hours before, a spoken one 30 minutes before, and one at the exact deadline
 - Each reminder says who, where and what: *"Aapne aaj Slack par Bapuni ko budget sheet bhejne ka promise kiya tha."*
@@ -84,11 +87,12 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 87 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 100 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
 | Promises in 24 chat messages in 7 languages, with jokes and trick messages | 23 of 24 |
+| 52 chats that say a task is done, or do not, most of them written to fool it | 52 of 52 |
 | 15 spoken commands in Hindi, English and Odia | 15 of 15 |
 | "Okay", "wait" and "this is done" said over Saathi in 9 other Indian languages | 24 of 27 |
 | 9 questions about a list of promises | 9 of 9 |

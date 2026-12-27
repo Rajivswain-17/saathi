@@ -1,5 +1,12 @@
 import { WebClient } from '@slack/web-api'
+import type { DoneNote } from './done'
 import type { Draft, SlackChat } from './types'
+
+/** What new messages contain: new promises, and promises that are finished. */
+export interface Reading {
+  drafts: Draft[]
+  done: DoneNote[]
+}
 import { plain } from './extract'
 
 export interface Message {
@@ -93,13 +100,13 @@ export interface Cursors {
 /** Reads one chosen chat and returns promises made in messages Saathi has not seen before. */
 export async function checkChat(
   api: SlackApi, me: string, chat: SlackChat, cursors: Cursors,
-  find: (text: string, now: Date) => Promise<Draft[]>, now = Date.now()
-): Promise<Draft[]> {
+  find: (text: string, now: Date, partner: string, fresh: number) => Promise<Reading>, now = Date.now()
+): Promise<Reading> {
   const last = cursors.get(chat.id)
   if (last === null) {
     // First look at this chat: start from now, and leave old messages alone.
     cursors.set(chat.id, toTs(now))
-    return []
+    return { drafts: [], done: [] }
   }
   const after = Number(last) * 1000 < now - 2 * DAY ? toTs(now - 2 * DAY) : last
   // One request brings both the new messages and the few before them.
@@ -112,7 +119,7 @@ export async function checkChat(
     old = await api.history(chat.id, { until: after }, 6)
   }
   const newest = fresh.at(-1)
-  if (!newest) return []
+  if (!newest) return { drafts: [], done: [] }
 
   const line = async (m: Message): Promise<string> =>
     `${m.user === me ? 'You' : safeName(await api.name(m.user))}: ${(await cleanText(m.text, api.name)).slice(0, 700)}`
@@ -120,12 +127,12 @@ export async function checkChat(
   // The newest messages matter most if a busy chat is over the limit.
   const text = [...(await Promise.all(old.map(line))), ...freshLines].join('\n').slice(-6000)
 
-  const drafts = await find(text, new Date(Number(newest.ts) * 1000))
+  const found = await find(text, new Date(Number(newest.ts) * 1000), chat.direct ? chat.name : '', fresh.length)
   cursors.set(chat.id, newest.ts)
   const said = ` ${plain(freshLines.join('\n'))} `
-  return drafts
-    .filter((d) => said.includes(` ${plain(d.quote)} `))
-    .map((d) => (chat.direct && !d.person ? { ...d, person: safeName(chat.name) } : d))
+  const isNew = (d: { quote: string }): boolean => said.includes(` ${plain(d.quote)} `)
+  const named = (d: Draft): Draft => (chat.direct && !d.person ? { ...d, person: safeName(chat.name) } : d)
+  return { drafts: found.drafts.filter(isNew).map(named), done: found.done }
 }
 
 export function slackError(e: unknown): string {

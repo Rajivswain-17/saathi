@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { checkChat, cleanText, safeName } from '../src/core/slack'
-import type { Message, SlackApi } from '../src/core/slack'
-import type { Draft } from '../src/core/types'
+import { checkChat as readNew, cleanText, safeName } from '../src/core/slack'
+import type { Cursors, Message, SlackApi } from '../src/core/slack'
+import type { Draft, SlackChat } from '../src/core/types'
 
 const NAMES: Record<string, string> = { U1: 'Rajiv', U2: 'Bapuni', U3: 'You' }
 const NOW = Date.UTC(2026, 11, 25, 10)
 const ts = (minutes: number): string => ((NOW + minutes * 60_000) / 1000).toFixed(6)
 const DM = { id: 'D1', name: 'Bapuni', direct: true }
+
+/** Most tests are only about new promises. */
+const checkChat = async (api: SlackApi, me: string, chat: SlackChat, cursors: Cursors, find: (t: string) => Promise<Draft[]>, now: number): Promise<Draft[]> =>
+  (await readNew(api, me, chat, cursors, async (t) => ({ drafts: await find(t), done: [] }), now)).drafts
 
 function setup(messages: Message[]) {
   const api: SlackApi = {

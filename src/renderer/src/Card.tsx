@@ -3,7 +3,7 @@ import { Drafted, Mail, SentProof, Working } from './Mail'
 import { Signal } from './Signal'
 import { TalkStrip } from './Talk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
+import type { CardState, Commitment, Found as FoundDraft, Reminder } from '../../core/types'
 import { countdown, due, madeIn } from '../../core/format'
 
 export function Card() {
@@ -62,7 +62,7 @@ export function Card() {
   return (
     <main className="card">
       <header>
-        <b><Companion role={note || state.phase === 'sent' ? 'verify' : state.phase === 'email' || state.phase === 'working' ? 'prepare' : state.phase === 'remind' ? 'remind' : state.phase === 'voice' ? 'listen' : 'remember'} />Saathi</b>
+        <b><Companion role={note || state.phase === 'sent' || state.phase === 'finished' ? 'verify' : state.phase === 'email' || state.phase === 'working' ? 'prepare' : state.phase === 'remind' ? 'remind' : state.phase === 'voice' ? 'listen' : 'remember'} />Saathi</b>
         <Signal />
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
@@ -84,6 +84,8 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
       return <Working state={state} />
     case 'email':
       return <Mail key={state.mail.rev} mail={state.mail} />
+    case 'finished':
+      return <Finished key={state.items.map((c) => c.id).join()} state={state} />
     case 'drafted':
       return <Drafted state={state} />
     case 'sent':
@@ -133,6 +135,40 @@ function Who({ of: c }: { of: FoundDraft }) {
 function Talk({ of: c }: { of: FoundDraft }) {
   if (!c.quote) return null
   return <blockquote>{c.context && <span>{c.context}</span>}{c.context && c.direction === 'mine' && <><mark>You</mark> · </>}{c.quote}</blockquote>
+}
+
+/** "Bhej diya" in a chat. The promise is closed only by a click. */
+function Finished({ state }: { state: Extract<CardState, { phase: 'finished' }> }) {
+  const [left, setLeft] = useState(state.items)
+  const done = async (these: Commitment[]): Promise<void> => {
+    for (const c of these) await window.saathi.setStatus(c.id, 'done')
+    const rest = left.filter((c) => !these.includes(c))
+    // After one of several, the others can still be marked.
+    if (rest.length) setLeft(rest)
+    else await window.saathi.closeCard()
+  }
+  const one = state.items.length === 1 ? state.items[0]! : null
+  const chose = left.length < state.items.length
+  return (
+    <>
+      <h1>{one ? 'Is this done?' : chose ? 'Is this one done too?' : 'Which one is done?'}</h1>
+      <blockquote>{state.mine && <><mark>You</mark> · </>}{state.quote}</blockquote>
+      <div className="found">
+        {left.map((c) => (
+          <article key={c.id}>
+            <h2>{c.action}</h2>
+            <p><Who of={c} /></p>
+            {!one && <div className="acts"><button className="go" onClick={() => void done([c])}>Yes, this one</button></div>}
+          </article>
+        ))}
+      </div>
+      <div className="acts">
+        {one && <button className="go" onClick={() => void done([one])}>Yes, it is done</button>}
+        {left.length > 1 && <button onClick={() => void done(left)}>{left.length === 2 ? 'Both are done' : `All ${left.length} are done`}</button>}
+        <button onClick={() => void window.saathi.closeCard()}>{one ? 'Not yet' : chose ? 'No, close' : 'None of these'}</button>
+      </div>
+    </>
+  )
 }
 
 const STAGE: Record<Reminder['stage'], string> = { early: 'Coming up', soon: 'Due soon', now: 'Due now', late: 'Deadline passed', snoozed: 'You asked me to remind you' }

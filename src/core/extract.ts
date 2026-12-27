@@ -73,6 +73,8 @@ ${calendar(now)}`
 export const plain = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
 const ME = new Set(['you', 'me', 'main'])
+/** Ways to address anybody. "Bhai, kal bhej dunga" does not say who it is for. */
+const ANYBODY = new Set(['bhai', 'bhaiya', 'yaar', 'yar', 'bro', 'dude', 'dost', 'boss', 'sir', 'maam', 'madam', 'didi'])
 const CLOCK = '\\d{1,2}:\\d{2}(?:\\s*[ap]\\.?m\\.?)?'
 const HEADER = new RegExp(`^(.{1,40}?)\\s+${CLOCK}$`, 'i')
 const ONLY_CLOCK = new RegExp(`^${CLOCK}$`, 'i')
@@ -144,6 +146,18 @@ export function mostlySaid(words: string, text: string): boolean {
   return w.length > 0 && w.filter((x) => source.has(x)).length * 2 >= w.length
 }
 
+/** "I will call them" is about the future, whatever the model says. */
+const FUTURE = / (?:will|ll|going to|gonna|shall|\p{L}+(?:unga|ungi|oonga|oongi|enge|engi)) /u
+/** "Invoice kab milega?" and "Aaj 6 baje tak": a time as an answer is a promise too. */
+const TIME_ANSWER = /(?:^|\s)(?:kab|when|kebe)(?:\s|\?)[^\n]*\n[^\n]*(?:\stak|\sbaje|\sby\s|\d)/i
+/** "Ab bhej di, dekho mail" is over. It is not a new promise. */
+const ALREADY_SENT = / (?:bhej|kar|de) (?:diya|diye|di|dia) /
+const actOf = (i: { act: (typeof ACTS)[number]; quote: string }): (typeof ACTS)[number] => {
+  const words = ` ${plain(i.quote)} `
+  if (i.act === 'already_done' && FUTURE.test(words)) return 'promise'
+  return i.act === 'promise' && ALREADY_SENT.test(words) && !FUTURE.test(words) && !/ (?:bhejta|bhejti|karta|karti|bhej ta|bhej ti) /.test(words) ? 'already_done' : i.act
+}
+
 /** Checks the model's reply and drops anything that is not a usable promise. */
 export function parseReply(content: string, text: string): Draft[] {
   const { items } = Reply.parse(JSON.parse(content))
@@ -153,7 +167,7 @@ export function parseReply(content: string, text: string): Draft[] {
   return items.flatMap((i): Draft[] => {
     const action = i.action.trim()
     // A quote that is not in the text means the promise was made up, often by a trick message.
-    if (i.act !== 'promise' || !action || !said(i.quote)) return []
+    if (actOf(i) !== 'promise' || !action || !said(i.quote)) return []
     const speaker = speakerOf(i.quote, text)
     const mine = speaker ? speaker.mine : i.speaker === 'user'
     const key = `${mine}|${plain(action)}`
@@ -162,7 +176,8 @@ export function parseReply(content: string, text: string): Draft[] {
     const context = contextOf(i.quote, text)
     // If the model gives no name, the person who asked just before is the one it is for.
     const asker = mine ? (/^([^:]{1,40}):/.exec(context)?.[1] ?? '') : (speaker?.name ?? '')
-    const person = mine ? i.person.trim() || asker : asker || i.person.trim()
+    const model = ANYBODY.has(plain(i.person)) ? '' : i.person.trim()
+    const person = mine ? model || asker : asker || model
     return [
       {
         direction: mine ? 'mine' : 'waiting',
@@ -206,7 +221,17 @@ export async function extract(text: string, complete: Complete, now = new Date()
   const clean = labelChat(text, myNames)
   if (!clean) return []
   if (clean.length > MAX_TEXT) throw new Error(`That is too much text. Select up to ${MAX_TEXT} characters.`)
-  const ask = async (): Promise<Draft[]> => parseReply(await complete(systemPrompt(now), JSON.stringify({ text: clean })), clean)
+  const ask = async (): Promise<Draft[]> => {
+    let reply = await complete(systemPrompt(now), JSON.stringify({ text: clean }))
+    // The model sometimes returns nothing for a clear "I will call them", so it is asked to look again.
+    const { items } = Reply.parse(JSON.parse(reply))
+    // A promise with a badly copied quote is dropped, and deserves another try too.
+    const lost = items.length === 0 || (items.some((i) => i.act === 'promise') && parseReply(reply, clean).length === 0)
+    if (lost && (FUTURE.test(` ${plain(clean)} `) || TIME_ANSWER.test(clean))) {
+      reply = await complete(`${systemPrompt(now)}\n\nThe text has a sentence about something somebody will do, or a time as the answer to "when?". If it is a real task, return an item for it and choose the act that fits. For jokes, songs and small talk, return no items.`, JSON.stringify({ text: clean }))
+    }
+    return parseReply(reply, clean)
+  }
   try {
     return await ask()
   } catch (e) {

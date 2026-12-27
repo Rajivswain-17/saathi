@@ -1,7 +1,7 @@
 import type { Store } from '../core/store'
 import { checkChat, slackApi, slackError } from '../core/slack'
-import type { SlackApi } from '../core/slack'
-import type { Draft, SlackChat, SlackInfo } from '../core/types'
+import type { Reading, SlackApi } from '../core/slack'
+import type { SlackChat, SlackInfo } from '../core/types'
 import { deleteSecret, loadSecret, saveSecret } from './secrets'
 
 // One chat per step. 40 requests a minute stays under Slack's limit of 50, however many chats are chosen.
@@ -20,9 +20,9 @@ export class SlackService {
 
   constructor(
     private store: Store,
-    private find: (text: string, now: Date) => Promise<Draft[]>,
+    private find: (text: string, now: Date, partner: string, fresh: number) => Promise<Reading>,
     private explain: (e: unknown) => string,
-    private onFound: (drafts: Draft[], chat: SlackChat) => void,
+    private onFound: (found: Reading, chat: SlackChat) => void,
     private onChange: () => void
   ) {}
 
@@ -133,13 +133,13 @@ export class SlackService {
         get: (id: string) => this.store.setting(`slack.last.${id}`),
         set: (id: string, ts: string) => this.store.setSetting(`slack.last.${id}`, ts)
       }
-      const drafts = await checkChat(api, this.me, chat, cursors, (text, now) => {
+      const found = await checkChat(api, this.me, chat, cursors, (text, now, partner, fresh) => {
         analysing = true
         this.active = { id: chat.id, at: Date.now() }
-        return this.find(text, now)
+        return this.find(text, now, partner, fresh)
       })
       const wanted = !this.paused() && this.chosen().some((c) => c.id === chat.id)
-      if (this.api === api && wanted && drafts.length) this.onFound(drafts, chat)
+      if (this.api === api && wanted && (found.drafts.length || found.done.length)) this.onFound(found, chat)
       if (this.api === api) this.set({ ...this.info, state: 'on', message: '' })
       return STEP_MS
     } catch (e) {
