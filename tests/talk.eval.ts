@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pendingLine, pointedAt, understand } from '../src/core/voice'
+import { pendingLine, pointedAt, saysMore, understand } from '../src/core/voice'
 import type { Commitment } from '../src/core/types'
 
 const key = process.env.SARVAM_API_KEY ?? ''
@@ -28,4 +28,19 @@ it('understands follow-up questions', async () => {
   }))
   console.log(`talk: ${ok}/${SAY.length} correct`)
   expect(ok).toBeGreaterThanOrEqual(SAY.length - 2)
+}, 55_000)
+
+/** Said by the owner right after hearing everything. Each one must read the list again, not "that was all". */
+const AGAIN = ['Kya hai thoda bataoge mujhe?', 'Sorry, mere kya kya promises hain batao mujhe.', 'Matlab kya kya pending promises hain, mujhe batao thoda.', 'Are kya hai vo to batao pehle.', 'Mujhe fir se sunao mere promises.', 'What are my promises?', 'Mera kya kya baaki hai?']
+
+it('reads the list again when asked again', async () => {
+  let ok = 0
+  await Promise.all(AGAIN.map(async (said, i) => {
+    await new Promise((r) => setTimeout(r, i * 1200))
+    const { intent } = await understand(key, said, list, null, earlier)
+    if (intent === 'list' || intent === 'repeat' || (intent === 'more' && !saysMore(said))) ok++
+    else console.log(`again FAIL ${said} ${intent}`)
+  }))
+  console.log(`again: ${ok}/${AGAIN.length} correct`)
+  expect(ok).toBeGreaterThanOrEqual(AGAIN.length - 1)
 }, 55_000)

@@ -105,12 +105,18 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
  * The model says what to do. Which promise it applies to is decided here: a promise is chosen only by
  * words the user really said, and otherwise it is the one reminder on screen.
  */
+/** True for "aur kya hai?" and "baaki do". In "kya baaki hai?", baaki means pending, so that is the whole list. */
+export const saysMore = (said: string): boolean =>
+  / (?:aur|more|rest|others?|else|next|(?:baaki|baki|remaining)(?! (?:hai|hain|h|he|hei) )) /.test(` ${plain(said)} `)
+
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null): Command {
   const r = Reply.parse(JSON.parse(content))
   // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
   if (isGoodbye(said) && !mentioned(said, promises)) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.
-  if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && /(?:^| )(?:aur|baaki|baki|more|rest|remaining|others?|next)(?: |$)/.test(plain(said))) return { intent: 'more' }
+  if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && saysMore(said)) return { intent: 'more' }
+  // "Mere kya kya promises hain?" asks for the whole list, also right after hearing it.
+  if (r.intent === 'more' && !saysMore(said) && / (?:promises?|pending|tasks?|kaam|list) /.test(` ${plain(said)} `)) return { intent: 'list' }
   // "Invoice kab tak bhejna hai?" is about one promise, so its details are the answer.
   const one = mentioned(said, promises)
   if (r.intent === 'ask' && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
