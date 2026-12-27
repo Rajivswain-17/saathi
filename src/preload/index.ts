@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { CardState, SaathiApi } from '../core/types'
+import type { ChatTurn, Signal, SpeechPart, CardState, SaathiApi } from '../core/types'
 
 const on = <T extends unknown[]>(channel: string, fn: (...a: T) => void): (() => void) => {
   const listener = (_: unknown, ...a: unknown[]): void => fn(...(a as T))
@@ -15,10 +15,14 @@ const api: SaathiApi = {
   snooze: (id, choice) => ipcRenderer.invoke('snooze', id, choice),
   mute: (on) => ipcRenderer.invoke('mute', on),
   setVoice: (mode) => ipcRenderer.invoke('set-voice', mode),
+  setInterrupt: (on) => ipcRenderer.invoke('set-interrupt', on),
   setAutoListen: (on) => ipcRenderer.invoke('set-auto-listen', on),
-  voiceCommand: (wav) => ipcRenderer.invoke('voice-command', wav),
+  voiceCommand: (wav, cut, early) => ipcRenderer.invoke('voice-command', wav, cut, early),
+  earlyWords: (id, wav) => ipcRenderer.send('early-words', id, wav),
+  voiceStarted: () => ipcRenderer.send('voice-started'),
   talk: () => ipcRenderer.invoke('talk'),
   voiceEnded: () => ipcRenderer.send('voice-ended'),
+  interrupted: () => ipcRenderer.send('voice-interrupted'),
   speechEnded: () => ipcRenderer.send('speech-ended'),
   setNames: (names) => ipcRenderer.invoke('set-names', names),
   tryVoice: () => ipcRenderer.invoke('try-voice'),
@@ -46,8 +50,12 @@ const api: SaathiApi = {
   remember: (drafts) => ipcRenderer.invoke('remember', drafts),
   closeCard: () => ipcRenderer.invoke('close-card'),
   onCard: (fn) => on<[CardState]>('card', fn),
-  onSpeak: (fn) => on<[string]>('speak', fn),
-  onListen: (fn) => on('listen', fn),
+  onSpeak: (fn) => on<[SpeechPart]>('speak', fn),
+  onTurn: (fn) => on<[ChatTurn]>('turn', fn),
+  onSignal: (fn) => on<[Signal]>('signal', fn),
+  onAnswering: (fn) => on('answering', fn),
+  onListen: (fn) => on<[boolean]>('listen', fn),
+  onHold: (fn) => on('hold', fn),
   onHush: (fn) => on('hush', fn),
   onQuiet: (fn) => on('quiet', fn),
   onChanged: (fn) => on('changed', fn)

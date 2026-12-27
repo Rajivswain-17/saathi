@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search } from '../src/core/voice'
-import { SpeechGate, toWav } from '../src/renderer/src/mic'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail, pointedAt, timesFor, timesLine } from '../src/core/voice'
+import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
+import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
 
 const make = (id: string, action: string, person: string): Commitment => ({
@@ -21,6 +22,14 @@ describe('voice commands', () => {
     expect(parseCommand(say('write_email', 'Bapuni', 0), 'uske liye mail ready karo', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
     expect(parseCommand(say('write_email', 'Sharma sir', 0), 'Sharma sir ke liye mail banao', [A, B], 'a')).toEqual({ intent: 'write_email', id: null })
     expect(parseCommand(say('write_email', 'उसके लिए', 2), 'उसके लिए मेल बनाओ', [A, B], 'a')).toEqual({ intent: 'write_email', id: 'a' })
+  })
+  it('keeps to the promise just talked about when its person is named', () => {
+    const C = make('c', 'Send resume', 'Bapuni')
+    const said = 'Uske liye mail ready karo Bapuni ke liye.'
+    expect(parseCommand(say('write_email', 'Bapuni', 0), said, [A, B, C], 'c')).toEqual({ intent: 'write_email', id: 'c' })
+    expect(parseCommand(say('write_email', 'Bapuni', 0), said, [A, B, C], null)).toEqual({ intent: 'write_email', id: null })
+    expect(whichEmail(said, [A, B, C])).toBe('Which promise to Bapuni is the email for? send invoice or send resume?')
+    expect(whichEmail('Sharma sir ko mail karo', [A, B, C])).toBeNull()
   })
   it('notes who a promise is for, only with a name the user said', () => {
     expect(parseCommand(say('set_person', '', 0, 0, 'Priya'), 'wo Priya ke liye hai', [A, B], 'a')).toEqual({ intent: 'set_person', id: 'a', person: 'Priya' })
@@ -129,5 +138,106 @@ describe('knowing when the user has finished', () => {
     expect(w.length).toBe(50)
     expect(new TextDecoder().decode(w.slice(0, 4))).toBe('RIFF')
     expect(new DataView(w.buffer).getInt16(46, true)).toBe(32767)
+  })
+})
+
+describe('interrupting', () => {
+  /** Saathi speaks at changing loudness, and `echo` of it comes back through the microphone. */
+  const talkOver = (echo: number, user: number, from: number, until = 6000): number | null => {
+    const g = new BargeGate()
+    for (let t = 0; t < 6000; t += 64) {
+      const own = 0.1 + 0.08 * Math.sin(t / 130)
+      const said = t >= from && t < until ? user * (0.8 + 0.5 * Math.sin(t / 90)) : 0
+      if (g.hear(0.004 + own * echo + said, 0.18, 64)) return t
+    }
+    return null
+  }
+  it('is not stopped by its own voice, from quiet to loud speakers', () => {
+    for (const echo of [0, 0.05, 0.2, 0.45]) expect(talkOver(echo, 0, 0)).toBeNull()
+  })
+  it('stops within half a second when the user talks', () => {
+    for (const echo of [0, 0.05, 0.2]) {
+      const at = talkOver(echo, 0.12, 2000)
+      expect(at).toBeGreaterThanOrEqual(2200)
+      expect(at).toBeLessThan(2600)
+    }
+  })
+  it('notices words that echo cancelling has cut into pieces', () => {
+    const g = new BargeGate()
+    const run = (loudness: number, frames: number): boolean => Array.from({ length: frames }, () => g.hear(loudness, 0.3, 64)).some(Boolean)
+    expect(run(0.002, 10)).toBe(false)
+    expect(run(0.25, 2)).toBe(false)
+    expect(run(0, 7)).toBe(false)
+    expect(run(0.3, 4)).toBe(true)
+  })
+  it('ignores a door or a key press', () => {
+    expect(talkOver(0.05, 0.3, 2000, 2180)).toBeNull()
+  })
+  it('knows which promise was being read', () => {
+    const line = 'You have 2 pending promises. You have to send invoice to Bapuni today. You have to call Priya tomorrow.'
+    const at = (cut: number): number => heardItem(line, ['Send invoice', 'Call Priya'], cut)
+    expect([at(0.1), at(0.5), at(0.9)]).toEqual([-1, 0, 1])
+  })
+  it('knows that "okay, okay" is listening, not interrupting', () => {
+    for (const t of ['Okay okay okay', 'Haan haan, samajh gaya.', 'Accha, theek hai.', 'Hmm', 'Okay, okay, I understand.', 'haan bhai sahi hai']) expect(isNod(t)).toBe(true)
+    for (const t of ['Haan ho gaya', 'Nahi', 'Okay ruko', 'Haan bhej diya', 'Theek hai, kal yaad dilana', '']) expect(isNod(t)).toBe(false)
+  })
+  it('accepts "wait" and "okay" that Sarvam recognised in another language', () => {
+    expect(parseCommand(say('stop'), 'Tike ruha', [A, B], 'a')).toEqual({ intent: 'stop' })
+    expect(parseCommand(say('nod'), 'Han bujhigali', [A, B], 'a')).toEqual({ intent: 'nod' })
+  })
+  it('ignores voices that are much quieter than the user', () => {
+    const cuts = (loudness: number, min?: number): boolean => { const g = new BargeGate(min); return Array.from({ length: 40 }, (_, i) => g.hear(i < 10 ? 0.002 : loudness, 0, 64)).some(Boolean) }
+    expect(cuts(0.05)).toBe(true)
+    expect(cuts(0.05, 0.2 * 0.45)).toBe(false)
+    expect(cuts(0.2, 0.2 * 0.45)).toBe(true)
+  })
+  it('tells "wait" from a real request, and from its own echo', () => {
+    for (const t of ['Ruko.', 'Ek minute ruko', 'Wait, wait', 'Arre bas', 'Okay stop']) expect(onlyStop(t)).toBe(true)
+    for (const t of ['Ruko, ye wala ho gaya', 'Ek minute baad yaad dilana', 'Haan', '10 minute']) expect(onlyStop(t)).toBe(false)
+    expect(isEcho('Bapuni ko invoice send karna hai', 'Aapko aaj Bapuni ko invoice send karna hai.')).toBe(true)
+    expect(isEcho('Bapuni ko invoice send kar diya', 'Aapko aaj Bapuni ko invoice send karna hai.')).toBe(false)
+    expect(isEcho('ho gaya', 'ho gaya hai ye')).toBe(false)
+  })
+})
+
+describe('signal', () => {
+  it('shows three bars only for a quick connection', () => {
+    expect([40, 250, 400, 601, 5000].map(levelOf)).toEqual([3, 3, 2, 1, 1])
+  })
+})
+
+describe('times', () => {
+  const now = new Date('2026-12-27T19:30:00')
+  const at = (c: Commitment, dueAt: string | null): Commitment => ({ ...c, dueAt })
+  const list = [at(A, '2026-12-28T18:00'), at(B, '2026-12-27T19:00'), at(make('c', 'Send resume', 'Bapuni'), null)]
+  it('says when each one is due, how much time is left, and what has no time', () => {
+    expect(timesLine(list, now)).toBe('You had to call Priya. It is late, the deadline was today at 7:00 pm. By 6:00 pm tomorrow, you have to send invoice to Bapuni. You have about 23 hours left. You have not set a time to send resume to Bapuni. When do you want to finish it?')
+  })
+  it('is about the promises just read out, unless one is named', () => {
+    const ids = (said: string, read: string[]): string[] => timesFor(said, list, read).map((c) => c.id)
+    expect(ids('tell the timing of each one', ['a', 'b'])).toEqual(['a', 'b'])
+    expect(ids('sabka time batao', [])).toEqual(['a', 'b', 'c'])
+    expect(ids('Priya wala kab tak?', ['a', 'b'])).toEqual(['b'])
+    expect(ids('invoice kab tak bhejna hai', [])).toEqual(['a'])
+  })
+})
+
+describe('follow-up questions', () => {
+  it('finds the promise by its place in the list that was read', () => {
+    const at = (said: string): string | null => pointedAt(said, ['a', 'b', 'c'])
+    expect(['Pehla wala', 'Dusra wala ho gaya', 'the second one', 'teesre wale ka mail', 'The last one is done'].map(at)).toEqual(['a', 'b', 'b', 'c', 'c'])
+    expect(at('Sabse pehle kya karu?')).toBeNull()
+    expect(pointedAt('Dusra wala', [])).toBeNull()
+  })
+  it('does not take "bhej diya" as a name', () => {
+    expect(parseCommand(say('done', 'bhej diya', 0), 'Ho gaya, bhej diya.', [A, B], 'a')).toEqual({ intent: 'done', id: 'a' })
+    expect(parseCommand(say('done', 'invoice', 0), 'Ho gaya, bhej diya.', [A, B], 'b')).toEqual({ intent: 'done', id: 'b' })
+    expect(parseCommand(say('done', 'Sharma', 0), 'Sharma wala ho gaya', [A, B], 'a')).toEqual({ intent: 'which' })
+    expect(parseCommand(say('ask'), 'Invoice kab tak bhejna hai?', [A, B], null)).toEqual({ intent: 'about', id: 'a' })
+  })
+  it('deletes only when asked, and does not mix it up with done', () => {
+    expect(parseCommand(say('remove', 'invoice', 1), 'invoice wala hata do', [A, B], null)).toEqual({ intent: 'remove', id: 'a' })
+    expect(parseCommand(say('list'), 'Kitne promises baaki hain?', [A, B], null)).toEqual({ intent: 'list' })
   })
 })

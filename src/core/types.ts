@@ -121,13 +121,32 @@ export interface SlackInfo {
   message: string
 }
 
+/** How good the connection to Sarvam is: 0 none, 1 slow, 2 medium, 3 good. */
+export interface Signal {
+  level: 0 | 1 | 2 | 3
+  /** One trip to Sarvam and back. */
+  ms: number | null
+}
+
+/** Where the time of the last spoken answer went, in milliseconds after the user finished. */
+export interface Speed {
+  words: number
+  understood: number
+  voice: number
+  heard: number
+}
+
 export interface Info {
+  signal: Signal | null
+  speed: Speed | null
   slack: SlackInfo
   mail: MailInfo
   slackPaused: boolean
   voice: VoiceMode
   /** Open the microphone for a few seconds after a spoken reminder. */
   autoListen: boolean
+  /** Let the user talk over Saathi. */
+  interrupt: boolean
   /** Empty when every talk shortcut is used by another app. */
   talkShortcut: string
   /** The user's names in chats, separated by commas. */
@@ -139,6 +158,30 @@ export interface Info {
   shortcutOk: boolean
 }
 
+/** One question and its answer. The same id comes again when more of it is known. */
+export interface ChatTurn {
+  id: number
+  heard: string
+  reply: string
+}
+export interface VoiceAnswer extends ChatTurn {
+  /** Nothing was meant for Saathi, so it goes on with its sentence. */
+  resume?: boolean
+  /** The voice and the text follow in a moment. */
+  soon?: boolean
+}
+
+export interface SpeechPart {
+  /** Base64 WAV. Empty when a part could not be made. */
+  wav: string
+  /** Which share of the whole answer this is, from 0 to 1. */
+  from: number
+  to: number
+  first: boolean
+  last: boolean
+  mayInterrupt: boolean
+}
+
 export interface SaathiApi {
   list(): Promise<Commitment[]>
   setStatus(id: string, status: Status): Promise<void>
@@ -148,13 +191,21 @@ export interface SaathiApi {
   mute(on: boolean): Promise<void>
   setVoice(mode: VoiceMode): Promise<void>
   setAutoListen(on: boolean): Promise<void>
+  setInterrupt(on: boolean): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
-  voiceCommand(wav: Uint8Array): Promise<{ heard: string; reply: string } | null>
+  /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
+  voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
+  /** The user has paused. Saathi reads the words already, in case this was the end of the sentence. */
+  earlyWords(id: number, wav: Uint8Array): void
+  /** The first sound of an answer. */
+  voiceStarted(): void
   /** Starts listening again from the button on the card. */
   talk(): Promise<void>
   /** Nobody spoke, or the reminder has finished speaking. */
   voiceEnded(): void
   speechEnded(): void
+  /** The user started talking over Saathi. */
+  interrupted(): void
   setNames(names: string): Promise<void>
   tryVoice(): Promise<{ ok: boolean; message: string }>
   pauseSlack(on: boolean): Promise<void>
@@ -184,8 +235,16 @@ export interface SaathiApi {
   remember(drafts: Found[]): Promise<{ saved: number; duplicates: number }>
   closeCard(): Promise<void>
   onCard(fn: (s: CardState) => void): () => void
-  onSpeak(fn: (wav: string) => void): () => void
-  onListen(fn: () => void): () => void
+  /** One part of what Saathi says. The first part starts the voice, the last one ends it. */
+  onSpeak(fn: (part: SpeechPart) => void): () => void
+  onTurn(fn: (turn: ChatTurn) => void): () => void
+  onSignal(fn: (signal: Signal) => void): () => void
+  /** An answer is coming, so the microphone can get ready for an interruption. */
+  onAnswering(fn: () => void): () => void
+  /** `auto` means Saathi opens the microphone by itself after speaking. */
+  onListen(fn: (auto: boolean) => void): () => void
+  /** Somebody really wants something, so Saathi stops speaking. */
+  onHold(fn: () => void): () => void
   /** Stop the voice, but keep the microphone. */
   onHush(fn: () => void): () => void
   onQuiet(fn: () => void): () => void

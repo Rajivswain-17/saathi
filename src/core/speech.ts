@@ -52,11 +52,45 @@ export function englishLine(c: Commitment, now = new Date()): string {
   return `You promised${to}${where}${day} to ${verb}.${deadline}${c.person ? '' : ' You have not told me who it is for.'}`
 }
 
+/** Sentences Saathi made lately, so the same answer is instant the next time. Kept in memory only. */
+const made = new Map<string, Promise<string>>()
+function once(name: string, make: () => Promise<string>): Promise<string> {
+  const old = made.get(name)
+  if (old) return old
+  const now = make()
+  made.set(name, now)
+  now.catch(() => made.delete(name))
+  if (made.size > 60) made.delete(made.keys().next().value!)
+  return now
+}
+
+/**
+ * Cuts an answer into parts that can be spoken one after another. The first part is short, so the voice
+ * starts early. `from` and `to` say which share of the whole text a part is.
+ */
+export function speechParts(text: string): { text: string; from: number; to: number }[] {
+  const parts: string[] = []
+  for (const sentence of text.split(/(?<=[.?!])(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|St|No|Rs)\.)\s+(?=[A-Z])/)) {
+    const last = parts.at(-1)
+    if (last !== undefined && last.length < (parts.length === 1 ? 25 : 90)) parts[parts.length - 1] = `${last} ${sentence}`
+    else parts.push(sentence)
+  }
+  let at = 0
+  return parts.map((p) => {
+    const from = at / text.length
+    at = Math.min(text.length, at + p.length + 1)
+    return { text: p, from, to: at / text.length }
+  })
+}
+
 /**
  * Says an English sentence the way people really talk, for example Hinglish and not textbook Hindi.
  * `letters: 'english'` writes it as people type it, for reading. Bulbul speaks the native script better.
  */
-async function everyday(client: SarvamAIClient, english: string, language: Language, letters: 'native' | 'english'): Promise<string> {
+const everyday = (client: SarvamAIClient, english: string, language: Language, letters: 'native' | 'english'): Promise<string> =>
+  once(`${letters} ${language} ${english}`, () => translate(client, english, language, letters))
+
+async function translate(client: SarvamAIClient, english: string, language: Language, letters: 'native' | 'english'): Promise<string> {
   const { translated_text: text } = await client.text.translate(
     {
       model: 'mayura:v1',
@@ -84,7 +118,9 @@ export const writeLine = (client: SarvamAIClient, c: Commitment): Promise<Line> 
   inLanguage(client, englishLine(c), languageOf(c.quote || c.action))
 
 /** Returns a WAV file as base64. */
-export async function speak(client: SarvamAIClient, line: Line): Promise<string> {
+export const speak = (client: SarvamAIClient, line: Line): Promise<string> => once(`voice ${line.language} ${line.text}`, () => voice(client, line))
+
+async function voice(client: SarvamAIClient, line: Line): Promise<string> {
   const { audios } = await client.textToSpeech.convert(
     { model: 'bulbul:v4-flash', text: line.text, language_code: line.language },
     { timeoutInSeconds: 20, maxRetries: 1 }
@@ -99,13 +135,34 @@ export async function sayReminder(apiKey: string, c: Commitment): Promise<string
   return speak(client, await writeLine(client, c).catch((): Line => ({ language: 'en-IN', text: englishLine(c) })))
 }
 
-/** Answers in the language the user just spoke. The text comes back too, for the card. */
-export async function sayReply(apiKey: string, english: string, heard: { text: string; language: string }): Promise<{ text: string; audio: () => Promise<string> }> {
+/** Makes the first words of a likely answer before it is asked for. They stay in memory, see `once`. */
+export function prepare(apiKey: string, english: string, language: Language): void {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
-  const spoken = heard.language in LANGUAGES ? (heard.language as Language) : languageOf(heard.text)
-  const [line, text] = await Promise.all([
-    inLanguage(client, english, spoken).catch((): Line => ({ language: 'en-IN', text: english })),
-    spoken === 'en-IN' ? english : everyday(client, english, spoken, 'english').catch(() => english)
-  ])
-  return { text, audio: () => speak(client, line) }
+  inLanguage(client, speechParts(english)[0]!.text, language).then((line) => speak(client, line)).catch(() => undefined)
+}
+
+export interface SpokenPart {
+  audio: Promise<string>
+  from: number
+  to: number
+}
+
+export const replyLanguage = (heard: { text: string; language: string }): Language => (heard.language in LANGUAGES ? (heard.language as Language) : languageOf(heard.text))
+
+/**
+ * Answers in the language the user just spoke. The voice comes in parts, all made at the same time, so the
+ * first one can be played while the other parts and the text for the card are still being made.
+ */
+export function sayReply(apiKey: string, english: string, heard: { text: string; language: string }, aloud = true): { text: Promise<string>; parts: SpokenPart[] } {
+  const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
+  const spoken = replyLanguage(heard)
+  const pieces = speechParts(english)
+  const parts = !aloud ? [] : pieces.map((p): SpokenPart => {
+    const audio = inLanguage(client, p.text, spoken).catch((): Line => ({ language: 'en-IN', text: p.text })).then((line) => speak(client, line))
+    // The caller looks at each part in turn. A part that fails early must not crash the app.
+    audio.catch(() => undefined)
+    return { audio, from: p.from, to: p.to }
+  })
+  const text = spoken === 'en-IN' ? Promise.resolve(english) : Promise.all(pieces.map((p) => everyday(client, p.text, spoken, 'english').catch(() => p.text))).then((t) => t.join(' '))
+  return { text, parts }
 }

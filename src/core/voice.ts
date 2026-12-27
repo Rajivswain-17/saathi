@@ -5,7 +5,9 @@ import { due, spokenDue, spokenLate } from './format'
 import { calendar, localDateTime, parseDue } from './time'
 import type { Commitment } from './types'
 
-const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'ask', 'about', 'set_person', 'set_time', 'write_email', 'close', 'unclear'] as const
+const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'set_person', 'set_time', 'write_email', 'remove', 'repeat', 'help', 'close', 'unclear'] as const
+/** While Saathi speaks, people also say "okay" or "wait", in any language. */
+const OVER_INTENTS = [...INTENTS, 'nod', 'stop'] as const
 
 /** One exchange in the conversation. */
 export interface Turn {
@@ -14,7 +16,7 @@ export interface Turn {
 }
 
 const Reply = z.object({
-  intent: z.enum(INTENTS),
+  intent: z.enum(OVER_INTENTS),
   named: z.string(),
   number: z.number().int(),
   person: z.string(),
@@ -22,18 +24,18 @@ const Reply = z.object({
 })
 
 export type Command =
-  | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'set_time'; id: string }
+  | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'set_time' | 'remove'; id: string }
   /** `id` is null for an email that is not about a saved promise. */
   | { intent: 'write_email'; id: string | null }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
-  | { intent: 'remember' | 'list' | 'more' | 'next' | 'ask' | 'close' | 'unclear' }
+  | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'repeat' | 'help' | 'close' | 'unclear' | 'nod' | 'stop' }
   /** The user wants something done, but it is not clear to which promise. */
   | { intent: 'which' }
 
 /** Words the model may wrongly report as a name. */
 const NOT_NAMES = new Set(
-  'this that it one isko iska iske usko uska uske uski unko unke unka liye ko ka ki ke mail email reminder formal informal casual style mein me ready karo kar do bana banao likho write इसको इसका इसके उसको उसका उसके उसकी उनको उनके लिए को का की के मेल ईमेल यह ये वह वो ତାଙ୍କୁ ତାଙ୍କ ପାଇଁ ଏହା ମେଲ୍'.split(' ').map(plain)
+  'ho hogaya gaya gayi gaye bhej bheja diya di diye kiya kiye done sent finished finish complete completed already delete hata pehla pehle pehli pahla pahle dusra dusre dusri doosra doosre doosri teesra teesre teesri tisra chautha chauthe aakhri akhri first second third fourth last 1st 2nd 3rd 4th number this that it one isko iska iske usko uska uske uski unko unke unka liye ko ka ki ke mail email reminder formal informal casual style mein me ready karo kar do bana banao likho write इसको इसका इसके उसको उसका उसके उसकी उनको उनके लिए को का की के मेल ईमेल यह ये वह वो ତାଙ୍କୁ ତାଙ୍କ ପାଇଁ ଏହା ମେଲ୍'.split(' ').map(plain)
 )
 
 const schema = {
@@ -48,6 +50,7 @@ const schema = {
   required: ['intent', 'named', 'number', 'person', 'minutes'],
   additionalProperties: false
 }
+const overSchema = { ...schema, properties: { ...schema.properties, intent: { type: 'string', enum: OVER_INTENTS } } }
 
 const PROMPT = `You turn one spoken sentence into one command for a promise reminder app. The user speaks English, Hindi, Hinglish, Odia or any Indian language.
 
@@ -59,18 +62,32 @@ intent:
 - snooze_tomorrow: remind tomorrow, such as "kal batana", "kal subah".
 - write_email: prepare or write a mail for a promise, such as "mail bana do", "email ready karo formal style mein".
 - remember: a NEW task to save, such as "yaad rakhna, kal Priya ko invoice bhejna hai", "promise mein add kar do", "mujhe kal remind karna ki report bhejni hai". Also when "earlier" shows Saathi asking for the details of a new task and the user now gives them. A sentence that only says when to remind again, with no task, is snooze or snooze_tomorrow.
-- list: they ask for everything that is pending, in general.
+- list: they ask for everything that is pending, in general, or how many are left ("kitne baaki hain?").
 - next: they ask what to do first, what is most urgent, or which deadline is nearest, such as "sabse pehle kya karu?", "which one should I finish first?", "kiski deadline paas hai?".
+- times: they ask WHEN several promises are due, or how much time is left for them, such as "tell the timing of each one", "sabki deadline kya hai?", "inka time batao", "kitna time bacha hai?", "which ones have no deadline?", "by when do I have to do them?". What is due on one day, such as "kal ke liye kya hai?", is ask.
 - ask: any other QUESTION about some of their promises, such as "Bapuni ko kya kya bhejna hai?", "aaj ke liye kya hai?", "kal kya karna hai?", "kitne late hain?", "kaun mujhe kuch bhejne wala hai?".
 - more: Saathi just read part of the list and they want the rest, such as "aur do kya hai?", "baaki batao", "tell me more", or "haan" after "Do you want to hear them?".
 - about: they ask for details of ONE promise that they name, or that was just talked about: who it is for, when it is due, or where it was made, such as "kisko bhejna hai?", "kab tak?", "client report kiske liye hai?".
 - set_time: they say by when a promise in the list must be finished, or change its deadline, such as "isko kal 5 baje tak kar do", "deadline Monday hai", or "kal shaam tak" when Saathi just asked when to finish it. "Remind me later" is snooze, not set_time.
 - set_person: a statement, not a question, that tells you who a promise is for, such as "wo Priya ke liye hai", "Bapuni ko bhejna hai".
+- remove: delete a promise from the list or cancel it, without having done it, such as "isko delete karo", "hata do", "cancel this promise". "Ho gaya" is done, not remove.
+- repeat: say the last answer again, such as "phir se bolo", "repeat that", "what did you say?".
+- help: they ask what Saathi is or what it can do.
 - close: dismiss, such as "theek hai", "band karo", "nahi abhi nahi".
 - unclear: anything else, or noise.
 
+
 named: copy the words that name a person or a task in the list, in the script used in "said". "this", "it", "uske liye", "isko", "mail" and times are not names: use "".
 number: the promise those words name. If named is "", or two promises could match, use 0.`
+
+/** Added when the words came while Saathi was speaking. */
+const OVER = `
+
+Now Saathi was speaking, and the microphone caught "said" at the same time. First work out what it means in English. It is often short, and in any Indian language written in English letters. Two more intents are possible, and they come before all others:
+- stop: they want Saathi to be quiet or to wait, in any language: "wait", "stop", "one minute", "ruko", "be quiet".
+- nod: they only show that they are listening or have understood, in any language: "okay", "yes yes", "I see", "I understood", "samajh gaya".
+Then the intents above. A short sentence that means "this is finished", "it is done" or "I sent it", in any language, is done.
+Use unclear only when the sentence is about something else, such as people talking to each other about food, travel or a match, or a TV.`
 
 const VERBS = new Set('send share give mail email call make write prepare submit forward show tell update check review finish complete the for and with to'.split(' '))
 
@@ -90,14 +107,19 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null): Command {
   const r = Reply.parse(JSON.parse(content))
   // "Aur do kya hai?" is easily mistaken for a new list.
-  if (r.intent === 'list' && /(?:^| )(?:aur|baaki|baki|more|rest|remaining|others?|next)(?: |$)/.test(plain(said))) return { intent: 'more' }
+  if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && /(?:^| )(?:aur|baaki|baki|more|rest|remaining|others?|next)(?: |$)/.test(plain(said))) return { intent: 'more' }
+  // "Invoice kab tak bhejna hai?" is about one promise, so its details are the answer.
+  const one = mentioned(said, promises)
+  if (r.intent === 'ask' && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
   // "Aaj mera kya pending hai?" means everything, not only what is due today.
   if (r.intent === 'ask' && /kya (?:kya )?pending/.test(plain(said))) return { intent: 'list' }
-  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear') return { intent: r.intent }
+  if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'times' || r.intent === 'repeat' || r.intent === 'help' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear' || r.intent === 'nod' || r.intent === 'stop') return { intent: r.intent }
   const words = plain(r.named)
   // In "wo Amit ke liye hai", Amit is the answer and not the promise being looked for.
   const isAnswer = r.intent === 'set_person' && ` ${words} `.includes(` ${plain(r.person)} `)
-  const named = words !== '' && !isAnswer && !words.split(' ').every((w) => NOT_NAMES.has(w))
+  // In "ho gaya, bhej diya" there is no name, even if the model reports one.
+  const onlyCommon = plain(said).split(' ').every((w) => NOT_NAMES.has(w))
+  const named = words !== '' && !onlyCommon && !isAnswer && !words.split(' ').every((w) => NOT_NAMES.has(w))
   const picked = promises[r.number - 1]?.id ?? null
   const only = promises.length === 1 ? promises[0]!.id : null
   let id = showing ?? only
@@ -106,7 +128,12 @@ export function parseCommand(content: string, said: string, promises: Commitment
   // The user's own words decide first. In set_person, a name is the answer and not a clue.
   if (r.intent !== 'set_person') id = mentioned(said, promises) ?? id
   // "Priya ma'am ke liye mail banao" may have nothing to do with a saved promise.
-  if (r.intent === 'write_email') return { intent: 'write_email', id: id ?? (named && ` ${plain(said)} `.includes(` ${words} `) ? null : showing) }
+  if (r.intent === 'write_email') {
+    // But "Bapuni ke liye", right after talking about a promise to Bapuni, means that promise.
+    const now = promises.find((c) => c.id === showing)
+    const other = named && ` ${plain(said)} `.includes(` ${words} `) && !(now && ` ${plain(`${now.person} ${now.action}`)} `.includes(` ${words} `))
+    return { intent: 'write_email', id: id ?? (other ? null : showing) }
+  }
   // A question can still be answered by looking through all promises. An action needs one clear promise.
   if (!id) return { intent: r.intent === 'about' ? 'ask' : 'which' }
   if (r.intent === 'set_person') {
@@ -134,11 +161,11 @@ export async function transcribe(apiKey: string, wav: Uint8Array, names: string[
   return { text: r.transcript.trim(), language: r.language_code ?? '' }
 }
 
-export async function understand(apiKey: string, said: string, promises: Commitment[], showing: string | null, earlier: Turn[] = []): Promise<Command> {
+export async function understand(apiKey: string, said: string, promises: Commitment[], showing: string | null, earlier: Turn[] = [], over = false): Promise<Command> {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   // A reply is sometimes cut off or malformed. It is short, so asking again is quick.
   for (let attempt = 0; ; attempt++) {
-    const content = await ask(client, said, promises, earlier, attempt)
+    const content = await ask(client, said, promises, earlier, attempt, over)
     try {
       return parseCommand(content, said, promises, showing)
     } catch (e) {
@@ -147,12 +174,12 @@ export async function understand(apiKey: string, said: string, promises: Commitm
   }
 }
 
-async function ask(client: SarvamAIClient, said: string, promises: Commitment[], earlier: Turn[], attempt: number): Promise<string> {
+async function ask(client: SarvamAIClient, said: string, promises: Commitment[], earlier: Turn[], attempt: number, over: boolean): Promise<string> {
   const res = await client.chat.completionsV2(
     {
       model: 'sarvam-105b-conversations',
       messages: [
-        { role: 'system', content: PROMPT },
+        { role: 'system', content: over ? PROMPT + OVER : PROMPT },
         {
           role: 'user',
           content: JSON.stringify({
@@ -164,7 +191,7 @@ async function ask(client: SarvamAIClient, said: string, promises: Commitment[],
       ],
       temperature: attempt * 0.3,
       max_tokens: 160,
-      response_format: { type: 'json_schema', json_schema: { name: 'command', strict: true, schema } }
+      response_format: { type: 'json_schema', json_schema: { name: 'command', strict: true, schema: over ? overSchema : schema } }
     },
     { timeoutInSeconds: 15, maxRetries: 1 }
   )
@@ -260,12 +287,16 @@ async function readTask(apiKey: string, said: string, earlier: string[], needsNo
 
 /** One task as a spoken sentence, such as `You have to send invoice to Priya by 6:00 pm tomorrow.` */
 export function taskLine(c: SpokenTask, now = new Date()): string {
+  const late = c.dueAt !== null && new Date(c.dueAt) < now
+  return `You have to ${taskFor(c)}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
+}
+
+/** The task and its person, such as `send invoice to Priya`. */
+function taskFor(c: SpokenTask): string {
   const task = c.action.charAt(0).toLowerCase() + c.action.slice(1)
   // "Send it to Priya", but "prepare it for Priya".
   const word = /^(send|share|give|mail|email|forward|submit|show|return)\b/.test(task) ? 'to' : 'for'
-  const who = c.person && !task.toLowerCase().includes(c.person.toLowerCase()) ? ` ${word} ${c.person}` : ''
-  const late = c.dueAt !== null && new Date(c.dueAt) < now
-  return `You have to ${task}${who}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
+  return c.person && !task.toLowerCase().includes(c.person.toLowerCase()) ? `${task} ${word} ${c.person}` : task
 }
 
 /** More than three tasks at once are hard to remember by ear. */
@@ -280,6 +311,91 @@ export function pendingLine(promises: Commitment[], now = new Date(), from = 0):
     : `You have ${promises.length === 1 ? 'one pending promise' : `${promises.length} pending promises`}.`
   return `${start} ${items.join(' ')}${left > 0 ? ` There ${left === 1 ? 'is 1 more' : `are ${left} more`}. Do you want to hear ${left === 1 ? 'it' : 'them'}?` : ''}`
 }
+
+/** Finds the promise Saathi was reading out, from how far it had spoken. -1 when it had not reached one. */
+export function heardItem(english: string, actions: string[], cut: number): number {
+  const text = english.toLowerCase()
+  let from = 0
+  let last = -1
+  actions.forEach((a, i) => {
+    const at = text.indexOf(a.toLowerCase(), from)
+    if (at < 0) return
+    from = at + a.length
+    if (at / text.length <= cut) last = i
+  })
+  return last
+}
+
+/** "Ruko", "wait", "ek minute": the user wants silence, not an answer. */
+export const onlyStop = (said: string): boolean =>
+  /^(?:(?:ok|okay|are|arre|arey|hey|saathi|haan|nahi|no|please|bas|achha|accha) )*(?:ruk|ruko|rukiye|rukna|ruk jao|ruk ja|wait|stop|pause|hold on|(?:ek|one|a|just a) (?:minute|min|second|sec)|bas|chup|suno|listen)(?: (?:ruko|wait|stop|bas|please|na|ji|saathi|karo|ek minute|a minute|a second))*$/.test(plain(said))
+
+const NODS = new Set('ok okay okey k haan han ha haa ji hmm hm hmmm mm mhm uh huh ah oh achha accha acha theek thik hai sahi right yes yeah yep ya yup sure cool great good nice wow perfect got it i see know understand understood have main maine mai samajh samjh samjha samjhi gaya gayi aa liya bhai yaar na bolo boliye bol aage continue go on ahead sun raha rahi hoon hu hun alright fine so'.split(' '))
+
+/** "Okay, okay, samajh gaya": the user is listening, not interrupting. */
+export const isNod = (said: string): boolean => {
+  const words = plain(said).split(' ').filter(Boolean)
+  return words.length > 0 && words.length <= 14 && words.every((w) => NODS.has(w))
+}
+
+/** True when the microphone only caught Saathi's own sentence from the speaker. */
+export function isEcho(said: string, reply: string): boolean {
+  const words = plain(said).split(' ').filter(Boolean)
+  const own = new Set(plain(reply).split(' '))
+  return words.length >= 4 && words.filter((w) => own.has(w)).length / words.length >= 0.85
+}
+
+/** Asks which promise an email is for, and names them. Null when the person has no open promise. */
+export function whichEmail(said: string, promises: Commitment[]): string | null {
+  const text = ` ${plain(said)} `
+  const theirs = promises.filter((c) => c.direction === 'mine' && c.person && text.includes(` ${plain(c.person)} `))
+  if (!theirs.length) return null
+  const tasks = theirs.slice(0, LIST_SIZE).map((c) => c.action.charAt(0).toLowerCase() + c.action.slice(1))
+  return `Which promise to ${theirs[0]!.person} is the email for? ${tasks.length > 1 ? `${tasks.slice(0, -1).join(', ')} or ${tasks.at(-1)}` : tasks[0]}?`
+}
+
+/** The promises a question about time is about: the ones the user names, or the ones just read out, or all. */
+export function timesFor(said: string, promises: Commitment[], justRead: string[]): Commitment[] {
+  if (/\b(?:no|without|any) (?:deadline|time|date)|(?:deadline|time|date) nahi/.test(plain(said))) return promises.filter((c) => c.direction === 'mine' && !c.dueAt)
+  const heard = new Set(plain(said).split(' '))
+  const named = promises.filter((c) => plain(c.person).split(' ').some((w) => w.length > 2 && heard.has(w)))
+  if (named.length) return named
+  const one = mentioned(said, promises)
+  if (one) return promises.filter((c) => c.id === one)
+  const read = promises.filter((c) => justRead.includes(c.id))
+  return read.length ? read : promises.filter((c) => c.direction === 'mine')
+}
+
+/** Says only when each promise is due and how much time is left, and which ones have no deadline. */
+export function timesLine(promises: Commitment[], now = new Date()): string {
+  if (!promises.length) return 'You have no pending promises.'
+  const dated = promises.filter((c) => c.dueAt).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!))
+  const lines = dated.slice(0, 5).map((c) => {
+    const minutes = Math.round((new Date(c.dueAt!).getTime() - now.getTime()) / 60_000)
+    if (minutes < 0) return `You had to ${taskFor(c)}. ${spokenLate(c.dueAt!, now)}`
+    const left = minutes < 90 ? minutesText(Math.max(1, minutes)) : minutes < 36 * 60 ? minutesText(Math.round(minutes / 60) * 60) : `${Math.round(minutes / 1440)} days`
+    const due = spokenDue(c.dueAt, now)
+    return `${due.charAt(0).toUpperCase()}${due.slice(1)}, you have to ${taskFor(c)}. You have about ${left} left.`
+  })
+  if (dated.length > 5) lines.push(`${dated.length - 5} more have later deadlines.`)
+  const open = promises.filter((c) => !c.dueAt)
+  for (const c of open.slice(0, 3)) lines.push(`You have not set a time to ${taskFor(c)}.`)
+  if (open.length > 3) lines.push(`${open.length - 3} more have no time.`)
+  if (open.length === 1) lines.push('When do you want to finish it?')
+  return lines.join(' ')
+}
+
+/** "Dusra wala", "the last one": points at a promise in the order it was read out. */
+export function pointedAt(said: string, justRead: string[]): string | null {
+  const text = plain(said)
+  // "Sabse pehle kya karu?" is not about the first one in the list.
+  const word = /(?:^| )(pehl[aie]|pahl[aie]|first|1st|du?sr[aie]|doosr[aie]|second|2nd|tees?r[aie]|tisr[aie]|third|3rd|chauth[aie]|fourth|4th|aa?khri|last) (?:wal[aie]|one|promise|task|ka|ki|ko)(?: |$)/.exec(text)?.[1]
+  if (!word) return null
+  const place = /^(?:p|f(?!o)|1)/.test(word) ? 0 : /^(?:d|s|2)/.test(word) ? 1 : /^(?:t|3)/.test(word) ? 2 : /^(?:c|fo|4)/.test(word) ? 3 : justRead.length - 1
+  return justRead[place] ?? null
+}
+
+export const HELP = 'I am Saathi. I remember your promises and remind you on time. You can ask what is pending, tell me a new task, or say that one is done. I can also write the email for you, and I send it only after you click Send.'
 
 /** Says which promise to do first: anything late, then the nearest deadline. */
 export function nextLine(promises: Commitment[], now = new Date()): { text: string; id: string | null } {
@@ -369,9 +485,15 @@ export async function findPromises(apiKey: string, question: string, promises: C
     try {
       const f = Filter.parse(JSON.parse(res.choices[0]?.message.content ?? ''))
       // "Aaj" has only one meaning. Other dates must at least be real.
-      const today = / (?:aaj|today) /.test(` ${plain(question)} `)
-      const date = today ? localDateTime(now).slice(0, 10) : parseDue(f.date, '12:00')?.slice(0, 10) ?? ''
-      return search(promises, { ...f, date }, now)
+      const asked = ` ${plain(question)} `
+      const today = / (?:aaj|today) /.test(asked)
+      // "Kal" also means yesterday, but open promises are asked about for tomorrow.
+      const tomorrow = / (?:kal|tomorrow) /.test(asked) && !/ (?:tha|thi|the|yesterday) /.test(asked)
+      const date = today || tomorrow ? localDateTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (today ? 0 : 1))).slice(0, 10) : parseDue(f.date, '12:00')?.slice(0, 10) ?? ''
+      // A person counts only if the user named them, or said "usko" after talking about them.
+      const named = plain(f.person).split(' ').some((w) => w.length > 2 && asked.includes(` ${w} `))
+      const pronoun = / (?:usko|uske|uska|uski|use|unko|unke|unka|isko|iske|him|her|his|them|their|he|she|they) /.test(asked)
+      return search(promises, { ...f, person: named || pronoun ? f.person : '', date }, now)
     } catch (e) {
       if (attempt === 2) throw e
     }

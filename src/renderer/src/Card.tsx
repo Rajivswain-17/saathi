@@ -1,5 +1,6 @@
 import { Companion, Icon } from './Companions'
 import { Drafted, Mail, SentProof, Working } from './Mail'
+import { Signal } from './Signal'
 import { TalkStrip } from './Talk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardState, Found as FoundDraft, Reminder } from '../../core/types'
@@ -16,28 +17,6 @@ export function Card() {
     }
     void window.saathi.cardState().then(show)
     return window.saathi.onCard(show)
-  }, [])
-
-  useEffect(() => {
-    let sound: HTMLAudioElement | null = null
-    const stop = (): void => {
-      sound?.pause()
-      sound = null
-    }
-    const offSpeak = window.saathi.onSpeak((wav) => {
-      stop()
-      sound = new Audio(`data:audio/wav;base64,${wav}`)
-      sound.onended = () => window.saathi.speechEnded()
-      sound.play().catch((e: unknown) => console.error('Could not play the reminder', e))
-    })
-    const offQuiet = window.saathi.onQuiet(stop)
-    const offHush = window.saathi.onHush(stop)
-    return () => {
-      stop()
-      offSpeak()
-      offQuiet()
-      offHush()
-    }
   }, [])
 
   useEffect(() => {
@@ -84,6 +63,7 @@ export function Card() {
     <main className="card">
       <header>
         <b><Companion role={note || state.phase === 'sent' ? 'verify' : state.phase === 'email' || state.phase === 'working' ? 'prepare' : state.phase === 'remind' ? 'remind' : state.phase === 'voice' ? 'listen' : 'remember'} />Saathi</b>
+        <Signal />
         <button className="x" aria-label="Close" onClick={() => void window.saathi.closeCard()}>×</button>
       </header>
       <section ref={panel} aria-live="polite">

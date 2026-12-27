@@ -1,0 +1,30 @@
+import { expect, it } from 'vitest'
+import { pendingLine, pointedAt, understand } from '../src/core/voice'
+import type { Commitment } from '../src/core/types'
+
+const key = process.env.SARVAM_API_KEY ?? ''
+const make = (id: string, action: string, person: string, dueAt: string | null): Commitment => ({ id, direction: 'mine', action, person, dueAt, quote: '', context: '', source: 'slack', app: '', place: '', proof: null, draft: null, status: 'pending', createdAt: '2026-12-26T04:00:00Z' })
+const list = [make('a', 'Send budget sheet', 'Bapuni', '2027-01-04T18:00'), make('b', 'Call Priya', 'Priya', '2027-01-05T11:00'), make('c', 'Send resume', 'Bapuni', null)]
+const earlier = [{ heard: 'What all promises are left?', reply: pendingLine(list) }]
+
+/** What people say after hearing their list. */
+const SAY: [string, string][] = [
+  ['Okay, tell the timing of each one.', 'times'], ['Sabka time batao.', 'times'], ['Inki deadline kya hai?', 'times'], ['Kitna time bacha hai?', 'times'], ['Sabu ra samaya kuha.', 'times'],
+  ['Pehla wala kisko bhejna hai?', 'about a'], ['Dusra wala ho gaya.', 'done b'], ['The last one is done.', 'done c'], ['Teesra wala kal tak kar do.', 'set_time c'], ['Pehle wale ke liye mail banao.', 'write_email a'],
+  ['Kitne promises baaki hain?', 'list'], ['Phir se bolo.', 'repeat'], ['What did you say?', 'repeat'], ['Kal ke liye kya hai?', 'ask'], ['Sabse pehle kya karu?', 'next'],
+  ['Resume wala hata do.', 'remove c'], ['Delete the resume one.', 'remove c'], ['Resume bhej diya.', 'done c'], ['What can you do?', 'help'], ['Thank you.', 'close']
+]
+
+it('understands follow-up questions', async () => {
+  let ok = 0
+  await Promise.all(SAY.map(async ([said, want], i) => {
+    await new Promise((r) => setTimeout(r, i * 900))
+    const pointed = list.find((c) => c.id === pointedAt(said, ['a', 'b', 'c']))
+    const c = await understand(key, said, pointed ? [pointed] : list, pointed?.id ?? null, earlier)
+    const got = 'id' in c && c.id ? `${c.intent} ${c.id}` : c.intent
+    if (got === want) ok++
+    else console.log(`talk FAIL ${said} ${got}, not ${want}`)
+  }))
+  console.log(`talk: ${ok}/${SAY.length} correct`)
+  expect(ok).toBeGreaterThanOrEqual(SAY.length - 2)
+}, 55_000)

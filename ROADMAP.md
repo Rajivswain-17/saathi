@@ -1,6 +1,6 @@
 # Saathi roadmap
 
-**We are here: Phase 3. Interruption and faster answers are built on `feature/faster-replies` and need a test on the Windows laptop. Next: discuss reading other apps automatically (27 Dec, morning).**
+**We are here: Phase 3, step 3.10. Interruption and faster answers work on the Windows laptop. Next: discuss reading other apps automatically.**
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 7 of 11 |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 9 of 11 |
 | 4. Polish | 28 Dec | Reliable and good-looking | 1 of 6 |
 | 5. Show | 28-29 Dec | Installer, live page, README, video | 0 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
@@ -44,8 +44,8 @@
 - ✅ 3.5 Approve the exact email before it is sent, or keep it in Gmail drafts
 - ✅ 3.6 Send it, then check Gmail's Sent folder
 - ✅ 3.7 Show live steps with Cancel
-- 🟡 3.8 Interrupt Saathi while it speaks
-- 🟡 3.9 Faster answers: the voice starts with the first sentence
+- ✅ 3.8 Interrupt Saathi while it speaks. "Okay, okay" and background voices do not stop it
+- ✅ 3.9 Faster answers, internet signal bars, and answers to follow-up questions
 - ⬜ 3.10 Read chats automatically in more apps, like Slack (to discuss, see below)
 - ⬜ 3.11 Auto-done: after a message like "bhej diya", Saathi asks "Is this done?"
 - ⬜ If there is time: write a follow-up email to someone who owes you something

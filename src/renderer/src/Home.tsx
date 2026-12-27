@@ -2,6 +2,7 @@ import { Companion, DeleteAction, Greeting, Icon, TaskIcon } from './Companions'
 import { useCallback, useEffect, useState } from 'react'
 import type { Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
 import { MailSettings } from './Mail'
+import { Signal } from './Signal'
 import { due, madeIn } from '../../core/format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Settings'] as const
@@ -47,7 +48,7 @@ export function Home() {
 
   return (
     <main className="home">
-      <header><Companion role="listen" />Saathi</header>
+      <header><Companion role="listen" />Saathi<Signal /></header>
       {tab !== 'Settings' && <Greeting items={items} names={info?.names ?? ''} />}
       <nav aria-label="Sections">
         {TABS.map((t) => (
@@ -174,7 +175,7 @@ function Settings({ info, onSaved }: { info: Info | null; onSaved: () => Promise
       </section>
       <section>
         <h2>Your data</h2>
-        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+        <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
       </section>
     </div>
   )
@@ -200,6 +201,8 @@ const VOICE: [VoiceMode, string][] = [
   ['off', 'Never, show the card only']
 ]
 
+const sec = (ms: number): string => `${(Math.max(0, ms) / 1000).toFixed(1)} s`
+
 function Reminders({ info }: { info: Info }) {
   const [message, setMessage] = useState('')
   const test = async (): Promise<void> => {
@@ -220,8 +223,11 @@ function Reminders({ info }: { info: Info }) {
       <fieldset className="chats">
         <legend>Answer by voice</legend>
         <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen for 8 seconds after Saathi speaks</label>
+        <label><input type="checkbox" disabled={!info.autoListen} checked={info.interrupt && info.autoListen} onChange={() => void window.saathi.setInterrupt(!info.interrupt)} />Let me interrupt Saathi while it speaks</label>
+        {info.interrupt && info.autoListen && <p>The microphone is then also open while Saathi answers. That sound stays on this computer until you, or somebody close to you, talks.</p>}
       </fieldset>
       <p>{info.talkShortcut ? `To talk at any time, press ${info.talkShortcut}. The microphone is off the rest of the time.` : 'Other apps use every talk shortcut. Use “Talk to Saathi” from the icon near the clock.'}</p>
+      {info.speed && <p>Last answer started after <b>{sec(info.speed.heard)}</b>: your words {sec(info.speed.words)}, understanding {sec(info.speed.understood - info.speed.words)}, making the voice {sec(info.speed.voice - info.speed.understood)}, starting the sound {sec(info.speed.heard - info.speed.voice)}.</p>}
       <div className="links">
         <button onClick={() => void test()}>Hear a sample</button>
         <button onClick={() => void window.saathi.mute(!info.muted)}>{info.muted ? 'Turn reminders on' : 'Mute reminders today'}</button>

@@ -217,3 +217,12 @@ article .reminder-buttons { margin-top: 10px; }
 @keyframes fresh { from { background: var(--yellow); box-shadow: 0 0 0 3px var(--coral); } }
 .side > .draft { width: fit-content; margin: 3px 0 0 auto; padding: 1px 9px; border-radius: 99px; background: var(--yellow); color: var(--ink, inherit); font-weight: 600; }
 .links.voice { justify-content: center; padding-bottom: 14px; }
+
+/* Connection to Sarvam. The number of bars says the same as the colour. */
+.signal { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: #b42318; }
+.signal small { color: inherit; font-weight: 600; font-size: 13px; }
+.signal rect { fill: #181a1f2b; }
+.signal rect.on { fill: currentColor; }
+.signal.level2 { color: #e07b00; }
+.signal.level3 { color: #15803d; }
+.card header .signal { margin-right: 10px; }
