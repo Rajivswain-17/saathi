@@ -14,7 +14,7 @@ Keep the JSON file outside this folder. It must never be committed or shared.
 
 ## In Saathi
 
-1. Open **Settings**, find **Gmail** and click **Connect Gmail**.
+1. Open **Connections**, find **Gmail** and click **Connect Gmail**.
 2. Choose the JSON file.
 3. Sign in on Google's page. Google says the app is not verified. This is normal for your own test app: click **Continue**.
 4. Tick both permissions and click **Continue**.

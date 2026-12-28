@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { localDate } from '../../core/time'
 import type { Commitment } from '../../core/types'
 
@@ -9,7 +9,7 @@ export function Companion({ role }: { role: Role }) {
   return <span aria-hidden="true" className={`plush ${role}`} />
 }
 
-export function Greeting({ items, names }: { items: Commitment[]; names: string }) {
+export function Greeting({ items, names, children }: { items: Commitment[]; names: string; children?: ReactNode }) {
   const now = new Date()
   const time = now.getHours() < 12 ? 'morning' : now.getHours() < 17 ? 'afternoon' : 'evening'
   const name = names.split(',')[0]?.trim().split(/\s+/)[0]
@@ -21,6 +21,7 @@ export function Greeting({ items, names }: { items: Commitment[]; names: string 
         <time dateTime={localDate(now)}>{date}</time>
         <h1>Good {time}{name && `, ${name}`}</h1>
         <p>{count || 'No'} {count === 1 ? 'promise' : 'promises'} due today</p>
+        {children}
       </div>
       <div className="crew" aria-hidden="true">
         {roles.map((role, i) => <span key={role} style={{ animationDelay: `${1 + 1.45 * i}s` }}><Companion role={role} /></span>)}

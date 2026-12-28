@@ -44,6 +44,12 @@ export function spokenDue(value: string | null, now = new Date()): string {
 }
 
 /** Says clearly that a deadline is over. "Kal" alone can mean yesterday or tomorrow. */
+/** "09:00" as "9:00 am". */
+export function clock(time: string): string {
+  const [h, m] = time.split(':').map(Number)
+  return `${h! % 12 || 12}:${String(m).padStart(2, '0')} ${h! < 12 ? 'am' : 'pm'}`
+}
+
 export function spokenLate(value: string, now = new Date()): string {
   const { day, time } = dayAndTime(value, now)
   return `It is late, the deadline was ${day} at ${time}.`

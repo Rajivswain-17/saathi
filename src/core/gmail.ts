@@ -50,7 +50,7 @@ const Tokens = z.object({ access_token: z.string(), expires_in: z.number(), refr
 
 async function tokens(params: Record<string, string>): Promise<z.infer<typeof Tokens>> {
   const res = await fetch(TOKEN, { method: 'POST', body: new URLSearchParams(params), signal: AbortSignal.timeout(20_000) })
-  if (!res.ok) throw new GmailError(res.status < 500 ? 'Gmail needs to be connected again. Open Settings and click Connect Gmail.' : 'Google had a problem. Please try again.', res.status < 500 ? 'login' : 'unknown')
+  if (!res.ok) throw new GmailError(res.status < 500 ? 'Gmail needs to be connected again. Open Connections and click Connect Gmail.' : 'Google had a problem. Please try again.', res.status < 500 ? 'login' : 'unknown')
   return Tokens.parse(await res.json())
 }
 
@@ -178,7 +178,7 @@ export class Gmail {
     const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? null : JSON.stringify(body), signal: AbortSignal.timeout(90_000) })
     const json: unknown = await res.json().catch(() => null)
     if (res.ok || res.status === 404) return { status: res.status, json }
-    if (res.status === 401) throw new GmailError('Gmail needs to be connected again. Open Settings and click Connect Gmail.', 'login')
+    if (res.status === 401) throw new GmailError('Gmail needs to be connected again. Open Connections and click Connect Gmail.', 'login')
     const reason = (json as { error?: { message?: string } } | null)?.error?.message ?? ''
     if (res.status === 403 && /has not been used|disabled/i.test(reason)) throw new GmailError('The Gmail API is not turned on in your Google project. Turn it on and try again.', 'refused')
     // Below 500, Google understood the request and did not do it.

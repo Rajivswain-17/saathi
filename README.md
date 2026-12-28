@@ -16,7 +16,7 @@ Saathi does the whole job:
 
 ## Try it in a few minutes
 
-1. [Run Saathi](#run-it) and paste your Sarvam key in **Settings**. You need nothing else for steps 2 to 4.
+1. [Run Saathi](#run-it) and paste your Sarvam key in **Connections**. You need nothing else for steps 2 to 4.
 2. Select any message, such as *"Haan, kal 11 baje tak client report bhej dunga"*, and press **Ctrl+Shift+Space**. A card shows the task and the time. Click **Remember**.
 3. Press **Ctrl+Alt+M** and ask *"Aaj mera kya pending hai?"* Saathi answers in Hinglish, then listens again.
 4. Say *"Yaad rakhna, kal Priya ko invoice bhejna hai."* It is saved and read back to you.
@@ -63,13 +63,16 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - A quiet card 2 hours before, a spoken one 30 minutes before, and one at the exact deadline
 - Each reminder says who, where and what: *"Aapne aaj Slack par Bapuni ko budget sheet bhejne ka promise kiya tha."*
 - Snooze, mute for today, or answer by voice
+- A morning brief at the time you choose: *"Good morning! Aaj aapke 3 promises hain…"* It comes by itself, once a day
 - Works in the background without a taskbar button. Turn it off and on with one button in Settings
+- Choose your own shortcuts: click one in Settings and press the keys you want
 
 **Talks with you**
 - *"Sabse pehle kya karna chahiye?"* It checks what is late and which deadline is nearest.
 - Talk over it at any time. *"Ruko"* or a real request stops it, and *"ye wala"* means the promise it was reading out. *"Okay, okay"* does not stop it, and it ignores voices much quieter than yours
 - *"Ye kisko bhejna hai?"* It remembers what you were talking about.
 - *"Dono ho gaye."* *"Invoice chhod ke sab ho gaya."* It marks several promises at once, and *"nahi, abhi nahi hua"* opens them all again.
+- *"Kal Priya ko invoice aur Rahul ko resume bhejna hai."* It saves two promises. If it misheard a word, say *"change ratio to resume"*
 - *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
 
 **Finishes the work**
@@ -89,7 +92,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 119 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 143 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -121,11 +124,12 @@ npm run build
 npm start
 ```
 
-Paste your key in **Settings**. Slack and Gmail are optional: see [docs/slack.md](docs/slack.md) and [docs/gmail.md](docs/gmail.md).
+Paste your key in **Connections**. Slack and Gmail are optional: see [docs/slack.md](docs/slack.md) and [docs/gmail.md](docs/gmail.md).
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs with live reload |
+| `npm run installer` | On Windows, makes `dist/Saathi-Setup.exe` |
 | `npm test` | Runs the automatic tests |
 | `npm run typecheck` | Checks the types |
 | `npm run eval` | Runs the checks with the real models. Needs `SARVAM_API_KEY` and uses credits |

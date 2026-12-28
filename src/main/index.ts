@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -12,12 +12,14 @@ import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
-import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
+import { isShortcut, readable } from '../core/shortcut'
+import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
+import { closing, correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
-import { localDate, parseLocal } from '../core/time'
-import type { Background, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
+import { localDate, localDateTime, parseLocal } from '../core/time'
+import type { Background, BriefInfo, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
@@ -41,7 +43,7 @@ let tray: Tray | null = null
 let home: BrowserWindow | null = null
 let card: BrowserWindow | null = null
 let quitting = false
-let shortcutOk = false
+let captureShortcut = ''
 let talkShortcut = ''
 /** True while a spoken reminder should be followed by listening. */
 let listenNext = false
@@ -68,6 +70,8 @@ function showHome(): void {
       width: Math.max(minWidth, Math.min(920, area.width - 32)),
       height: Math.max(minHeight, Math.min(680, area.height - 32)),
       minWidth, minHeight, backgroundColor: '#f7f3ea', title: 'Saathi', icon, show: false, autoHideMenuBar: true, webPreferences })
+    // Alt would open the hidden menu and take the keys away while the user chooses a shortcut.
+    home.removeMenu()
     home.once('ready-to-show', () => home?.show())
     home.on('close', (e) => {
       if (quitting) return
@@ -225,6 +229,8 @@ let lastDone: string[] = []
 let justSaved: string | null = null
 /** The promises Saathi asked about before deleting them, or before marking many as done. */
 let asking: { what: 'remove' | 'done'; ids: string[] } | null = null
+/** The promise Saathi just asked "who is it for?" about. */
+let askedWho: string | null = null
 /** The promises read out last. "Tell the time of each one" is about these. */
 let justRead: string[] = []
 /** The promises Saathi is reading out, so "this one" works when it is interrupted. For the full list, `from` holds the ones read before. */
@@ -241,6 +247,7 @@ function quiet(): void {
   emailAsked = ''
   justRead = []
   asking = null
+  askedWho = null
   lastDone = []
   justSaved = null
   reading = null
@@ -271,7 +278,7 @@ async function say(c: Commitment, thenListen = false): Promise<void> {
   const id = ++speech
   listenNext = false
   const key = loadSecret('sarvam')
-  if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+  if (!key) throw new Error('Add your Sarvam API key in Connections first.')
   const audio = await sayReminder(key, c)
   if (id !== speech) return
   listenNext = thenListen
@@ -452,7 +459,7 @@ async function writeEmail(id: string): Promise<void> {
   placeCard(true)
   try {
     const key = loadSecret('sarvam')
-    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+    if (!key) throw new Error('Add your Sarvam API key in Connections first.')
     const still = (): boolean => at === run
     if (!c.draft) return void (await mail.write(key, c, '', still))
     const problem = await mail.open(c, still)
@@ -497,7 +504,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
   let heard = { text: '', language: '' }
   try {
     const key = loadSecret('sarvam')
-    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+    if (!key) throw new Error('Add your Sarvam API key in Connections first.')
     const pending = store.list().filter((c) => c.status === 'pending')
     const names = pending.map((c) => c.person)
     heard = await (ready?.catch(() => transcribe(key, wav, names)) ?? transcribe(key, wav, names))
@@ -574,19 +581,28 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const pointed = list.find((c) => c.id === pointedAt(heard.text, justRead))
     const savedNow = justSaved
     justSaved = null
-    if (savedNow && nothingMore(heard.text)) {
+    // On a reminder, "done, thank you" is about the promise. In a talk, it ends the talk.
+    const ends = state.phase === 'voice' ? closing(heard.text) : null
+    if (ends === 'sure' || (savedNow && nothingMore(heard.text))) {
       closeCard()
       return null
     }
     const question = asking
     asking = null
     const yes = question !== null && saysYes(heard.text)
+    const who = askedWho && list.some((c) => c.id === askedWho) ? nameOnly(heard.text) : null
+    const whoFor = askedWho
+    askedWho = null
     const near = justRead.some((i) => list.some((c) => c.id === i)) ? justRead : [...shown]
     // "Pehla aur dusra wala" is not about one of them.
     const one = severalMeant(heard.text, list, near) ? undefined : pointed
-    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
+    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : who ? { intent: 'set_person', id: whoFor!, person: who } : asksBrief(heard.text) ? { intent: 'brief' } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
+    if (command.intent === 'which' && ends) {
+      closeCard()
+      return null
+    }
     if (command.intent === 'stop') return waitForUser()
     if (command.intent === 'nod' || (command.intent === 'unclear' && unasked)) return notForMe()
     if (cut !== null) {
@@ -603,20 +619,27 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     switch (command.intent) {
       case 'remember': {
         // The user asked for this directly, so it is saved at once and read back to them.
-        const found = await newTask(key, heard.text, turns.slice(-3).map((t) => t.heard))
+        const tasks = await newTasks(key, heard.text, turns.slice(-3).map((t) => t.heard))
         if (!current()) return null
-        if (!found) {
+        if (!tasks.length) {
           english = 'Sure. Please tell me what you have to do, for whom and when.'
           break
         }
         // Other languages keep their own script, so the reminder is spoken in that language.
         const quote = /^(hi|en)-/.test(heard.language) ? heard.text : (await transcribe(key, wav, [], 'transcribe')).text
         if (!current()) return null
-        const isNew = store.add({ ...found, direction: 'mine', quote: quote.slice(0, 500), context: '', source: 'typed', app: 'Voice', place: '' })
-        const saved = store.list().find((c) => c.status === 'pending' && c.direction === 'mine' && c.action === found.action && c.person === found.person && c.dueAt === found.dueAt)
-        topic = saved?.id ?? null
-        justSaved = found.dueAt ? topic : null
-        english = `${isNew ? 'Okay, I have saved it.' : 'I already have this one.'} ${taskLine(found)}${found.dueAt ? '' : ' When do you want to finish it?'}`
+        const added = tasks.map((t) => store.add({ ...t, direction: 'mine', quote: quote.slice(0, 500), context: '', source: 'typed', app: 'Voice', place: '' }))
+        const saved = tasks.flatMap((t) => store.list().find((c) => c.status === 'pending' && c.direction === 'mine' && c.action === t.action && c.person === t.person && c.dueAt === t.dueAt) ?? [])
+        const [only] = tasks.length === 1 ? tasks : []
+        topic = saved.length === 1 ? saved[0]!.id : null
+        // "Dono" and "pehla wala" then mean the ones just saved.
+        justRead = saved.map((c) => c.id)
+        justSaved = tasks.every((t) => t.dueAt) ? saved.at(-1)?.id ?? null : null
+        const start = only ? (added[0] ? 'Okay, I have saved it.' : 'I already have this one.') : added.some(Boolean) ? `Okay, I have saved ${tasks.length} promises.` : 'I already have these.'
+        // Something to send needs somebody to get it.
+        const noOne = only && only.dueAt && !only.person && /^(?:send|share|give|mail|email|forward)\b/i.test(only.action)
+        if (noOne) askedWho = topic
+        english = `${start} ${tasks.map((t) => taskLine(t)).join(' ')}${only && !only.dueAt ? ' When do you want to finish it?' : noOne ? ' Who is it for?' : ''}`
         break
       }
       case 'close':
@@ -723,17 +746,46 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
           : wrong.length ? `Sorry, my mistake. I have opened it again. ${taskLine(wrong[0]!)}` : 'I have not marked anything as done just now. Which promise do you mean?'
         break
       }
+      case 'brief': {
+        if (/\d|baje|o.?clock|time|samay|setting/i.test(heard.text)) {
+          english = 'You can choose the time of your morning brief in Settings, under Morning brief.'
+          break
+        }
+        const today = brief(store.list(), firstName())
+        english = today.text
+        reading = { english, items: today.items, from: null }
+        justRead = today.items.map((c) => c.id)
+        topic = today.items.length === 1 ? today.items[0]!.id : null
+        break
+      }
       case 'repeat':
         english = before.said || 'I have not said anything yet.'
         break
       case 'help':
         english = HELP
         break
+      case 'change': {
+        const next = await correction(key, heard.text, about!)
+        if (!current()) return null
+        if (!next) {
+          english = `Sorry, I did not get the correction. ${taskLine(about!)} What should it be?`
+          break
+        }
+        if (!store.update(command.id, { ...next, dueAt: about!.dueAt })) {
+          english = 'You already have the same promise.'
+          break
+        }
+        dropReminder(command.id)
+        if (!next.person) askedWho = command.id
+        english = `Okay, I have changed it. ${taskLine({ ...about!, ...next })}${next.person ? '' : ' Who is it for?'}`
+        break
+      }
       case 'about':
-        english = `${englishLine(about!)}${about!.dueAt ? '' : ' It has no deadline. When do you want to finish it?'}`
+        if (!about!.person && about!.direction === 'mine') askedWho = command.id
+        english = `${englishLine(about!)}${!about!.person && about!.direction === 'mine' ? ' Who is it for?' : about!.dueAt ? '' : ' It has no deadline. When do you want to finish it?'}`
         break
       case 'set_time': {
-        const dueAt = await spokenTime(key, heard.text)
+        const dueAt = movedTo(heard.text, await spokenTime(key, heard.text), about!.dueAt)
         if (!current()) return null
         if (!dueAt) english = 'Sorry, I did not get the time. Please say the day and time again.'
         else if (!store.update(command.id, { action: about!.action, person: about!.person, dueAt })) english = 'You already have the same promise for that time.'
@@ -745,7 +797,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       }
       case 'set_person':
         english = store.update(command.id, { action: about!.action, person: command.person, dueAt: about!.dueAt })
-          ? `Okay. I have noted that it is for ${command.person}.`
+          ? `Okay. I have noted that it is for ${command.person}. ${taskLine({ ...about!, person: command.person })}`
           : 'You already have the same promise for that person.'
         break
       case 'write_email': {
@@ -789,9 +841,59 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
   }
 }
 
+const briefSettings = (): BriefSettings => ({ on: store.setting('brief.on') === '1', time: store.setting('brief.time') ?? '09:00', weekdays: store.setting('brief.days') === 'weekdays' })
+const briefInfo = (): BriefInfo => {
+  const s = briefSettings()
+  return { ...s, next: localDateTime(nextBrief(s, store.setting('brief.last'), new Date())).slice(0, 16) }
+}
+const firstName = (): string => myNames().find((n) => n.trim())?.trim().split(/\s+/)[0] ?? ''
+
+/** After a start or a sleep, the internet and the sound need a moment. */
+let awakeAt = Date.now()
+let lastCheck = Date.now()
+/** Nobody would hear a brief at the lock screen, or in an empty room. It waits until the user is back. */
+const userIsHere = (): boolean => powerMonitor.getSystemIdleState(300) === 'active' || powerMonitor.getSystemIdleState(300) === 'unknown'
+
+/** Speaks the brief and then listens, so "the first one is done" works right after it. */
+async function giveBrief(): Promise<void> {
+  const now = new Date()
+  store.setSetting('brief.last', localDate(now))
+  const { text, items } = brief(store.list(), firstName(), now)
+  run++
+  quiet()
+  setCard({ phase: 'voice', text: '' })
+  placeCard(false)
+  talking = true
+  const id = ++speech
+  const at = run
+  turnId++
+  const current = (): boolean => id === speech && at === run && card?.isVisible() === true
+  reading = { english: text, items, from: null }
+  justRead = items.map((c) => c.id)
+  topic = items.length === 1 ? items[0]!.id : null
+  changed()
+  const key = loadSecret('sarvam')
+  if (key && voice() !== 'off') {
+    const said = await answer(key, text, { text: '', language: lastLanguage }, current)
+    if (said?.reply) showTurn(said)
+    return
+  }
+  // Without a voice, the card stays long enough to be read. The microphone stays closed.
+  spoken = text
+  turns.push({ heard: '', reply: text })
+  showTurn({ id: turnId, heard: '', reply: key ? await sayReply(key, text, { text: '', language: lastLanguage }, false).text.catch(() => text) : text })
+  if (current()) closeWhenIdle()
+}
+
 function checkReminders(): void {
+  if (Date.now() - lastCheck > 60_000) awakeAt = Date.now()
+  lastCheck = Date.now()
   if (!isOn()) return
   if (muted()) return
+  if (!talking && cardFree() && Date.now() - awakeAt > 15_000 && briefDue(briefSettings(), store.setting('brief.last'), new Date()) && userIsHere()) {
+    void giveBrief().catch((e: unknown) => console.error('Brief failed:', friendlyError(e)))
+    return
+  }
   const more = state.phase === 'remind' && card?.isVisible() === true
   // A found promise that nobody is touching goes back in the queue. Typing and talking are never interrupted.
   const untouched = state.phase === 'found' && !card?.isFocused() && state.drafts.every((d) => d.source === 'slack')
@@ -857,8 +959,29 @@ const background = (): Background => ({
 function setShortcuts(): void {
   globalShortcut.unregisterAll()
   if (!isOn()) return
-  shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
-  talkShortcut = TALK_SHORTCUTS.find((s) => globalShortcut.register(s, talk)) ?? ''
+  // The user's own choice comes first. If another app has taken it, the usual one still works.
+  const first = (wanted: string | null, usual: string[], act: () => void): string =>
+    [...(wanted ? [wanted] : []), ...usual].find((s) => !globalShortcut.isRegistered(s) && globalShortcut.register(s, act)) ?? ''
+  captureShortcut = first(store.setting('key.capture'), [SHORTCUT], onShortcut)
+  talkShortcut = first(store.setting('key.talk'), TALK_SHORTCUTS, talk)
+}
+
+/** Tries the new shortcut at once, and keeps the old one if it cannot be used. */
+function setShortcut(which: 'talk' | 'capture', wanted: string | null): { ok: boolean; message: string } {
+  const name = `key.${which}`
+  const old = store.setting(name)
+  if (wanted && !isShortcut(wanted)) return { ok: false, message: 'That one cannot be used. Try another.' }
+  if (wanted && isOn() && wanted === (which === 'talk' ? captureShortcut : talkShortcut)) return { ok: false, message: 'Saathi already uses that one for something else.' }
+  store.setSetting(name, wanted)
+  setShortcuts()
+  const now = which === 'talk' ? talkShortcut : captureShortcut
+  const ok = !isOn() || (wanted ? now === wanted : now !== '')
+  if (!ok) {
+    store.setSetting(name, old)
+    setShortcuts()
+  }
+  changed()
+  return ok ? { ok, message: wanted ? `Saved. Press ${readable(wanted)} in any app.` : `Back to ${readable(now)}.` } : { ok, message: 'Another app is already using that one. Try another.' }
 }
 
 function setTray(): void {
@@ -930,7 +1053,7 @@ function buildMenu(): void {
 /** Looks for new promises and, separately, for finished ones. */
 async function find(text: string, now?: Date, partner = '', fresh?: number): Promise<Reading> {
   const key = loadSecret('sarvam')
-  if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+  if (!key) throw new Error('Add your Sarvam API key in Connections first.')
   const [drafts, done] = await Promise.all([
     extract(text, sarvamComplete(key), now, myNames()),
     // New promises matter more, so a problem here must not stop them.
@@ -1092,18 +1215,39 @@ function registerIpc(): void {
     }
   })
   handle('set-background', (name, on) => setBackground(z.enum(['on', 'quiet', 'tray', 'login']).parse(name), z.boolean().parse(on)))
+  handle('set-welcome', (on) => {
+    store.setSetting('welcome', z.boolean().parse(on) ? 'show' : 'done')
+    changed()
+  })
+  handle('get-key', () => shell.openExternal('https://indus.sarvam.ai'))
+  handle('set-brief', (value) => {
+    const change = z.object({ on: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), weekdays: z.boolean() }).partial().parse(value)
+    const next = { ...briefSettings(), ...change }
+    const now = new Date()
+    store.setSetting('brief.on', next.on ? '1' : null)
+    store.setSetting('brief.time', next.time)
+    store.setSetting('brief.days', next.weekdays ? 'weekdays' : null)
+    store.setSetting('brief.last', passedToday(next, now) ? localDate(now) : null)
+    changed()
+  })
+  handle('hear-brief', () => {
+    if (isOn() && !mail.sending) void giveBrief().catch((e: unknown) => console.error('Brief failed:', friendlyError(e)))
+  })
+  handle('pick-shortcut', (on) => (z.boolean().parse(on) ? globalShortcut.unregisterAll() : setShortcuts()))
+  handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
     try {
       await sarvamComplete(key.data)('Reply with an empty items list.', '{"text":"hello"}')
       saveSecret('sarvam', key.data)
+      changed()
       return { ok: true, message: 'Key works and is saved.' }
     } catch (e) {
-      return { ok: false, message: friendlyError(e) }
+      return { ok: false, message: friendlyError(e).replace('Check it in Connections.', 'Check it and paste it again.') }
     }
   })
   const Text = z.object({ to: z.string().max(254), subject: z.string().max(200), body: z.string().max(10_000) })
@@ -1160,6 +1304,8 @@ else {
   void app.whenReady().then(() => {
     app.setAppUserModelId('app.saathi.desktop')
     store = new Store(join(app.getPath('userData'), 'saathi.sqlite'))
+    // Somebody who already uses Saathi does not need the setup steps.
+    if (!store.setting('welcome')) store.setSetting('welcome', loadSecret('sarvam') || store.list().length ? 'done' : 'show')
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     mail = new MailService(store, (next) => setCard(next), () => myNames().find((n) => n.trim())?.trim() ?? '', changed)
     registerIpc()
@@ -1177,7 +1323,7 @@ else {
     const byWindows = process.argv.includes('--hidden')
     if (loadSecret('sarvam') === '' || !(byWindows || background().quiet)) showHome()
     else if (!byWindows && Notification.isSupported()) {
-      const note = new Notification({ title: isOn() ? 'Saathi is running' : 'Saathi is off', body: isOn() && talkShortcut ? `Press ${talkShortcut.replace('Control', 'Ctrl')} to talk.` : 'Click here to open it.', icon, silent: true })
+      const note = new Notification({ title: isOn() ? 'Saathi is running' : 'Saathi is off', body: isOn() && talkShortcut ? `Press ${readable(talkShortcut)} to talk.` : 'Click here to open it.', icon, silent: true })
       note.on('click', showHome)
       note.show()
     }
