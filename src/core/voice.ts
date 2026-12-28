@@ -27,6 +27,8 @@ export type Command =
   | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'change' | 'set_time' | 'remove'; id: string }
   /** `id` is null for an email that is not about a saved promise. */
   | { intent: 'write_email'; id: string | null }
+  | { intent: 'write_reminder'; id: string }
+  | { intent: 'which_reminder'; ids: string[] }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
   | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'undo' | 'repeat' | 'help' | 'brief' | 'close' | 'unclear' | 'nod' | 'stop' }
@@ -269,7 +271,49 @@ export const asksForAll = (said: string): boolean => {
   return PROMISES.test(text) && (!saysMore(said) || (/ (?:mere|mera|meri|my|sab|saare|sabhi|all) /.test(text) && !/ (?:more|rest|others?|else|next) /.test(text)))
 }
 
+/** An instruction to remind someone else must name them. Never infer them from the card
+ * on screen, a matching file, or a model's suggested promise number. */
+export function reminderCommand(said: string, promises: Commitment[], choices: string[] = []): Command | null {
+  const text = plain(said)
+  const request = text.replace(/^(?:saathi |please |can you |could you )+/, '')
+  const personal = /^(?:mujhe|mujko|mujhko|mere ko|mujhe bhi) (?:yaad|yad) dila(?:o|na|na hai| dena) ki |^remind me to /.test(request)
+  if (personal) return { intent: 'remember' }
+  const name = /^remind (.+?)(?: about | to | of | regarding |$)/.exec(request)?.[1]
+    ?? /^(.+?) ko (?:yaad|yad) dila(?:o|na| do| dena)(?: |$)/.exec(request)?.[1]
+  const waiting = promises.filter((c) => c.direction === 'waiting' && c.status === 'pending')
+  if (name) {
+    if (/^(?:me|myself|mujhe|mujh|mere|mujhko)(?: |$)/.test(name)) return null
+    const matches = waiting.filter((c) => plain(c.person) === name)
+    if (matches.length === 1) {
+      // A generic "file" can be an invoice, but "the budget sheet" cannot be an invoice.
+      const item = matches[0]!
+      const things = request.replace(name, '').split(' ').filter((w) => THINGS.has(w) && !['file', 'files', 'mail', 'email'].includes(w))
+      const saved = plain(item.action).split(' ')
+      if (things.some((w) => !saved.includes(w))) return { intent: 'which_reminder', ids: [] }
+      return { intent: 'write_reminder', id: item.id }
+    }
+    return { intent: 'which_reminder', ids: matches.map((c) => c.id) }
+  }
+  // A short answer to the previous question can only select one of the offered items.
+  if (!choices.length || text.split(' ').length > 5 || / (?:done|delete|gaya|diya|mail|email|remind|yaad|cancel|bye) /.test(' ' + text + ' ')) return null
+  const offered = waiting.filter((c) => choices.includes(c.id))
+  const number = /^(?:number )?(\d+)$/.exec(text)?.[1]
+  const id = number ? choices[Number(number) - 1] : pointedAt(`${text} one`, choices) ?? mentioned(text, offered)
+  return id && offered.some((c) => c.id === id) ? { intent: 'write_reminder', id } : null
+}
+
+export function reminderQuestion(items: Commitment[]): string {
+  if (!items.length) return 'I could not find a matching open promise. Please check Waiting for.'
+  const choices = items.map((c, i) => {
+    const sameTask = items.some((other) => other.id !== c.id && plain(other.action) === plain(c.action))
+    return `${i + 1}. ${c.action}${sameTask ? ', ' + due(c.dueAt).text : ''}`
+  })
+  return `Which promise from ${items[0]!.person} should I follow up on? ${choices.join('. ')}?`
+}
+
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null, near: string[] = []): Command {
+  const reminder = reminderCommand(said, promises)
+  if (reminder) return reminder
   const r = Reply.parse(JSON.parse(content))
   // "It is not ratio, that is resume" corrects the task. A resume is nobody's name.
   if (r.intent === 'set_person' && isThing(r.person)) r.intent = 'change'
@@ -325,10 +369,12 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if (r.intent !== 'set_person') id = mentioned(said, promises) ?? id
   // "Priya ma'am ke liye mail banao" may have nothing to do with a saved promise.
   if (r.intent === 'write_email') {
-    // But "Bapuni ke liye", right after talking about a promise to Bapuni, means that promise.
-    const now = promises.find((c) => c.id === showing)
+    // Ordinary mail fulfils my own promise. Only an explicit follow-up can pick a waiting item.
+    const mine = promises.filter((c) => c.direction === 'mine')
+    const now = mine.find((c) => c.id === showing)
     const other = named && ` ${plain(said)} `.includes(` ${words} `) && !(now && ` ${plain(`${now.person} ${now.action}`)} `.includes(` ${words} `))
-    return { intent: 'write_email', id: id ?? (other ? null : showing) }
+    const selected = mine.some((c) => c.id === id) ? id : null
+    return { intent: 'write_email', id: mentioned(said, mine) ?? selected ?? (other ? null : now?.id ?? null) }
   }
   // A question can still be answered by looking through all promises. An action needs one clear promise.
   if (!id) return { intent: r.intent === 'about' ? 'ask' : 'which' }

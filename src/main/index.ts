@@ -14,7 +14,7 @@ import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
 import { isShortcut, readable } from '../core/shortcut'
 import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
-import { closing, correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
+import { closing, correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, reminderCommand, reminderQuestion, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
@@ -223,6 +223,8 @@ let topic: string | null = null
 let listed: string[] = []
 /** The request that made Saathi ask "which promise is the email for?". The next sentence may answer it. */
 let emailAsked = ''
+/** Only these waiting items can answer a follow-up email question. */
+let reminderChoices: string[] = []
 /** The promises that were marked as done last, in case it was a mistake. */
 let lastDone: string[] = []
 /** The promise that was saved by the last sentence. "Done" then means "nothing more to add". */
@@ -245,6 +247,7 @@ function quiet(): void {
   topic = null
   listed = []
   emailAsked = ''
+  reminderChoices = []
   justRead = []
   asking = null
   askedWho = null
@@ -429,9 +432,13 @@ async function changeEmail(key: string, said: string, current: () => boolean): P
       if (!wish.address) return 'I did not hear the email address clearly. Please type it in the first box.'
       mail.setAddress(wish.address)
       return 'I have put in the new address. Please check every letter before you click Send.'
-    case 'save_draft':
-      return (await mail.saveDraft()) ? 'I have saved the email in your Gmail drafts. It is not sent. I will keep reminding you until you send it.' : 'I could not save the draft. The reason is on the screen.'
+    case 'save_draft': {
+      const followUp = mail.isFollowUp
+      if (!(await mail.saveDraft())) return 'I could not save the draft. The reason is on the screen.'
+      return followUp ? 'The reminder is in your Gmail drafts. It is not sent. The promise stays open.' : 'I have saved the email in your Gmail drafts. It is not sent. I will keep reminding you until you send it.'
+    }
     case 'attach':
+      if (mail.isFollowUp) return 'Reminder emails cannot include attachments.'
       return (await mail.attach(key, wish.file, wish.resume, current)) ? 'I have attached the file. Please check that it is the right one.' : 'I could not find that file in your folders.'
     case 'remove_file':
       mail.choose(null)
@@ -459,7 +466,7 @@ async function writeEmail(id: string): Promise<void> {
   placeCard(true)
   try {
     const key = loadSecret('sarvam')
-    if (!key) throw new Error('Add your Sarvam API key in Connections first.')
+    if (!key && c.direction === 'mine' && !c.draft) throw new Error('Add your Sarvam API key in Connections first.')
     const still = (): boolean => at === run
     if (!c.draft) return void (await mail.write(key, c, '', still))
     const problem = await mail.open(c, still)
@@ -484,7 +491,9 @@ async function sendEmail(t: Parameters<MailService['send']>[0]): Promise<void> {
   const key = loadSecret('sarvam')
   if (key && voice() !== 'off') {
     const id = speech
-    const text = sent.ok ? `Done. I have sent the email${sent.person ? ` to ${sent.person}` : ''}, and I checked it in Gmail.` : 'The email is sent, but I could not check everything. Please look in your Sent folder.'
+    const text = !sent.ok ? 'The email is sent, but I could not check everything. Please look in your Sent folder.'
+      : sent.followUp ? 'I checked the reminder in Gmail. The promise stays open in Waiting for.'
+      : `Done. I have sent the email${sent.person ? ` to ${sent.person}` : ''}, and I checked it in Gmail.`
     void sayParts(sayReply(key, text, { text: '', language: 'hi-IN' }).parts, () => false, () => id === speech && at === run)
   }
   if (sent.ok) setTimeout(() => at === run && state.phase === 'sent' && closeCard(), 15_000)
@@ -510,10 +519,10 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     heard = await (ready?.catch(() => transcribe(key, wav, names)) ?? transcribe(key, wav, names))
     const words = sinceFinished()
     if (!current()) return null
-    const before = { topic, listed, emailAsked, said: spoken }
+    const before = { topic, listed, emailAsked, reminderChoices, said: spoken }
     /** Nothing was meant for Saathi, so it speaks on as if nothing had happened. */
     const goOn = (): VoiceAnswer => {
-      ;({ topic, listed, emailAsked } = before)
+      ;({ topic, listed, emailAsked, reminderChoices } = before)
       listenNext = autoListen()
       return { id: turn, heard: '', reply: '', resume: true }
     }
@@ -574,9 +583,11 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     // Reminders on screen come first, then the user's own promises by deadline.
     const shown = new Set(state.phase === 'remind' ? state.items.map((r) => r.id) : [])
     const list = [...pending.filter((c) => shown.has(c.id)), ...pending.filter((c) => !shown.has(c.id))].slice(0, 30)
+    const reminder = reminderCommand(heard.text, pending, reminderChoices)
+    reminderChoices = []
     const asked = emailAsked
     emailAsked = ''
-    const answered = asked ? mentioned(heard.text, list) : null
+    const answered = asked && !reminder ? mentioned(heard.text, list.filter((c) => c.direction === 'mine')) : null
     // "Dusra wala" leaves only one promise it can be about.
     const pointed = list.find((c) => c.id === pointedAt(heard.text, justRead))
     const savedNow = justSaved
@@ -596,7 +607,13 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const near = justRead.some((i) => list.some((c) => c.id === i)) ? justRead : [...shown]
     // "Pehla aur dusra wala" is not about one of them.
     const one = severalMeant(heard.text, list, near) ? undefined : pointed
-    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : who ? { intent: 'set_person', id: whoFor!, person: who } : asksBrief(heard.text) ? { intent: 'brief' } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
+    let command: Command
+    if (reminder) command = reminder
+    else if (yes) command = { intent: 'many', what: question.what, ids: question.ids, minutes: 0 }
+    else if (who) command = { intent: 'set_person', id: whoFor!, person: who }
+    else if (asksBrief(heard.text)) command = { intent: 'brief' }
+    else if (answered) command = { intent: 'write_email', id: answered }
+    else command = await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
     if (command.intent === 'which' && ends) {
@@ -613,7 +630,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     reading = null
 
     let english = ''
-    const about = 'id' in command && command.id ? list.find((c) => c.id === command.id) : undefined
+    const about = 'id' in command && command.id ? pending.find((c) => c.id === command.id) : undefined
     const task = about?.action ?? ''
     if (about) topic = about.id
     switch (command.intent) {
@@ -800,7 +817,18 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
           ? `Okay. I have noted that it is for ${command.person}. ${taskLine({ ...about!, person: command.person })}`
           : 'You already have the same promise for that person.'
         break
+      case 'which_reminder': {
+        const options = pending.filter((c) => command.ids.includes(c.id))
+        reminderChoices = options.map((c) => c.id)
+        english = reminderQuestion(options)
+        break
+      }
+      case 'write_reminder':
       case 'write_email': {
+        if (command.intent === 'write_reminder' && about?.direction !== 'waiting') {
+          english = 'Please check Waiting for. I could not find that promise.'
+          break
+        }
         const said = answered ? `${asked} ${heard.text}` : heard.text
         at = ++run
         // A promise has one draft. Writing a second one would leave two in Gmail.

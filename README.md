@@ -75,6 +75,12 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - *"Kal Priya ko invoice aur Rahul ko resume bhejna hai."* It saves two promises. If it misheard a word, say *"change ratio to resume"*
 - *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
 
+**Follows up on what others promised**
+- In **Waiting for**, click **Write reminder** on an overdue promise. Or say *"Remind Bapuni about the file"* or *"Bapuni ko yaad dilao ki file bhejni hai"*. If Bapuni has two open promises, Saathi asks which one.
+- Check the short email, add an address if needed, and edit it or choose **Save draft**. Reopen it from **Waiting for**. Saathi uses the saved task and deadline, leaves the date out if there is none, and never attaches your files.
+- Only **Send** sends the email. Once Saathi checks the message in Gmail Sent, the row shows **Reminder sent** with the date. The promise stays open until you mark it done.
+- For a reminder to yourself, say *"Mujhe yaad dilao ki Bapuni ko file bhejni hai."*
+
 **Finishes the work**
 - Finds the file in folders you allow, and writes the email, formal or informal
 - *"Thoda chhota karo."* It changes the email while you watch
@@ -92,7 +98,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 143 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 164 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|

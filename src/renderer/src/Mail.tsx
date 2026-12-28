@@ -29,7 +29,7 @@ export function Mail({ mail }: { mail: MailView }) {
   }
   return (
     <>
-      <h1>Check your email</h1>
+      <h1>{mail.followUp ? 'Check your reminder' : 'Check your email'}</h1>
       <div className="mail">
         <label className={mail.changed === 'to' ? 'fresh' : undefined}>To{mail.person && ` ${mail.person}`}
           <input type="email" value={t.to} autoFocus={!mail.to} placeholder={mail.person ? `${mail.person}’s email address` : 'Email address'} maxLength={254} onChange={(e) => change({ to: e.target.value })} />
@@ -52,7 +52,7 @@ export function Mail({ mail }: { mail: MailView }) {
         <small>{mail.from ? `From ${mail.from}` : 'Gmail is not connected yet. Open Connections to connect it.'}</small>
       </div>
       <div className="acts">
-        <button className="go" onClick={() => void window.saathi.mailSend({ ...t, rev: mail.rev })}>Send</button>
+        <button className="go" disabled={!t.to.trim() || !t.subject.trim() || !t.body.trim()} onClick={() => void window.saathi.mailSend({ ...t, rev: mail.rev })}>Send</button>
         <button onClick={() => void window.saathi.mailDraft({ ...t, rev: mail.rev })}>Save draft</button>
       </div>
       <div className="links voice"><button onClick={() => void window.saathi.talk()}>Change by voice</button></div>
@@ -68,7 +68,7 @@ export function Drafted({ state }: { state: Of<'drafted'> }) {
       <ul className="steps">
         {state.checks.map((c) => <li key={c.label} className={c.ok ? 'done' : 'todo'}>{c.label}</li>)}
       </ul>
-      <p>It is not sent. The promise stays open, and you can open the draft from My promises.</p>
+      <p>It is not sent. The promise stays open, and you can open the draft from {state.followUp ? 'Waiting for' : 'My promises'}.</p>
       <div className="acts"><button className="go" onClick={() => void window.saathi.closeCard()}>Close</button></div>
     </>
   )
@@ -82,6 +82,7 @@ export function SentProof({ state }: { state: Of<'sent'> }) {
       <ul className="steps">
         {state.checks.map((c) => <li key={c.label} className={c.ok ? 'done' : 'failed'}>{c.label}</li>)}
       </ul>
+      {state.ok && state.followUp && <p>Reminder sent. The promise stays open in Waiting for.</p>}
       {!state.ok && <p>The email left your Gmail, but not everything could be confirmed. The promise stays open. Please look in your Sent folder.</p>}
       <div className="acts"><button className="go" onClick={() => void window.saathi.closeCard()}>Close</button></div>
     </>

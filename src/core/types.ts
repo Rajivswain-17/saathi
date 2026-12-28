@@ -44,6 +44,8 @@ export interface SavedDraft extends MailText {
 export interface Commitment extends Found {
   id: string
   proof: Proof | null
+  /** Last verified follow-up on a waiting promise, independent of completion. */
+  reminderSentAt?: string | null
   draft: SavedDraft | null
   status: Status
   createdAt: string
@@ -77,6 +79,7 @@ export interface MailText {
 export interface MailView extends MailText {
   /** Goes up with every change, so only the version on screen can be sent. */
   rev: number
+  followUp: boolean
   person: string
   file: { id: number; name: string; size: number } | null
   choices: { id: number; name: string; changed: number }[]
@@ -98,10 +101,10 @@ export interface MailInfo {
 export type CardState =
   | { phase: 'working'; text: string; title: string; steps: Step[]; canCancel: boolean }
   | { phase: 'email'; text: string; mail: MailView }
-  | { phase: 'sent'; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
+  | { phase: 'sent'; followUp: boolean; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
   /** Somebody wrote that a task is finished. Only the user's click closes the promise. */
   | { phase: 'finished'; text: string; mine: boolean; quote: string; items: Commitment[] }
-  | { phase: 'drafted'; text: string; checks: { label: string; ok: boolean }[] }
+  | { phase: 'drafted'; followUp: boolean; text: string; checks: { label: string; ok: boolean }[] }
   /** Opened by the talk shortcut, with nothing else on screen. */
   | { phase: 'voice'; text: string }
   | { phase: 'remind'; text: string; items: Reminder[] }

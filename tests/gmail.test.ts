@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { lstatSync, readFileSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -131,7 +131,16 @@ describe('finding files', () => {
     writeFileSync(join(ok, 'sheet music.pdf'), 'c')
     writeFileSync(join(ok, 'budget sheet.exe'), 'd')
     writeFileSync(join(secret, 'budget sheet private.pdf'), 'e')
-    symlinkSync(secret, join(ok, 'link'))
+    const link = join(ok, 'link')
+    try {
+      symlinkSync(secret, link, 'dir')
+    } catch (e) {
+      // Windows without Developer Mode can still make a real directory junction.
+      if (process.platform !== 'win32' || (e as NodeJS.ErrnoException).code !== 'EPERM') throw e
+      symlinkSync(secret, link, 'junction')
+    }
+    expect(lstatSync(link).isSymbolicLink()).toBe(true)
+    expect(readFileSync(join(link, 'budget sheet private.pdf'), 'utf8')).toBe('e')
     utimesSync(join(ok, 'BudgetSheet_old.xlsx'), 1000, 1000)
     expect((await findFiles([ok], 'budget sheet')).map((f) => f.name)).toEqual(['Budget Sheet Dec.pdf', 'BudgetSheet_old.xlsx'])
     expect(await findFiles([ok], 'the latest file')).toEqual([])

@@ -1,6 +1,8 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
 import { mostlySaid, plain } from './extract'
+import { clock } from './format'
+import { parseLocal } from './time'
 import type { Commitment } from './types'
 
 /** Asks Sarvam for a small structured answer, and asks again if the answer is broken. */
@@ -25,6 +27,25 @@ async function ask<T>(apiKey: string, name: string, system: string, user: unknow
     } catch (e) {
       if (attempt === 2) throw e
     }
+  }
+}
+
+/** Use an absolute deadline so the reminder stays accurate even if saved for later. */
+export function followUpText(c: Pick<Commitment, 'action' | 'person' | 'dueAt'>, sender: string): Written {
+  const line = (value: string): string => value.replace(/\s+/g, ' ').trim()
+  const task = line(c.action).replace(/[.!?]+$/, '')
+  const person = line(c.person)
+  const from = line(sender)
+  const deadline = c.dueAt && parseLocal(c.dueAt)
+  const when = deadline
+    ? ` by ${new Date(deadline).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} at ${clock(deadline.slice(11))}`
+    : ''
+  const action = task
+    .replace(/^(Send|Share|Submit|Call|Review|Prepare|Pay|Return|Finish|Confirm|Provide|Email)\b/, (v) => v.toLowerCase())
+    .replace(/^(send|share|submit|review|return|email|provide) (file|invoice|report|budget sheet|proposal|contract|document)$/i, '$1 the $2')
+  return {
+    subject: `Following up: ${task}`.slice(0, 200),
+    body: `Hi${person ? ' ' + person : ''},\n\nJust checking in on your plan to ${action}${when}. Could you share an update when you have a moment?\n\nThanks${from ? ',\n' + from : '!'}`
   }
 }
 
