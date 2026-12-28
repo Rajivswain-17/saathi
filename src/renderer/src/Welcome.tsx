@@ -14,7 +14,7 @@ export function Welcome({ info, items }: { info: Info; items: Commitment[] }) {
     <main className="home welcome">
       <header><Companion role="listen" />Saathi<button className="skip" onClick={close}>Skip setup</button></header>
       <div className="scroll">
-        <ol className="steps" aria-label="Setup steps">
+        <ol className="stages" aria-label="Setup steps">
           {STEPS.map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined} className={i < step ? 'past' : undefined}>{s}</li>)}
         </ol>
         {step === 0 && <Connect hasKey={info.hasKey} next={() => setStep(1)} />}
