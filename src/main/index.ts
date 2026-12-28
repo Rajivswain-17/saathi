@@ -15,7 +15,7 @@ import type { Language, SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { Background, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -637,8 +637,9 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       case 'more': {
         const mine = pending.filter((c) => c.direction === 'mine')
         const from = command.intent === 'more' && listed < mine.length ? listed : 0
-        if (command.intent === 'more' && listed > 0 && listed >= mine.length) {
-          english = 'That was all. You have no other pending promises.'
+        // Said once, and only to "what else?". Any other question after the last promise gets the list again.
+        if (command.intent === 'more' && listed > 0 && listed >= mine.length && saysMore(heard.text) && before.said !== THAT_WAS_ALL) {
+          english = THAT_WAS_ALL
           break
         }
         english = pendingLine(mine, new Date(), from)
@@ -867,6 +868,8 @@ function setBackground(name: keyof Background, on: boolean): void {
   setTray()
   changed()
 }
+
+const THAT_WAS_ALL = 'That was all. You have no other pending promises.'
 
 function pauseSlack(on: boolean): void {
   slack.pause(on)

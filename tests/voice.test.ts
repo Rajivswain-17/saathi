@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, saysMore, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -256,5 +256,17 @@ describe('ending a talk', () => {
   it('knows "done" right after saving means nothing more to add', () => {
     expect(['Done.', 'Okay done', 'Bas itna hi', "That's all, thanks", 'Okay, ho gaya'].map(nothingMore)).toEqual([true, true, true, true, true])
     expect(['Invoice done', 'Ye wala ho gaya', 'Kal tak done karna hai', 'Ek aur add karo'].map(nothingMore)).toEqual([false, false, false, false])
+  })
+})
+
+describe('asking for the list again', () => {
+  it('reads the whole list, even when the model says "more"', () => {
+    for (const said of ['Mere kya kya promises hain batao mujhe.', 'Matlab kya kya pending promises hain, mujhe batao thoda.', 'Mere kitne promises baaki hain batao', 'Tell me my promises'])
+      expect([said, parseCommand(say('more'), said, [A, B], null).intent]).toEqual([said, 'list'])
+    expect(parseCommand(say('more'), 'Aur promises batao', [A, B], null)).toEqual({ intent: 'more' })
+  })
+  it('knows which words really ask for more', () => {
+    expect(['Aur kya hai?', 'Baaki do batao', 'What else?', 'The rest please'].map(saysMore)).toEqual([true, true, true, true])
+    expect(['Kya hai thoda bataoge mujhe?', 'Are kya hai vo to batao pehle.', 'Kya baaki hai?'].map(saysMore)).toEqual([false, false, false])
   })
 })
