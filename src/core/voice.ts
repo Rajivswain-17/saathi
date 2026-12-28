@@ -30,6 +30,8 @@ export type Command =
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
   | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'undo' | 'repeat' | 'help' | 'close' | 'unclear' | 'nod' | 'stop' }
+  /** "Dono ho gaye", "sab delete karo": one thing for several promises. */
+  | { intent: 'many'; what: 'done' | 'snooze' | 'snooze_tomorrow' | 'remove'; ids: string[]; minutes: number }
   /** The user wants something done, but it is not clear to which promise. */
   | { intent: 'which' }
 
@@ -101,6 +103,56 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
   return hits.length === 1 ? hits[0]!.id : null
 }
 
+const BOTH = / (?:dono|donon|donno|dono ko|both|duita|duiti|duto|dutoi|donhi|banne|rendum|randum|rendu|eradu) /
+const THREE = / (?:teeno|teenon|tino|tinon|all three) /
+const ALL = / (?:sab|sabhi|sabko|saare|sare|saari|sari|all|everything|every|sabu|sob|shob|sagle|sagla|badha|ellam|anni|ella) /
+const THESE = / (?:ye|yeh|in|inn|these|those|wo|woh) /
+const EXCEPT = / (?:except|but|chhod|chod|chhodkar|chodkar|chhodke|chodke|siwa|siwaye|alawa|lekin|magar) /
+const NOT_YET = / (?:nahi|nahin|nhi|not|never|didn t|haven t|baaki|baki|pending hai|remaining|left) /
+const PLACE: [RegExp, number][] = [[/^(?:pehl|pahl|first)/, 0], [/^(?:d|second)/, 1], [/^(?:t)/, 2]]
+
+/**
+ * The promises meant by "dono", "sab", "photo aur invoice" or "invoice chhod ke sab". Null when the sentence is about
+ * one promise, and empty when it is about several but not clear which. `near` are the ones read out or shown last.
+ */
+export function severalMeant(said: string, promises: Commitment[], near: string[], done = true): Commitment[] | null {
+  const text = ` ${plain(said)} `
+  const close = near.flatMap((id) => promises.find((c) => c.id === id) ?? [])
+  const order = / (pehl[aie]|pahl[aie]|first|du?sr[aie]|doosr[aie]|second)(?: wal[aie])? (?:aur|and|or) (du?sr[aie]|doosr[aie]|second|tees?r[aie]|tisr[aie]|third)(?: |$)/.exec(text)
+  if (order) {
+    const found = [order[1]!, order[2]!].flatMap((w) => promises.find((c) => c.id === near[PLACE.find(([r]) => r.test(w))![1]]) ?? [])
+    return found.length === 2 && !(done && NOT_YET.test(text)) ? found : []
+  }
+  const tokens = text.trim().split(' ')
+  const own = promises.map((c) => new Set(plain(c.action).split(' ').filter((w) => w.length > 2 && !VERBS.has(w) && !plain(c.person).split(' ').includes(w))))
+  const nameOf = (w: string): number => (own.filter((o) => o.has(w)).length === 1 ? own.findIndex((o) => o.has(w)) : -1)
+  const named = [...new Set(tokens.map(nameOf).filter((i) => i >= 0))].map((i) => promises[i]!)
+  const left = EXCEPT.test(text) || (done && NOT_YET.test(text))
+  const both = BOTH.test(text)
+  const group = both || THREE.test(text) || ALL.test(text)
+  if (!group) {
+    if (named.length < 2) return null
+    // Only "photo aur invoice". In "invoice ho gaya aur photo kal bhejunga" the two are not the same.
+    const at = tokens.flatMap((w, i) => (nameOf(w) >= 0 ? [i] : []))
+    const between = tokens.slice(at[0], at.at(-1)! + 1).every((w) => nameOf(w) >= 0 || /^(?:aur|and|or|bhi|the|wal[aie]|ko|ka|ki|my|mera|meri)$/.test(w))
+    return between && !left ? named : []
+  }
+  const people = promises.filter((c) => c.person && plain(c.person).split(' ').some((w) => w.length > 2 && tokens.includes(w)))
+  const mine = promises.filter((c) => c.direction === 'mine')
+  // "Bapuni ke sab ho gaye" is about Bapuni only, and "Bapuni ko chhod ke sab" is about everybody else.
+  const pool = people.length && !left ? people : mine
+  const nearby = close.filter((c) => !people.length || left || people.includes(c))
+  const exactly = (n: number): Commitment[] => (nearby.length === n ? nearby : pool.length === n || pool.length === 1 ? pool : [])
+  const base = both ? exactly(2) : THREE.test(text) ? exactly(3) : THESE.test(text) && nearby.length > 1 ? nearby : pool
+  if (left) {
+    const out = named.length ? named : people
+    return out.length ? base.filter((c) => !out.includes(c)) : []
+  }
+  if (named.length > 1) return named
+  // "Photos sab bhej diye" is about the photos.
+  return named.length === 1 ? null : base
+}
+
 /**
  * The model says what to do. Which promise it applies to is decided here: a promise is chosen only by
  * words the user really said, and otherwise it is the one reminder on screen.
@@ -109,20 +161,35 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
 export const saysMore = (said: string): boolean =>
   / (?:aur|more|rest|others?|else|next|(?:baaki|baki|remaining)(?! (?:hai|hain|h|he|hei) )) /.test(` ${plain(said)} `)
 
-export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null): Command {
+const PROMISES = / (?:promises?|pending|tasks?|kaam|list) /
+/** True for "mere kya kya promises hain?": a question for all of them, even with "aur" in front. */
+export const asksForAll = (said: string): boolean => {
+  const text = ` ${plain(said)} `
+  return PROMISES.test(text) && (!saysMore(said) || (/ (?:mere|mera|meri|my|sab|saare|sabhi|all) /.test(text) && !/ (?:more|rest|others?|else|next) /.test(text)))
+}
+
+export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null, near: string[] = []): Command {
   const r = Reply.parse(JSON.parse(content))
   // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
-  if (isGoodbye(said) && !mentioned(said, promises)) return { intent: 'close' }
+  if (isGoodbye(said) && !mentioned(said, promises) && !(r.intent === 'done' && BOTH.test(` ${plain(said)} `))) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.
-  if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && saysMore(said)) return { intent: 'more' }
+  if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && saysMore(said) && !asksForAll(said)) return { intent: 'more' }
   // "Mere kya kya promises hain?" asks for the whole list, also right after hearing it.
-  if (r.intent === 'more' && !saysMore(said) && / (?:promises?|pending|tasks?|kaam|list) /.test(` ${plain(said)} `)) return { intent: 'list' }
+  if (r.intent === 'more' && asksForAll(said)) return { intent: 'list' }
   // "Invoice kab tak bhejna hai?" is about one promise, so its details are the answer.
   const one = mentioned(said, promises)
-  if (r.intent === 'ask' && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
+  if ((r.intent === 'ask' || r.intent === 'times') && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
+  // "Monday ko kya karna hai?" asks which promises, not when.
+  if (r.intent === 'times' && / kya (?:kya )?(?:karna|bhejna|dena) /.test(` ${plain(said)} `) && !/ (?:kab|when|time|deadline|samay) /.test(` ${plain(said)} `)) return { intent: 'ask' }
   // "Aaj mera kya pending hai?" means everything, not only what is due today.
   if (r.intent === 'ask' && /kya (?:kya )?pending/.test(plain(said))) return { intent: 'list' }
   if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'times' || r.intent === 'repeat' || r.intent === 'undo' || r.intent === 'help' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear' || r.intent === 'nod' || r.intent === 'stop') return { intent: r.intent }
+  if (r.intent === 'done' || r.intent === 'snooze' || r.intent === 'snooze_tomorrow' || r.intent === 'remove') {
+    const several = severalMeant(said, promises, near, r.intent === 'done')
+    if (several?.length === 0) return { intent: 'which' }
+    if (several?.length === 1 && r.intent !== 'snooze') return { intent: r.intent, id: several[0]!.id }
+    if (several) return { intent: 'many', what: r.intent, ids: several.map((c) => c.id), minutes: r.minutes > 0 ? Math.min(r.minutes, 7 * 24 * 60) : 10 }
+  }
   const words = plain(r.named)
   // In "wo Amit ke liye hai", Amit is the answer and not the promise being looked for.
   const isAnswer = r.intent === 'set_person' && ` ${words} `.includes(` ${plain(r.person)} `)
@@ -170,13 +237,13 @@ export async function transcribe(apiKey: string, wav: Uint8Array, names: string[
   return { text: r.transcript.trim(), language: r.language_code ?? '' }
 }
 
-export async function understand(apiKey: string, said: string, promises: Commitment[], showing: string | null, earlier: Turn[] = [], over = false): Promise<Command> {
+export async function understand(apiKey: string, said: string, promises: Commitment[], showing: string | null, earlier: Turn[] = [], over = false, near: string[] = []): Promise<Command> {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   // A reply is sometimes cut off or malformed. It is short, so asking again is quick.
   for (let attempt = 0; ; attempt++) {
     const content = await ask(client, said, promises, earlier, attempt, over)
     try {
-      return parseCommand(content, said, promises, showing)
+      return parseCommand(content, said, promises, showing, near)
     } catch (e) {
       if (attempt === 2) throw e
     }
@@ -249,10 +316,17 @@ export interface SpokenTask {
 }
 
 /** Keeps only details the user really said. Returns null when there is no task. */
+const TASK_VERBS: Record<string, string> = { bhej: 'send', likh: 'write', bana: 'make', dikha: 'show', de: 'give' }
+/** The model sometimes answers "Resume bhejna". Every other sentence is built on "Send resume". */
+export const inEnglish = (action: string): string => {
+  const m = /^(.+?) (bhej|likh|bana|dikha|de)n[aie](?: h(?:ai|ain))?$/i.exec(action)
+  return m ? `${TASK_VERBS[m[2]!.toLowerCase()]} ${m[1]!.charAt(0).toLowerCase()}${m[1]!.slice(1)}` : action
+}
+
 export function parseTask(content: string, said: string, earlier: string[], needsNoTask = false): SpokenTask | null {
   const t = Task.parse(JSON.parse(content))
   const all = [...earlier, said].join(' ')
-  const action = t.action.trim().slice(0, 200)
+  const action = inEnglish(t.action.trim()).slice(0, 200)
   if (!action && !needsNoTask) return null
   const person = t.person.trim().slice(0, 80)
   return {
@@ -353,12 +427,19 @@ export const onlyStop = (said: string): boolean =>
 
 const NODS = new Set('ok okay okey k haan han ha haa ji hmm hm hmmm mm mhm uh huh ah oh achha accha acha theek thik hai sahi right yes yeah yep ya yup sure cool great good nice wow perfect got it i see know understand understood have main maine mai samajh samjh samjha samjhi gaya gayi aa liya bhai yaar na bolo boliye bol aage continue go on ahead sun raha rahi hoon hu hun alright fine so'.split(' '))
 
+const YES_WORDS = new Set('delete remove hata hatao hatado kar karo kardo do de dono donon both all sab sabko ko them it these in inn inko isko ye yeh done mark as complete please ji'.split(' '))
+/** The answer to "do you want me to delete it?", such as "haan, delete kar do". "Na" is a no. */
+export const saysYes = (said: string): boolean => {
+  const words = plain(said).split(' ').filter(Boolean)
+  return words.length > 0 && words.length <= 10 && words[0] !== 'na' && words.every((w) => NODS.has(w) || YES_WORDS.has(w))
+}
+
 /** "Okay, bye, done", "chalo tata": the user ends the talk. */
 export const isGoodbye = (said: string): boolean => / (?:bye|byebye|goodbye|good night|alvida|tata|ta ta|see you|chalta hu|chalta hoon|chalti hu|chalti hoon|phir milte hai|phir milte hain) /.test(` ${plain(said)} `) && plain(said).split(' ').length <= 10
 
 /** "Done", "that's all", right after something was saved: nothing more to add. */
 export const nothingMore = (said: string): boolean =>
-  /^(?:(?:ok|okay|haan|yes|no|nahi|bas|thik|theek|hai|thanks|thank you|great|accha|achha) )*(?:done|bas|bas itna hi|itna hi|that s all|thats all|that s it|thats it|nothing|kuch nahi|ho gaya|ho gya)(?: (?:hai|thanks|thank you|bas|saathi|for now|abhi))*$/.test(plain(said))
+  /^(?:(?:ok|okay|haan|yes|no|nahi|bas|thik|theek|hai|thanks|thank you|great|accha|achha) )*(?:done|all done|bas|bas itna hi|itna hi|that s all|thats all|that s it|thats it|nothing|kuch nahi|ho gaya|ho gya)(?: (?:hai|thanks|thank you|bas|saathi|for now|abhi))*$/.test(plain(said))
 
 /** "Okay, okay, samajh gaya": the user is listening, not interrupting. */
 export const isNod = (said: string): boolean => {

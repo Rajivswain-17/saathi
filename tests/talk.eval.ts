@@ -44,3 +44,21 @@ it('reads the list again when asked again', async () => {
   console.log(`again: ${ok}/${AGAIN.length} correct`)
   expect(ok).toBeGreaterThanOrEqual(AGAIN.length - 1)
 }, 55_000)
+
+const MANY: [string, string][] = [
+  ['Okay, ye donon pending promises completed hai, so in donon ko done kar do.', 'done ab'], ['Sab completed hain mere promises.', 'done abc'], ['Both are done.', 'done ab'],
+  ['Budget sheet aur resume dono bhej diye.', 'done ac'], ['Resume chhod ke sab ho gaya.', 'done ab'], ['Dono delete kar do.', 'remove ab'], ['Dono ke liye ek ghante baad yaad dilana.', 'snooze ab'], ['Duita jaka hoi gala.', 'done ab']
+]
+
+it('understands several promises at once', async () => {
+  let ok = 0
+  await Promise.all(MANY.map(async ([said, want], i) => {
+    await new Promise((r) => setTimeout(r, i * 1200))
+    const c = await understand(key, said, list, null, earlier, false, ['a', 'b'])
+    const got = c.intent === 'many' ? `${c.what} ${[...c.ids].sort().join('')}` : c.intent
+    if (got === want) ok++
+    else console.log(`many FAIL ${said} ${JSON.stringify(c)}, not ${want}`)
+  }))
+  console.log(`many: ${ok}/${MANY.length} correct`)
+  expect(ok).toBeGreaterThanOrEqual(MANY.length - 1)
+}, 55_000)

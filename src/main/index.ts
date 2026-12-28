@@ -15,7 +15,7 @@ import type { Language, SpokenPart } from '../core/speech'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
-import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
+import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
 import { localDate, parseLocal } from '../core/time'
 import type { Background, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
@@ -215,20 +215,20 @@ let turns: Turn[] = []
 /** True from opening the microphone until nobody answers any more. */
 let talking = false
 let topic: string | null = null
-/** How many pending promises were read out so far. */
-let listed = 0
+/** The pending promises that were read out so far. */
+let listed: string[] = []
 /** The request that made Saathi ask "which promise is the email for?". The next sentence may answer it. */
 let emailAsked = ''
-/** The promise that was marked as done in this talk, in case it was a mistake. */
-let lastDone: string | null = null
+/** The promises that were marked as done last, in case it was a mistake. */
+let lastDone: string[] = []
 /** The promise that was saved by the last sentence. "Done" then means "nothing more to add". */
 let justSaved: string | null = null
-/** The promise Saathi asked about before deleting it. */
-let deleting: string | null = null
+/** The promises Saathi asked about before deleting them, or before marking many as done. */
+let asking: { what: 'remove' | 'done'; ids: string[] } | null = null
 /** The promises read out last. "Tell the time of each one" is about these. */
 let justRead: string[] = []
-/** The promises Saathi is reading out, so "this one" works when it is interrupted. `from` is set for the full list. */
-let reading: { english: string; items: Commitment[]; from: number | null } | null = null
+/** The promises Saathi is reading out, so "this one" works when it is interrupted. For the full list, `from` holds the ones read before. */
+let reading: { english: string; items: Commitment[]; from: string[] | null } | null = null
 
 function quiet(): void {
   speech++
@@ -237,11 +237,11 @@ function quiet(): void {
   talking = false
   turns = []
   topic = null
-  listed = 0
+  listed = []
   emailAsked = ''
   justRead = []
-  deleting = null
-  lastDone = null
+  asking = null
+  lastDone = []
   justSaved = null
   reading = null
   card?.webContents.send('quiet')
@@ -532,7 +532,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       const at = reading ? heardItem(reading.english, reading.items.map((c) => c.action), cut) : -1
       if (reading && at >= 0) {
         topic = reading.items[at]!.id
-        if (reading.from !== null) listed = reading.from + at + 1
+        if (reading.from !== null) listed = [...reading.from, ...reading.items.slice(0, at + 1).map((c) => c.id)]
       }
       if (onlyStop(heard.text)) return waitForUser()
     }
@@ -578,10 +578,13 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       closeCard()
       return null
     }
-    const toDelete = deleting
-    deleting = null
-    const yes = toDelete !== null && isNod(heard.text)
-    const command: Command = yes ? { intent: 'remove', id: toDelete } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, pointed ? [pointed] : list, pointed?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion)
+    const question = asking
+    asking = null
+    const yes = question !== null && saysYes(heard.text)
+    const near = justRead.some((i) => list.some((c) => c.id === i)) ? justRead : [...shown]
+    // "Pehla aur dusra wala" is not about one of them.
+    const one = severalMeant(heard.text, list, near) ? undefined : pointed
+    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
     if (command.intent === 'stop') return waitForUser()
@@ -621,7 +624,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         return null
       case 'done':
         store.setStatus(command.id, 'done')
-        lastDone = command.id
+        lastDone = [command.id]
         english = `Great! I have marked the task to ${task.charAt(0).toLowerCase()}${task.slice(1)} as done.`
         dropReminder(command.id)
         break
@@ -636,16 +639,18 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       case 'list':
       case 'more': {
         const mine = pending.filter((c) => c.direction === 'mine')
-        const from = command.intent === 'more' && listed < mine.length ? listed : 0
+        const unheard = mine.findIndex((c) => !listed.includes(c.id))
+        const from = command.intent === 'more' ? Math.max(0, unheard) : 0
         // Said once, and only to "what else?". Any other question after the last promise gets the list again.
-        if (command.intent === 'more' && listed > 0 && listed >= mine.length && saysMore(heard.text) && before.said !== THAT_WAS_ALL) {
+        if (command.intent === 'more' && listed.length > 0 && unheard < 0 && saysMore(heard.text) && !/promise|pending/i.test(heard.text) && before.said !== THAT_WAS_ALL) {
           english = THAT_WAS_ALL
           break
         }
         english = pendingLine(mine, new Date(), from)
-        listed = Math.min(mine.length, from + LIST_SIZE)
-        reading = { english, items: mine.slice(from, listed), from }
+        const already = from ? listed : []
+        reading = { english, items: mine.slice(from, from + LIST_SIZE), from: already }
         justRead = reading.items.map((c) => c.id)
+        listed = [...already, ...justRead]
         // "Send it to whom?" after hearing about one promise means that promise.
         topic = mine.length === 1 ? mine[0]!.id : null
         break
@@ -677,22 +682,45 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         break
       }
       case 'remove':
-        if (command.id === toDelete) {
-          store.remove(command.id)
-          dropReminder(command.id)
-          topic = null
-          english = `Okay, I have deleted it. ${taskLeft()}`
-        } else {
-          deleting = command.id
-          english = `Do you want me to delete the promise to ${task.charAt(0).toLowerCase()}${task.slice(1)}?`
-        }
+        asking = { what: 'remove', ids: [command.id] }
+        english = `Do you want me to delete the promise to ${task.charAt(0).toLowerCase()}${task.slice(1)}?`
         break
+      case 'many': {
+        // Something may have changed since Saathi asked.
+        const items = pending.filter((c) => command.ids.includes(c.id))
+        const names = namesLine(items)
+        const all = items.length === 1 ? 'it' : 'them'
+        topic = null
+        if (!items.length) {
+          english = `That is already gone. ${taskLeft()}`
+          break
+        }
+        // Deleting cannot be undone, and a long list is easily misheard, so Saathi asks first.
+        if (!yes && (command.what === 'remove' || (command.what === 'done' && items.length > LIST_SIZE))) {
+          asking = { what: command.what, ids: items.map((c) => c.id) }
+          english = `Do you want me to ${command.what === 'remove' ? 'delete' : 'mark as done'} these ${items.length} promises: ${names}?`
+          break
+        }
+        const until = command.what === 'snooze' ? new Date(Date.now() + command.minutes * 60_000).toISOString() : snoozeTime('tomorrow', new Date())
+        for (const c of items) {
+          if (command.what === 'remove') store.remove(c.id)
+          else if (command.what === 'done') store.setStatus(c.id, 'done')
+          else store.setSchedule(c.id, { ...store.schedule(c.id), snoozedUntil: until })
+          dropReminder(c.id)
+        }
+        if (command.what === 'done') lastDone = items.map((c) => c.id)
+        english = command.what === 'remove' ? `Okay, I have deleted ${all}. ${taskLeft()}`
+          : command.what === 'done' ? `Great! I have marked ${items.length} promises as done: ${names}. ${taskLeft()}`
+          : `Okay. I will remind you of all ${items.length} ${command.what === 'snooze' ? `in ${minutesText(command.minutes)}` : 'tomorrow at 9 in the morning'}.`
+        break
+      }
       case 'undo': {
-        const wrong = store.list().find((c) => c.id === lastDone && c.status === 'done')
-        if (wrong) store.setStatus(wrong.id, 'pending')
-        lastDone = null
-        topic = wrong?.id ?? topic
-        english = wrong ? `Sorry, my mistake. I have opened it again. ${taskLine(wrong)}` : 'I have not marked anything as done just now. Which promise do you mean?'
+        const wrong = store.list().filter((c) => lastDone.includes(c.id) && c.status === 'done')
+        for (const c of wrong) store.setStatus(c.id, 'pending')
+        lastDone = []
+        if (wrong.length) topic = wrong.length === 1 ? wrong[0]!.id : null
+        english = wrong.length > 1 ? `Sorry, my mistake. I have opened all ${wrong.length} again: ${namesLine(wrong)}.`
+          : wrong.length ? `Sorry, my mistake. I have opened it again. ${taskLine(wrong[0]!)}` : 'I have not marked anything as done just now. Which promise do you mean?'
         break
       }
       case 'repeat':
@@ -867,6 +895,12 @@ function setBackground(name: keyof Background, on: boolean): void {
   }
   setTray()
   changed()
+}
+
+/** "send photos and send invoice" */
+const namesLine = (items: Commitment[]): string => {
+  const names = items.map((c) => c.action.charAt(0).toLowerCase() + c.action.slice(1))
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
 const THAT_WAS_ALL = 'That was all. You have no other pending promises.'
