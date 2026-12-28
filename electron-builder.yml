@@ -27,4 +27,7 @@ nsis:
   artifactName: Saathi-Setup.exe
   createDesktopShortcut: true
   runAfterFinish: true
-publish: null
+publish:
+  provider: github
+  owner: Rajivswain-17
+  repo: saathi

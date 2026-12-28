@@ -1,6 +1,8 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { createRequire } from 'node:module'
 import { z } from 'zod'
 import icon from '../../assets/icon.png?asset'
 import { mailWish } from '../core/compose'
@@ -28,6 +30,7 @@ import { measure } from './signal'
 import { SlackService } from './slack'
 import { AppChats } from './appChats'
 import { SentWatcher, type Cursor } from '../core/gmailPromises'
+import { AppUpdates, installedWindowsApp, updateBusy } from './updates'
 
 const SHORTCUT = 'Control+Shift+Space'
 // Ctrl+Alt+Space belongs to the Claude app. The first one that no other app uses is taken.
@@ -36,6 +39,7 @@ const TALK_SHORTCUTS = ['Control+Alt+M', 'Control+Alt+J', 'Control+Shift+F9']
 let store: Store
 let slack: SlackService
 let appChats: AppChats
+let updates: AppUpdates
 let sentWatcher: SentWatcher
 function sentCursor(): Cursor | null {
   return JSON.parse(store.setting('gmail.sentCursor') ?? 'null') as Cursor | null
@@ -248,6 +252,8 @@ let speech = 0
 let turns: Turn[] = []
 /** True from opening the microphone until nobody answers any more. */
 let talking = false
+// A reminder or voice sample can play outside a conversation.
+let speaking = false
 let topic: string | null = null
 /** The pending promises that were read out so far. */
 let listed: string[] = []
@@ -273,6 +279,7 @@ function quiet(): void {
   answerId++
   listenNext = false
   talking = false
+  speaking = false
   turns = []
   topic = null
   listed = []
@@ -287,7 +294,11 @@ function quiet(): void {
   card?.webContents.send('quiet')
 }
 
-const sayPart = (p: Partial<SpeechPart>): void => card?.webContents.send('speak', { wav: '', from: 0, to: 1, first: true, last: true, mayInterrupt: false, ...p } satisfies SpeechPart)
+const sayPart = (p: Partial<SpeechPart>): void => {
+  if (quitting) return
+  if (p.wav) speaking = true
+  card?.webContents.send('speak', { wav: '', from: 0, to: 1, first: true, last: true, mayInterrupt: false, ...p } satisfies SpeechPart)
+}
 
 /** Goes up when an answer is over. An interruption alone does not end it, because it may be only a cough. */
 let answerId = 0
@@ -348,6 +359,7 @@ let early: { id: number; words: ReturnType<typeof transcribe> } | null = null
 /** True when Saathi opened the microphone by itself, so the words may come from somebody else. */
 let openedItself = false
 function openMic(auto: boolean): void {
+  if (quitting) return
   openedItself = auto
   void checkSignal()
   // "What is pending?" is asked most, so the first sentence of its answer is made while the user talks.
@@ -358,12 +370,13 @@ function openMic(auto: boolean): void {
 
 /** Opens the microphone from the shortcut. Keeps a reminder on screen, so "this one" has a meaning. */
 function talk(): void {
-  if (mail.sending) return
+  if (quitting || mail.sending) return
   if (card?.isVisible() && (state.phase === 'voice' || state.phase === 'remind' || state.phase === 'email')) {
     // Stop the voice first, or Saathi would hear itself.
     speech++
     answerId++
     listenNext = false
+    speaking = false
     talking = true
     card.webContents.send('hush')
     return openMic(false)
@@ -946,6 +959,7 @@ async function giveBrief(): Promise<void> {
 }
 
 function checkReminders(): void {
+  if (quitting) return
   if (Date.now() - lastCheck > 60_000) awakeAt = Date.now()
   lastCheck = Date.now()
   if (!isOn()) return
@@ -1194,11 +1208,12 @@ function handle<T>(channel: string, fn: (...args: unknown[]) => T): void {
   ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
     // Only Saathi's own two windows may call the app.
     if (e.sender !== home?.webContents && e.sender !== card?.webContents) throw new Error('Not allowed')
+    if (quitting) return
     return fn(...args)
   })
 }
 
-const changed = (): void => home?.webContents.send('changed')
+const changed = (): void => { if (!quitting) home?.webContents.send('changed') }
 
 function registerIpc(): void {
   ipcMain.on('card-height', (event, height: unknown) => {
@@ -1235,6 +1250,7 @@ function registerIpc(): void {
   })
   ipcMain.on('speech-ended', (event) => {
     if (event.sender !== card?.webContents) return
+    speaking = false
     if (!autoListen()) return closeWhenIdle()
     if (!listenNext) return
     listenNext = false
@@ -1259,6 +1275,7 @@ function registerIpc(): void {
   })
   ipcMain.on('voice-interrupted', (event) => {
     if (event.sender !== card?.webContents) return
+    speaking = false
     speech++
     listenNext = false
     talking = true
@@ -1319,6 +1336,9 @@ function registerIpc(): void {
   handle('pick-shortcut', (on) => (z.boolean().parse(on) ? globalShortcut.unregisterAll() : setShortcuts()))
   handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
+  handle('check-updates', () => updates.check())
+  handle('restart-update', () => updates.restart())
+  handle('later-update', () => updates.later())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
   handle('set-discord-name', (name) => {
     store.setSetting('discord.name', z.string().trim().max(80).parse(name) || null)
@@ -1334,7 +1354,7 @@ function registerIpc(): void {
     }
     changed()
   })
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: { ...appChats.status(), discordName: store.setting('discord.name') ?? '' }, slack: slack.status(), mail: mail.status(), gmailPromises: !!sentCursor(), gmailLoginExpired: sentWatcher.expired, gmailChecked: sentWatcher.checked, checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
+  handle('info', (): Info => ({ updates: updates.status(), brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: { ...appChats.status(), discordName: store.setting('discord.name') ?? '' }, slack: slack.status(), mail: mail.status(), gmailPromises: !!sentCursor(), gmailLoginExpired: sentWatcher.expired, gmailChecked: sentWatcher.checked, checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -1411,17 +1431,35 @@ function registerIpc(): void {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', showHome)
-  app.on('before-quit', () => {
+  let waitingForReader = false
+  let installOnExit: (() => void) | null = null
+  app.on('before-quit', (event) => {
+    if (waitingForReader) return event.preventDefault()
+    if (quitting) return
     quitting = true
-    appChats?.stop()
     sentWatcher?.stop()
+    globalShortcut.unregisterAll()
+    const install = updates?.stop()
+    if (!install) return appChats?.stop()
+
+    // Keep Electron alive until PowerShell releases the script. A timeout skips the install.
+    event.preventDefault()
+    waitingForReader = true
+    void appChats.stopForUpdate().catch(() => false).then((closed) => {
+      if (closed) installOnExit = install
+      waitingForReader = false
+      app.quit()
+    })
   })
   app.on('window-all-closed', () => undefined)
   app.on('will-quit', () => {
-    globalShortcut.unregisterAll()
     closeSelection()
     slack?.stop()
     store?.close()
+    // On Windows quitAndInstall starts NSIS immediately, before its own call to app.quit().
+    if (installOnExit) app.once('quit', (_event, code) => {
+      if (code === 0) installOnExit?.()
+    })
   })
   void app.whenReady().then(() => {
     app.setAppUserModelId('app.saathi.desktop')
@@ -1439,6 +1477,15 @@ else {
     mail = new MailService(store, (next) => setCard(next), () => myNames().find((n) => n.trim())?.trim() ?? '', changed)
     sentWatcher = new SentWatcher(sentCursor, c => store.setSetting('gmail.sentCursor', JSON.stringify(c)),
       signal => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed)
+    const installed = installedWindowsApp({
+      packaged: app.isPackaged, platform: process.platform,
+      test: process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST),
+      hasUninstaller: existsSync(join(dirname(process.execPath), 'Uninstall Saathi.exe'))
+    })
+    // Load the updater only on an installed app's first check.
+    const updater = () => (createRequire(__filename)('electron-updater') as typeof import('electron-updater')).autoUpdater
+    updates = new AppUpdates(app.getVersion(), installed ? updater : null, changed,
+      () => updateBusy({ talking, speaking, phase: state.phase, mailWaits, sending: mail.sending }), () => app.quit())
     registerIpc()
     // Only the card may use the microphone. Every other permission is refused.
     const mayUse = (contents: Electron.WebContents | null, permission: string): boolean => permission === 'media' && contents !== null && contents === card?.webContents

@@ -5,6 +5,7 @@ import type { Commitment, Edit, Info } from '../../core/types'
 import { Connections } from './Connections'
 import { Settings, type Section } from './Settings'
 import { Signal } from './Signal'
+import { UpdateBar } from './Updates'
 import { clock, due, madeIn } from '../../core/format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Connections', 'Settings'] as const
@@ -56,6 +57,7 @@ export function Home() {
   return (
     <main className="home">
       <header><Companion role="listen" />Saathi<Signal /></header>
+      {info && <UpdateBar updates={info.updates} />}
       {isList(tab) && <Greeting items={items} names={info?.names ?? ''}>
         {info && <button className="brief" onClick={() => { setSection('Morning brief'); setTab('Settings') }}>{info.brief.on ? `Morning brief · ${clock(info.brief.time)}` : 'Set a morning brief'}</button>}
       </Greeting>}

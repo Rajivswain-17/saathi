@@ -25,6 +25,8 @@ export function launchReader(path: string): ChildProcessWithoutNullStreams {
 /** The child has no credentials or network work to do. No process output goes to the log. */
 export class AppChats {
   private child?: ChildProcessWithoutNullStreams
+  /** A replaced reader can still be releasing the script file. */
+  private readers = new Set<ChildProcessWithoutNullStreams>()
   private timer?: NodeJS.Timeout
   private scope?: AbortController
   private timeline = new ChatTimeline()
@@ -82,6 +84,23 @@ export class AppChats {
     this.closeChild()
   }
 
+  async stopForUpdate(): Promise<boolean> {
+    this.stop()
+    if (!this.readers.size) return true
+    return new Promise((resolve) => {
+      const closed = (): void => {
+        if (this.readers.size) return
+        clearTimeout(limit)
+        resolve(true)
+      }
+      const limit = setTimeout(() => {
+        for (const child of this.readers) child.off('close', closed)
+        resolve(false)
+      }, READ_LIMIT)
+      for (const child of this.readers) child.once('close', closed)
+    })
+  }
+
   private failed(): void {
     this.closeChild()
     if (++this.retries <= RESTARTS) {
@@ -97,6 +116,8 @@ export class AppChats {
     let child: ChildProcessWithoutNullStreams
     try { child = this.start(this.path) } catch { return this.failed() }
     this.child = child
+    this.readers.add(child)
+    child.once('close', () => this.readers.delete(child))
     const fail = (): void => { if (this.child === child) this.failed() }
     child.once('error', fail)
     child.once('exit', fail)
