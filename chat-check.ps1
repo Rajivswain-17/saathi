@@ -334,14 +334,28 @@ foreach ($app in 'WhatsApp', 'Instagram') {
     $name = $app.ToLower()
     $wanted = if ($app -eq 'WhatsApp') { 'front whatsapp' } else { 'front chrome' }
     $check = ''
-    for ($i = 0; $i -lt 60; $i++) {
-        Start-Sleep -Milliseconds 1000
+    $best = ''
+    $shown = ''
+    $clock = $null
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    # 30 seconds to click on the app, then 20 seconds to look at it.
+    while ($wait.Elapsed.TotalSeconds -lt 50) {
         try { $check = [SaathiReader]::Check($name) } catch { $check = 'error ' + $_.Exception.GetBaseException().GetType().Name }
-        if ($check.StartsWith($wanted) -and $check -match 'test message found [1-9]') { break }
+        $first = ($check -split "`r?`n")[0]
+        if ($first -ne $shown) { Write-Host "  seen: $first" -ForegroundColor DarkGray; $shown = $first }
+        if ($check.StartsWith($wanted)) {
+            if (-not $clock) { $clock = [Diagnostics.Stopwatch]::StartNew() }
+            if ($check.Length -ge $best.Length) { $best = $check }
+            if ($check -match 'test message found [1-9]' -or $clock.Elapsed.TotalSeconds -gt 20) { break }
+        }
+        elseif (-not $clock -and $wait.Elapsed.TotalSeconds -gt 30) { break }
+        Start-Sleep -Milliseconds 700
     }
+    if ($best) { $check = $best }
     $answer = 'null'
-    for ($i = 0; $i -lt 3 -and $answer -eq 'null'; $i++) { $answer = [SaathiReader]::Poll($name); Start-Sleep -Milliseconds 700 }
-    [Console]::Beep(1000, 400)
+    for ($i = 0; $i -lt 3 -and $answer -eq 'null'; $i++) { $answer = [SaathiReader]::Poll($name); Start-Sleep -Milliseconds 500 }
+    1..3 | ForEach-Object { [Console]::Beep(1000, 300) }
+    Write-Host "DONE with $app" -ForegroundColor Green
     Say "=== $app ==="
     Say $check.Trim()
     if ($answer.StartsWith('{')) {
