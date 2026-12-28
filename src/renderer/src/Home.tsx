@@ -5,7 +5,7 @@ import type { Commitment, Edit, Info } from '../../core/types'
 import { Connections } from './Connections'
 import { Settings, type Section } from './Settings'
 import { Signal } from './Signal'
-import { due, madeIn } from '../../core/format'
+import { clock, due, madeIn } from '../../core/format'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Connections', 'Settings'] as const
 type Tab = (typeof TABS)[number]
@@ -25,7 +25,7 @@ export function Home() {
   const [info, setInfo] = useState<Info | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [section, setSection] = useState<Section>('Voice and reminders')
+  const [section, setSection] = useState<Section>('Morning brief')
 
   const refresh = useCallback(async () => {
     setItems(await window.saathi.list())
@@ -56,7 +56,9 @@ export function Home() {
   return (
     <main className="home">
       <header><Companion role="listen" />Saathi<Signal /></header>
-      {isList(tab) && <Greeting items={items} names={info?.names ?? ''} />}
+      {isList(tab) && <Greeting items={items} names={info?.names ?? ''}>
+        {info && <button className="brief" onClick={() => { setSection('Morning brief'); setTab('Settings') }}>{info.brief.on ? `Morning brief · ${clock(info.brief.time)}` : 'Set a morning brief'}</button>}
+      </Greeting>}
       <nav aria-label="Sections">
         {TABS.map((t) => (
           <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setTab(t); setSearch(''); setSearchOpen(false) }}>{t}</button>
