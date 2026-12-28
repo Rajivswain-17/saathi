@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { press } from '../../core/shortcut'
+import { useCallback, useEffect, useState } from 'react'
+import { press, readable } from '../../core/shortcut'
 import { due } from '../../core/format'
 import type { Background, BriefInfo, Info, VoiceMode } from '../../core/types'
 
@@ -67,55 +67,75 @@ function Shortcuts({ info }: { info: Info }) {
 
 const Caps = ({ keys }: { keys: string[] }) => <>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</>
 
-/** Shows the keys, and records new ones after a click. */
+const IDEAS = ['F8', 'Control+Space', 'Control+Alt+S']
+
+/** Shows the keys, and records new ones after a click. Keys stay on screen after they are released, so they can be pressed one by one. */
 function Shortcut({ which, title, text, keys, own }: { which: 'talk' | 'capture'; title: string; text: string; keys: string; own: boolean }) {
   const [held, setHeld] = useState<string[] | null>(null)
   const [message, setMessage] = useState('')
   const picking = held !== null
+  const save = useCallback(async (shortcut: string | null): Promise<void> => {
+    const r = await window.saathi.setShortcut(which, shortcut)
+    setMessage(r.message)
+    // After a refusal the user can try again at once.
+    setHeld(r.ok ? null : [])
+    if (!r.ok) await window.saathi.pickShortcut(true)
+  }, [which])
   useEffect(() => {
     if (!picking) return
     void window.saathi.pickShortcut(true)
     let saved = false
-    const stop = (): void => setHeld(null)
+    const start = { ctrlKey: false, altKey: false, shiftKey: false }
+    let mods = start
     const down = (e: KeyboardEvent): void => {
       e.preventDefault()
       e.stopPropagation()
       if (e.repeat || saved) return
-      if (e.code === 'Escape') return stop()
-      const p = press(e)
+      if (e.code === 'Escape') {
+        setMessage('')
+        return setHeld(null)
+      }
+      // The Win key opens the Start menu, so it is never part of a shortcut. The keys pressed before it stay.
+      if (e.key === 'Meta' || e.metaKey) return setMessage(press({ ...mods, metaKey: true, code: '' }).problem)
+      mods = { ctrlKey: mods.ctrlKey || e.ctrlKey, altKey: mods.altKey || e.altKey, shiftKey: mods.shiftKey || e.shiftKey }
+      const p = press({ ...mods, metaKey: false, code: e.code })
       setHeld(p.keys)
-      setMessage(p.problem)
-      if (!p.shortcut) return
-      saved = true
-      void window.saathi.setShortcut(which, p.shortcut).then((r) => {
-        setMessage(r.message)
-        stop()
-      })
+      if (p.shortcut) {
+        saved = true
+        void save(p.shortcut).finally(() => { saved = false; mods = start })
+        return
+      }
+      setMessage(p.problem || 'Now press one more key, such as S.')
+      // A combination that cannot be used stays visible. The next key starts a new one.
+      if (p.problem) mods = start
     }
-    const up = (e: KeyboardEvent): void => {
-      e.preventDefault()
-      if (!saved) setHeld(press({ ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, code: '' }).keys)
-    }
+    const up = (e: KeyboardEvent): void => e.preventDefault()
+    // In another window the old shortcuts work, and coming back continues here.
+    const away = (): void => void window.saathi.pickShortcut(false)
+    const back = (): void => void window.saathi.pickShortcut(true)
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
-    // Leaving the window ends it, so the old shortcuts work again.
-    window.addEventListener('blur', stop)
+    window.addEventListener('blur', away)
+    window.addEventListener('focus', back)
     return () => {
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keyup', up, true)
-      window.removeEventListener('blur', stop)
-      if (!saved) void window.saathi.pickShortcut(false)
+      window.removeEventListener('blur', away)
+      window.removeEventListener('focus', back)
+      void window.saathi.pickShortcut(false)
     }
-  }, [picking, which])
-  const reset = async (): Promise<void> => setMessage((await window.saathi.setShortcut(which, null)).message)
+  }, [picking, save])
   return (
     <div className="shortcut">
       <div><h3>{title}</h3><p>{text}</p></div>
-      <button className="keycaps" aria-label={`${title}: ${keys || 'not available'}. Click to change`} aria-pressed={picking} onClick={() => { setMessage(''); setHeld([]) }}>
-        {held === null ? keys ? <Caps keys={keys.split('+')} /> : 'Choose keys' : held.length ? <><Caps keys={held} /> …</> : 'Press your keys'}
+      <button className="keycaps" aria-label={`${title}: ${keys || 'not available'}. Click to change`} aria-pressed={picking} onClick={(e) => { e.currentTarget.blur(); setMessage(''); setHeld([]) }}>
+        {held === null ? keys ? <Caps keys={keys.split('+')} /> : 'Choose keys' : held.length ? <Caps keys={held} /> : 'Press your keys'}
       </button>
       {(picking || own || message) && (
-        <p className="note"><span role="status">{message || (picking ? 'Press Esc to cancel.' : '')}</span>{own && !picking && <button className="link" onClick={() => void reset()}>Use the usual one</button>}</p>
+        <p className="note"><span role="status">{message || (picking ? 'Press the keys together or one by one.' : '')}</span>{own && !picking && <button className="link" onClick={() => void save(null)}>Use the usual one</button>}</p>
+      )}
+      {picking && (
+        <div className="ideas">Or choose {IDEAS.map((s) => <button key={s} onClick={() => void save(s)}><Caps keys={readable(s).split('+')} /></button>)}<button className="link" onClick={() => { setMessage(''); setHeld(null) }}>Cancel</button></div>
       )}
     </div>
   )

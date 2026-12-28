@@ -70,6 +70,8 @@ function showHome(): void {
       width: Math.max(minWidth, Math.min(920, area.width - 32)),
       height: Math.max(minHeight, Math.min(680, area.height - 32)),
       minWidth, minHeight, backgroundColor: '#f7f3ea', title: 'Saathi', icon, show: false, autoHideMenuBar: true, webPreferences })
+    // Alt would open the hidden menu and take the keys away while the user chooses a shortcut.
+    home.removeMenu()
     home.once('ready-to-show', () => home?.show())
     home.on('close', (e) => {
       if (quitting) return

@@ -261,7 +261,7 @@ article .reminder-buttons { margin-top: 10px; }
 .settings .menu button:not([aria-selected="true"]):hover { background: #fffbf2; }
 .settings .menu [aria-selected="true"] { background: var(--yellow); font-weight: 700; }
 .settings .pane > :is(section, form) { padding: 18px 22px; border: 1px solid var(--line); border-radius: 16px; background: #fffbf2; }
-.keycaps kbd { display: inline-block; padding: 4px 10px; border: 1px solid var(--ink); border-bottom-width: 3px; border-radius: 8px; background: var(--paper); font: inherit; font-size: 14px; white-space: nowrap; }
+.keycaps kbd, .ideas kbd { display: inline-block; padding: 4px 10px; border: 1px solid var(--ink); border-bottom-width: 3px; border-radius: 8px; background: var(--paper); font: inherit; font-size: 14px; white-space: nowrap; }
 @media (max-width: 620px) {
   .settings.split { grid-template-columns: 1fr; gap: 10px; }
   .settings .menu { position: static; display: flex; flex-wrap: wrap; }
@@ -285,3 +285,7 @@ article .reminder-buttons { margin-top: 10px; }
 .keycaps { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 170px; min-height: 46px; padding: 5px 12px; border-radius: 12px; background: var(--paper); font-weight: 500; }
 .keycaps[aria-pressed="true"] { background: var(--yellow); outline: 2px solid var(--coral); outline-offset: 2px; }
 @media (max-width: 520px) { .shortcut { grid-template-columns: 1fr; } }
+.ideas { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
+.ideas button:not(.link) { display: flex; gap: 4px; min-height: 38px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fffbf2; }
+.ideas button:not(.link):hover { background: var(--yellow); }
+.ideas .link { margin-left: auto; }
