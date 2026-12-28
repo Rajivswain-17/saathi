@@ -5,6 +5,7 @@ import { TalkStrip } from './Talk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardState, Commitment, Found as FoundDraft, Reminder } from '../../core/types'
 import { countdown, due, madeIn } from '../../core/format'
+import { appLabel } from './AppIcon'
 
 export function Card() {
   const [state, setState] = useState<CardState | null>(null)
@@ -127,9 +128,9 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
 
 /** Who the promise is with, and where it was made. */
 function Who({ of: c }: { of: FoundDraft }) {
-  const place = madeIn(c)
+  const place = appLabel(c.source, madeIn(c))
   if (c.needsDirection) return <>{place}</>
-  return <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person || 'someone (not set)'}</b>{place && ` · ${place}`}</>
+  return <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person || 'someone (not set)'}</b>{place && <> · {place}</>}</>
 }
 
 /** The two lines of chat that explain the promise. */

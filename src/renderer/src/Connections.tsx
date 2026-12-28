@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AppChat, Info, SlackChat, SlackInfo } from '../../core/types'
 import { Files, Gmail } from './Mail'
+import { AppIcon } from './AppIcon'
 
 /** Accounts and the local chat readers the user has chosen. */
 export function Connections({ info, onSaved }: { info: Info; onSaved: () => Promise<void> }) {
@@ -8,8 +9,8 @@ export function Connections({ info, onSaved }: { info: Info; onSaved: () => Prom
     <div className="settings">
       <Key hasKey={info.hasKey} onSaved={onSaved} />
       <AppChatSettings info={info} />
-      <Slack slack={info.slack} paused={info.slackPaused} />
-      <Gmail mail={info.mail} />
+      <Slack slack={info.slack} paused={info.slackPaused} showIcon />
+      <Gmail mail={info.mail} showIcon />
       <SentSettings info={info} />
       <Files mail={info.mail} />
     </div>
@@ -73,7 +74,7 @@ function AppChatSettings({ info }: { info: Info }) {
       {(Object.keys(apps) as AppChat[]).map((source) => (
         <div key={source} className="chat-choice">
           <div className="status-row">
-            <b>{apps[source]}</b>
+            <b className="app-choice"><AppIcon source={source} size={24} />{apps[source]}</b>
             <button className="power" role="switch" aria-checked={!!appChats[source]} aria-label={apps[source]}
               onClick={() => appChats[source] ? set(source, false) : setAsking(source)}>
               <span aria-hidden="true" />{appChats[source] ? 'On' : 'Off'}
@@ -135,7 +136,7 @@ function Key({ hasKey, onSaved }: { hasKey: boolean; onSaved: () => Promise<void
   )
 }
 
-export function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) {
+export function Slack({ slack, paused, showIcon = false }: { slack: SlackInfo; paused: boolean; showIcon?: boolean }) {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -150,7 +151,7 @@ export function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) 
   if (slack.team) {
     return (
       <section>
-        <h2 className={paused || slack.message ? 'off' : 'on'}>Slack</h2>
+        <h2 className={paused || slack.message ? 'off' : 'on'}>{showIcon && <AppIcon source="slack" size={24} />}Slack</h2>
         <p>Connected to {slack.team}. {paused ? 'Paused: Saathi is not reading any chat.' : 'Saathi reads new messages only in the chats you tick.'}</p>
         {slack.message && <p className="late" role="status">{slack.message} Saathi will keep trying.</p>}
         <Chats />
@@ -160,7 +161,7 @@ export function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) 
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
-      <h2 className="off">Slack</h2>
+      <h2 className="off">{showIcon && <AppIcon source="slack" size={24} />}Slack</h2>
       <p>Finds your promises in the chats you choose. It can only read, never post.</p>
       <ol className="how">
         <li><button type="button" className="link" onClick={() => void window.saathi.openHelp('slack-app')}>Create the Slack app</button>. Everything is filled in: choose your workspace and click Create.</li>

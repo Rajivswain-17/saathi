@@ -7,6 +7,7 @@ import { Settings, type Section } from './Settings'
 import { Signal } from './Signal'
 import { UpdateBar } from './Updates'
 import { clock, due, madeIn } from '../../core/format'
+import { appLabel } from './AppIcon'
 
 const TABS = ['My promises', 'Waiting for', 'Done', 'Connections', 'Settings'] as const
 type Tab = (typeof TABS)[number]
@@ -136,7 +137,7 @@ export function Row({ c }: { c: Commitment }) {
         <h2>{c.action}</h2>
         <p className="who">
           {c.person ? <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person}</b></> : <button className="add" onClick={() => setEdit({ action: c.action, person: '', dueAt: c.dueAt })}>Add who it is for</button>}
-          {place && ` · ${place}`}
+          {place && <> · {appLabel(c.source, place)}</>}
         </p>
         {c.context && <q>{c.context}</q>}
         {c.quote && <q>{c.context && c.direction === 'mine' ? `You: ${c.quote}` : c.quote}</q>}
