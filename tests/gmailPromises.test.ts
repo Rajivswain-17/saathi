@@ -162,6 +162,16 @@ it('handles overlapping pages and only forwards the plain body of a multipart me
   expect(f.complete).toHaveBeenCalledTimes(1)
   expect(JSON.parse(f.complete.mock.calls[0]![1]).text).toBe(sentence)
 })
+it('finds the words of an email with a picture and an attached file', async () => {
+  const f = fixture()
+  const headers = f.m.payload.headers!
+  const file = { filename: 'report.pdf', mimeType: 'application/pdf', body: { attachmentId: 'file' } }
+  f.m.payload = { headers, mimeType: 'multipart/mixed', parts: [{ mimeType: 'multipart/related', parts: [
+    { mimeType: 'multipart/alternative', parts: [f.m.payload, { mimeType: 'text/html' }] }, { ...file, filename: 'image.png', mimeType: 'image/png' }] }, file] }
+  await f.run()
+  expect(JSON.parse(f.complete.mock.calls[0]![1]).text).toBe(sentence)
+  expect((f.reader.sentPart.mock.calls as unknown as string[][])[1]![1]).toBe('parts(parts(parts(body(data))))')
+})
 it('does nothing with switch off', () => {
   const f = fixture()
   f.watch(true)
@@ -181,10 +191,12 @@ it('backs off offline, recovers, and stops on lock', async () => {
   const f = fixture()
   f.reader.sentPage.mockRejectedValueOnce(new TypeError('offline'))
   const w = f.watch()
-  await vi.advanceTimersByTimeAsync(119999)
+  await vi.advanceTimersByTimeAsync(29999)
+  expect(w.checked?.ok).toBe(false)
   expect(f.reader.sentPage).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(1)
   expect(f.complete).toHaveBeenCalledTimes(1)
+  expect(w.checked?.ok).toBe(true)
   w.stop()
   await vi.advanceTimersByTimeAsync(60000)
   expect(f.reader.sentPage).toHaveBeenCalledTimes(2)

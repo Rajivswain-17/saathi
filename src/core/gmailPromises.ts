@@ -53,7 +53,8 @@ const isSignature = (line: string): boolean => {
 }
 
 const meta = 'mimeType,filename,headers,body(attachmentId)'
-const structure = meta + ',parts(' + meta + ',parts(' + meta + '))'
+/** A picture in the text and an attached file put the words three levels deep. */
+const structure = meta + ',parts(' + meta + ',parts(' + meta + ',parts(' + meta + ')))'
 const inline = (p: Part) => !p.filename && !p.body?.attachmentId && !/attachment|filename\s*=/i.test(header(p, 'content-disposition'))
 const allowed = (m: SentMessage, after: number) => Number(m.internalDate) > after && m.labelIds.includes('SENT') &&
   !m.labelIds.some(l => ['INBOX', 'DRAFT', 'SPAM', 'TRASH'].includes(l))
@@ -71,7 +72,7 @@ function bodyPath(root: Part): number[] | null {
     const child = children[i]
     if (!child) continue
     const path = bodyPath(child)
-    if (!path || path.length > 1) continue
+    if (!path || path.length > 2) continue
     if (children.some((other, j) => j !== i && (path.length ? other.parts?.length :
       !other.body?.attachmentId && !(alternative && inline(other) && /^text\/(plain|html)$/.test(other.mimeType ?? ''))))) continue
     return [i, ...path]
@@ -132,13 +133,24 @@ export async function pollSent(reader: Reader, cursor: Cursor, save: (next: Curs
   if (pending.size) save({ after: Math.max(cursor.after, latest - 3600000), ids: [...ids] })
 }
 
+/** Often enough that the card still belongs to the email the user has just sent. One check is a tiny request. */
+const PERIOD = 15_000
+
 export class SentWatcher {
   private controller?: AbortController
   private timer?: ReturnType<typeof setTimeout>
   expired = false
+  /** When Gmail last answered, and whether the newest check failed. */
+  checked: { at: string; ok: boolean } | null = null
   constructor(private read: () => Cursor | null, private save: (c: Cursor) => void,
     private complete: (signal: AbortSignal) => Complete, private found: (items: Found[]) => void,
     private changed: () => void) {}
+
+  private note(ok: boolean): void {
+    const flipped = (this.checked?.ok ?? true) !== ok
+    this.checked = { at: new Date().toISOString(), ok }
+    if (flipped) this.changed()
+  }
 
   stop(): void {
     this.controller?.abort()
@@ -152,13 +164,14 @@ export class SentWatcher {
     if (!reader || !cursor || this.expired) return
     this.controller = new AbortController()
     const signal = this.controller.signal
-    let delay = 60000
+    let delay = PERIOD
     const tick = async () => {
       try {
         const current = this.read()
         if (!current || signal.aborted) return
         await pollSent(reader, current, this.save, this.complete(signal), this.found, signal)
-        delay = 60000
+        delay = PERIOD
+        this.note(true)
       } catch (error) {
         if (signal.aborted) return
         if (error instanceof GmailError && error.kind === 'login') {
@@ -167,6 +180,7 @@ export class SentWatcher {
           return
         }
         delay = Math.min(900000, delay * 2)
+        this.note(false)
       }
       if (!signal.aborted) this.timer = setTimeout(tick, delay)
     }

@@ -32,7 +32,8 @@ function SentSettings({ info }: { info: Info }) {
         <span aria-hidden="true" />{enabled ? 'On' : 'Off'}
       </button>
     </div>
-    {info.gmailLoginExpired && <p role="status">Connect Gmail again</p>}
+    {info.gmailLoginExpired ? <p role="status">Connect Gmail again</p>
+      : enabled && <p role="status">{info.gmailChecked?.ok === false ? 'Gmail did not answer. Saathi tries again soon.' : 'Saathi looks every 15 seconds for emails that you sent after you turned this on.'}</p>}
     {asking && !enabled && info.mail.state === 'on' && <>
       <p>Saathi reads the emails you send from now on. Their text goes to Sarvam to find promises. Saathi does not read your inbox. Nothing is saved until you click Remember.</p>
       <div className="acts"><button onClick={() => ask(false)}>Not now</button>

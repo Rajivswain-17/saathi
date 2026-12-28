@@ -183,6 +183,7 @@ export interface Info {
   mail: MailInfo
   gmailPromises: boolean
   gmailLoginExpired: boolean
+  gmailChecked: { at: string; ok: boolean } | null
   appChats: AppChatInfo
   checkDocuments: boolean
   slackPaused: boolean

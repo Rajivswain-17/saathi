@@ -19,7 +19,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 | Prove | Finds the message in Gmail's Sent folder and checks recipient and attachment |
 | Voice | Press to talk, press again to send, and see your words live. The mic never opens by itself unless Hands-free is on. No language setting |
 
-**Optional Gmail Sent detection** starts at consent. Poll about once a minute using existing permissions. Exclude inbox, spam, trash, drafts, attachments and Saathi mail. Send up to 2,000 cleaned characters to Sarvam. Set mine and first To locally, use the existing review queue, persist only cursor time and IDs until Remember, never retain body excerpts. Pause on lock, suspend or disable and stop on disconnect or opt-out.
+**Optional Gmail Sent detection** starts at consent. Poll every 15 seconds using existing permissions. Exclude inbox, spam, trash, drafts, attachments and Saathi mail. Send up to 2,000 cleaned characters to Sarvam. Set mine and first To locally, use the existing review queue, persist only cursor time and IDs until Remember, never retain body excerpts. Pause on lock, suspend or disable and stop on disconnect or opt-out.
 
 **Later:** Teams, Outlook, Calendar, more automatic apps, always-on wake word, phone app.
 
