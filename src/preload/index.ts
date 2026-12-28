@@ -17,6 +17,7 @@ const api: SaathiApi = {
   setVoice: (mode) => ipcRenderer.invoke('set-voice', mode),
   setBackground: (name, on) => ipcRenderer.invoke('set-background', name, on),
   setWelcome: (on) => ipcRenderer.invoke('set-welcome', on),
+  openHelp: (page) => ipcRenderer.invoke('open-help', page),
   getKey: () => ipcRenderer.invoke('get-key'),
   setBrief: (brief) => ipcRenderer.invoke('set-brief', brief),
   hearBrief: () => ipcRenderer.invoke('hear-brief'),

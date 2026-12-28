@@ -138,8 +138,39 @@ export async function checkChat(
 export function slackError(e: unknown): string {
   const code = (e as { data?: { error?: string } } | null)?.data?.error
   if (code === 'invalid_auth' || code === 'not_authed' || code === 'token_revoked' || code === 'account_inactive') return 'Slack did not accept this token. Copy the User OAuth Token again.'
-  if (code === 'missing_scope') return 'The Slack app is missing a permission. Create it again from the settings in docs/slack.md.'
+  if (code === 'missing_scope') return 'The Slack app is missing a permission. Create it again: open Connections and click “Create the Slack app”.'
   if (code) return `Slack said: ${code.replace(/_/g, ' ')}.`
   if (e instanceof Error && e.message.startsWith('This computer')) return e.message
   return 'Could not reach Slack. Check your internet connection.'
 }
+
+/** The app a user creates in their own Slack workspace. It can only read. The same text is in docs/slack.md. */
+export const MANIFEST = {
+  "display_information": {
+    "name": "Saathi",
+    "description": "Remembers the promises you make in chats you choose"
+  },
+  "oauth_config": {
+    "scopes": {
+      "user": [
+        "channels:history",
+        "channels:read",
+        "groups:history",
+        "groups:read",
+        "im:history",
+        "im:read",
+        "mpim:history",
+        "mpim:read",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
+
+/** Slack's page for a new app, with everything filled in. */
+export const newAppUrl = (): string => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(MANIFEST))}`

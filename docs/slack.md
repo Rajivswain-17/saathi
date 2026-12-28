@@ -2,6 +2,8 @@
 
 Do this once, in a Slack workspace where you are allowed to add apps.
 
+**The quick way:** in Saathi, open **Connections** and click **Create the Slack app**. Everything is filled in, so you can go on with step 3.
+
 1. Open https://api.slack.com/apps and click **Create New App**, then **From a manifest**.
 2. Choose your workspace. Pick the **JSON** tab, delete what is there and paste this:
 

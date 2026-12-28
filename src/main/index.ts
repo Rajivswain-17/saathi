@@ -13,6 +13,7 @@ import { dueStage, snoozeTime } from '../core/reminders'
 import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
 import { isShortcut, readable } from '../core/shortcut'
+import { newAppUrl } from '../core/slack'
 import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
 import { closing, correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
@@ -1218,6 +1219,11 @@ function registerIpc(): void {
   handle('set-welcome', (on) => {
     store.setSetting('welcome', z.boolean().parse(on) ? 'show' : 'done')
     changed()
+  })
+  handle('open-help', (page) => {
+    const guide = 'https://github.com/Rajivswain-17/saathi/blob/main/docs'
+    const pages = { slack: `${guide}/slack.md`, gmail: `${guide}/gmail.md`, 'slack-app': newAppUrl() }
+    return shell.openExternal(pages[z.enum(['slack', 'gmail', 'slack-app']).parse(page)])
   })
   handle('get-key', () => shell.openExternal('https://indus.sarvam.ai'))
   handle('set-brief', (value) => {

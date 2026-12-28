@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Info, SlackChat, SlackInfo } from '../../core/types'
-import { MailSettings } from './Mail'
+import { Files, Gmail } from './Mail'
 
 /** The accounts Saathi works with, and nothing else. */
 export function Connections({ info, onSaved }: { info: Info; onSaved: () => Promise<void> }) {
@@ -8,7 +8,8 @@ export function Connections({ info, onSaved }: { info: Info; onSaved: () => Prom
     <div className="settings">
       <Key hasKey={info.hasKey} onSaved={onSaved} />
       <Slack slack={info.slack} paused={info.slackPaused} />
-      <MailSettings mail={info.mail} />
+      <Gmail mail={info.mail} />
+      <Files mail={info.mail} />
     </div>
   )
 }
@@ -49,7 +50,7 @@ function Key({ hasKey, onSaved }: { hasKey: boolean; onSaved: () => Promise<void
   )
 }
 
-function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) {
+export function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -75,12 +76,18 @@ function Slack({ slack, paused }: { slack: SlackInfo; paused: boolean }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
       <h2 className="off">Slack</h2>
-      <p>Not connected. Paste your User OAuth Token. The steps are in docs/slack.md.</p>
+      <p>Finds your promises in the chats you choose. It can only read, never post.</p>
+      <ol className="how">
+        <li><button type="button" className="link" onClick={() => void window.saathi.openHelp('slack-app')}>Create the Slack app</button>. Everything is filled in: choose your workspace and click Create.</li>
+        <li>Click <b>Install to Workspace</b>, then <b>Allow</b>.</li>
+        <li>Open <b>OAuth &amp; Permissions</b>, copy the <b>User OAuth Token</b> and paste it here.</li>
+      </ol>
       <div className="keyrow">
-        <input id="slack" type="password" autoComplete="off" aria-label="Slack user token" value={token} onChange={(e) => setToken(e.target.value)} />
+        <input id="slack" type="password" autoComplete="off" aria-label="Slack user token" placeholder="xoxp-…" value={token} onChange={(e) => setToken(e.target.value)} />
         <button className="go" disabled={busy || token.trim().length < 8}>{busy ? 'Connecting…' : 'Connect'}</button>
       </div>
       <p role="status">{message || slack.message}</p>
+      <div className="links"><button type="button" onClick={() => void window.saathi.openHelp('slack')}>Show me how</button></div>
     </form>
   )
 }

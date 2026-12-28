@@ -159,6 +159,8 @@ export interface BriefInfo {
   next: string
 }
 
+export type HelpPage = 'slack' | 'slack-app' | 'gmail'
+
 export interface Info {
   brief: BriefInfo
   /** Show the setup steps for a new user. */
@@ -233,6 +235,8 @@ export interface SaathiApi {
   setWelcome(on: boolean): Promise<void>
   /** Opens Sarvam's page for API keys in the browser. */
   getKey(): Promise<void>
+  /** Opens the steps for an app, or Slack's page for a new app, in the browser. */
+  openHelp(page: HelpPage): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
   voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
