@@ -1,7 +1,7 @@
 export type Direction = 'mine' | 'waiting'
 export type Status = 'pending' | 'done' | 'rejected'
-export type AppChat = 'whatsapp' | 'instagram' | 'linkedin'
-export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; error: string }
+export type AppChat = 'whatsapp' | 'instagram' | 'linkedin' | 'discord'
+export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; discord?: boolean; error: string }
 export type Source = 'shortcut' | 'typed' | 'slack' | AppChat
 
 /** A promise Sarvam found that the user has not accepted yet. */
@@ -22,6 +22,8 @@ export interface Found extends Draft {
   source: Source
   /** The card must ask who promised before accepting an ambiguous message. */
   needsDirection?: boolean
+  /** In-memory evidence only. Never accepted back from the renderer. */
+  discordAuthor?: string
   /** Program the text came from, for example `chrome.exe`. */
   app: string
   /** The chat it was made in, such as `Slack #sales`. Empty when unknown. */

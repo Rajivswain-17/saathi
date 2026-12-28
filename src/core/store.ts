@@ -67,14 +67,19 @@ export class Store {
   }
 
   /** Returns false when the same promise is already pending. */
-  add(d: Found): boolean {
+  add(d: Found, offered?: Found): boolean {
     // Desktop chat transcripts stay in memory, even after the user remembers the task.
     if (d.needsDirection) return false
-    if (d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'linkedin') d = { ...d, quote: '', context: '' }
+    const confirmedName = offered?.source === 'discord' && offered.needsDirection && d.source === 'discord' &&
+      d.quote === offered.quote && d.direction === 'mine' && d.needsDirection === false ? offered.discordAuthor : undefined
+    if (d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'linkedin' || d.source === 'discord') d = { ...d, quote: '', context: '' }
     const r = this.db
       .prepare(`INSERT INTO commitments (id, dedupe, direction, action, person, due_at, quote, source, app, status, created_at, context, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT DO NOTHING`)
       .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, d.source, d.app, new Date().toISOString(), d.context, d.place)
-    return Number(r.changes) === 1
+    const saved = Number(r.changes) === 1
+    // Only a confirmed choice on the original private-chat card can teach a name.
+    if (saved && confirmedName) this.setSetting('discord.name', confirmedName)
+    return saved
   }
 
   list(): Commitment[] {

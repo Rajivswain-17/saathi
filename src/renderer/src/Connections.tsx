@@ -18,14 +18,14 @@ export function Connections({ info, onSaved }: { info: Info; onSaved: () => Prom
 function AppChatSettings({ info }: { info: Info }) {
   const [asking, setAsking] = useState<AppChat | null>(null)
   const { appChats } = info
-  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome', linkedin: 'LinkedIn in Chrome' }
+  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome', linkedin: 'LinkedIn in Chrome', discord: 'Discord Desktop' }
   const set = (source: AppChat, on: boolean): void => {
     setAsking(null)
     void window.saathi.setAppChat(source, on)
   }
   return (
     <section>
-      <h2 className={appChats.whatsapp || appChats.instagram || appChats.linkedin ? 'on' : 'off'}>Find promises in other apps</h2>
+      <h2 className={appChats.whatsapp || appChats.instagram || appChats.linkedin || appChats.discord ? 'on' : 'off'}>Find promises in other apps</h2>
       <p>Only the open chat in the front window. No extra sign-in. Turn either app off at any time.</p>
       {(Object.keys(apps) as AppChat[]).map((source) => (
         <div key={source} className="chat-choice">
@@ -48,7 +48,7 @@ function AppChatSettings({ info }: { info: Info }) {
           )}
         </div>
       ))}
-      {(appChats.whatsapp || appChats.instagram || appChats.linkedin) && <p role="status">
+      {(appChats.whatsapp || appChats.instagram || appChats.linkedin || appChats.discord) && <p role="status">
         {!info.background.on ? 'Paused while Saathi is off.' : !info.hasKey ? 'Add your Sarvam key to start.' : appChats.error}
       </p>}
     </section>

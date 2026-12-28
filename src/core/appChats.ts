@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { plain } from './extract'
 import type { AppChat, Draft, Found } from './types'
 
-export const appNames = { whatsapp: 'WhatsApp', instagram: 'Instagram', linkedin: 'LinkedIn' } as const
+export const appNames = { whatsapp: 'WhatsApp', instagram: 'Instagram', linkedin: 'LinkedIn', discord: 'Discord' } as const
 
 // Only the helper handles UIA objects. No window titles or edit values cross this boundary.
 const part = z.object({
@@ -14,7 +14,7 @@ const part = z.object({
   lean: z.number().min(-1).max(1)
 })
 export const Snapshot = z.object({
-  app: z.enum(['whatsapp', 'instagram', 'linkedin']),
+  app: z.enum(['whatsapp', 'instagram', 'linkedin', 'discord']),
   thread: z.string().min(1).max(256),
   address: z.string().max(512),
   /** The name at the top of the open chat: a person or a group. It stays on this computer. */
@@ -25,16 +25,19 @@ export const Snapshot = z.object({
     id: z.string().min(1).max(256),
     role: z.enum(['DataItem', 'ListItem', 'Row']),
     editable: z.boolean(),
+    discordHeader: z.boolean().optional(),
+    discordButton: z.string().max(80).optional(),
     parts: z.array(part).max(32)
   })).max(60)
 })
 export type Snapshot = z.infer<typeof Snapshot>
-export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean }
+export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean; discord?: boolean }
 
 interface Message {
   id: string
   text: string
   sender: 'mine' | 'waiting' | 'unknown'
+  author?: string
   person: string
 }
 
@@ -84,8 +87,50 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
   return result
 }
 
+const discordRoute = /^https:\/\/discord\.com\/channels\/(@me|\d{1,24})\/(\d{1,24})(?:\/\d{1,24})?\/?$/
+const discordClock = /(?:(?:today|yesterday|\w+day)\s+(?:at\s+)?|\d{1,4}[./-]\d{1,2}[./-]\d{1,4}[, ]+(?:at\s+)?)?\b\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?m\.?)?/i
+
+// The accessible label order varies. Only subtract exact body and time evidence.
+// A header button is distinct from reaction buttons. Never carry across a gap.
+function discordAuthor(row: Snapshot['rows'][number], body: string, previous: string): string {
+  const label = cleanName(row.parts.find(p => p.role === 'Group')?.text ?? '')
+  const valid = (s: string) => /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_. '-]{0,39}$/u.test(s) &&
+    !/^(?:reply|react|add reaction|edit|more|today|yesterday|edited|unknown|message|forward|you)$/i.test(s) ? s : ''
+  const button = row.discordHeader ? valid(cleanName(row.discordButton ?? '')) : ''
+  const pieces = label.split(body)
+  let candidate = ''
+  if (pieces.length === 2) {
+    const rest = pieces.join(' ')
+    if (discordClock.test(rest)) {
+      const residue = rest.replace(discordClock, ' ').replace(/^[\s,:·—–-]+|[\s,:·—–-]+$/gu, '')
+      candidate = valid(residue)
+    }
+  }
+  if (candidate && button && candidate !== button) return ''
+  // A new, unreadable label cannot be assigned to a previously known author.
+  return candidate || button || (!row.discordHeader && !label ? previous : '')
+}
+
+function discordMessages(snapshot: Snapshot, names: string[], learned: string): Message[] {
+  if (!discordRoute.test(snapshot.address)) return []
+  const own = [...names, learned].map(n => cleanName(n).toLowerCase()).filter(Boolean)
+  const result: Message[] = []
+  let author = ''
+  for (const row of snapshot.rows) {
+    if (row.editable || row.role !== 'ListItem') { author = ''; continue }
+    const values = row.parts.filter(p => p.role === 'Text').map(p => cleanName(p.text)).filter(Boolean)
+    const body = values.pop()
+    if (!body || metadata.test(body) || values.some(v => v.replace(discordClock, '').trim())) { author = ''; continue }
+    author = discordAuthor(row, body, author)
+    const sender = !author ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine' : learned ? 'waiting' : 'unknown'
+    result.push({ id: row.id, text: body.slice(0, 1200), sender, author, person: sender === 'waiting' ? author : '' })
+  }
+  return result
+}
+
 /** Structural labels count as sender evidence. Words in a message never do. */
-export function messages(snapshot: Snapshot, names: string[] = []): Message[] {
+export function messages(snapshot: Snapshot, names: string[] = [], discordName = ''): Message[] {
+  if (snapshot.app === 'discord') return discordMessages(snapshot, names, discordName)
   if (snapshot.app === 'linkedin') return linkedInMessages(snapshot, names)
   if (snapshot.app === 'instagram' && !direct.test(snapshot.address)) return []
   if (snapshot.app === 'whatsapp' && snapshot.address !== '') return []
@@ -144,6 +189,8 @@ export class ChatTimeline {
   private scope = ''
   private last: string[] = []
   private seen = new Set<string>()
+  // Runtime IDs are local to a channel. Keep only hashes across short chat switches.
+  private discordSeen = new Set<string>()
   private awaySince = 0
 
   /** Forgets the chat. What is on screen next is old. */
@@ -168,7 +215,7 @@ export class ChatTimeline {
     return -1
   }
 
-  read(frame: Snapshot | null, enabled: Switches, now = Date.now(), names: string[] = []): Candidate[] {
+  read(frame: Snapshot | null, enabled: Switches, now = Date.now(), names: string[] = [], discordName = ''): Candidate[] {
     if (!frame) {
       this.awaySince ||= now
       return []
@@ -178,23 +225,33 @@ export class ChatTimeline {
       return []
     }
     if (!frame.atEnd) return []
-    const rows = messages(frame, names)
-    const scope = digest(frame.app + '|' + (direct.exec(frame.address)?.[1] ?? '') + '|' + frame.thread + (frame.app === 'linkedin' ? '|' + frame.chat : ''))
+    const rows = messages(frame, names, discordName)
+    const route = frame.app === 'discord' ? discordRoute.exec(frame.address) : null
+    const scope = digest(frame.app + '|' + (direct.exec(frame.address)?.[1] ?? '') + '|' + (route ? route[1] + '/' + route[2] : frame.thread) + (frame.app === 'linkedin' ? '|' + frame.chat : ''))
     if (scope !== this.scope || (this.awaySince && now - this.awaySince > AWAY_MS)) this.leave()
     this.awaySince = 0
     const keys = rows.map((m) => digest(m.text.normalize('NFKC')))
     const ids = rows.map((m) => digest(m.id))
+    const discordIds = route ? ids.map(id => digest(scope + '|' + id)) : []
     const previous = this.known(keys, ids)
     const fresh: Candidate[] = []
     if (previous >= 0) for (const [i, message] of rows.entries()) {
       // A message that was edited keeps its ID, and is not new.
       if (i <= previous || this.seen.has(ids[i]!) || !worthChecking(message.text)) continue
+      // A server message must be positively identified as mine before analysis.
+      if (route && this.discordSeen.has(discordIds[i]!)) continue
+      if (route && route[1] !== '@me' && message.sender !== 'mine') continue
       const shown = rows.slice(Math.max(0, i - 3), i + 1)
-      const others = new Set(shown.map((m) => m.person).filter(Boolean))
+      const contacts = route?.[1] === '@me' ? rows.slice(0, i) : shown.slice(0, -1)
+      const others = route
+        ? new Set(contacts.filter(m => m.sender !== 'mine' && m.author && m.author !== message.author).map(m => m.author!))
+        : new Set(shown.map((m) => m.person).filter(Boolean))
+      if (route && contacts.some(m => !m.author)) others.clear()
       fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '', chat: chatName(frame.chat) })
     }
     this.scope = scope
     this.last = keys
+    for (const id of discordIds) this.discordSeen.add(id)
     for (const id of ids) this.seen.add(id)
     return fresh
   }
@@ -216,6 +273,7 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
     place: person && candidate.chat && person !== candidate.chat ? `${appNames[app]} · ${candidate.chat}` : appNames[app],
     person: app === 'linkedin' ? person : person || candidate.chat,
     direction: message.sender === 'unknown' ? d.direction : message.sender,
+    ...(app === 'discord' && message.sender === 'unknown' && message.author ? { discordAuthor: message.author } : {}),
     ...(message.sender === 'unknown' ? { needsDirection: true } : {})
   }))
 }

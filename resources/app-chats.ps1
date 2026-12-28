@@ -616,6 +616,178 @@ public static class SaathiReader
         return area.Read(() => current() && LinkedAddress(page) == url);
     }
 
+    // Discord Desktop only. A channel URL is required before caching even the layout.
+    static string DiscordAddress(AutomationElement page)
+    {
+        var url = page.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
+        if (url == null) return null;
+        var match = Regex.Match(url, @"\Ahttps://discord\.com/channels/(?:@me|\d{1,24})/\d{1,24}(?:/\d{1,24})?/?(?:[?#].*)?\z");
+        return match.Success ? url : null;
+    }
+
+    class DiscordArea
+    {
+        public Rect Page;
+        public List<Rect> Editors = new List<Rect>();
+        public List<AutomationElement> Lists = new List<AutomationElement>();
+        public List<Rect> Clips = new List<Rect>();
+        public List<bool> Ends = new List<bool>();
+
+        static bool Visible(AutomationElement e)
+        {
+            Rect b = e.Cached.BoundingRectangle;
+            return !e.Cached.IsOffscreen && !b.IsEmpty && b.Height > 0 && b.Width > 0;
+        }
+
+        static bool Preview(AutomationElement e)
+        {
+            return Regex.IsMatch(e.Cached.ClassName ?? "", "preview|repliedMessage|messageReply|embedWrapper|quotedMessage|searchResult", RegexOptions.IgnoreCase);
+        }
+
+        // Only geometry, roles and scroll state. Side lists and editors are leaves.
+        public void Find(AutomationElement n, Rect clip, bool end, int depth)
+        {
+            if (depth > 90 || Preview(n)) return;
+            var type = n.Cached.ControlType;
+            Rect b = n.Cached.BoundingRectangle;
+            if (type == ControlType.Edit) {
+                if (Visible(n) && !n.Cached.IsPassword && b.Top > Page.Top + Page.Height * .5)
+                    Editors.Add(b);
+                return;
+            }
+            if (Excluded(n) || IsControl(type) || type == ControlType.ListItem) return;
+            if ((bool)n.GetCachedPropertyValue(AutomationElement.IsScrollPatternAvailableProperty)) {
+                object pct = n.GetCachedPropertyValue(ScrollPattern.VerticalScrollPercentProperty, true);
+                if (pct is double && (double)pct >= 0) {
+                    end = (double)pct >= 99;
+                    clip.Intersect(b);
+                }
+            }
+            if (IsList(type)) {
+                if (type == ControlType.List && Visible(n) && b.Width >= Page.Width * .30 &&
+                    b.Left < Page.Left + Page.Width * .50 && b.Right > Page.Left + Page.Width * .50) {
+                    Lists.Add(n);
+                    Clips.Add(clip);
+                    Ends.Add(end);
+                }
+                return;
+            }
+            foreach (AutomationElement child in n.CachedChildren) Find(child, clip, end, depth + 1);
+        }
+
+        static bool Unsafe(AutomationElement n)
+        {
+            if (Excluded(n) || Preview(n) || IsList(n.Cached.ControlType)) return true;
+            foreach (AutomationElement child in n.CachedChildren) if (Unsafe(child)) return true;
+            return false;
+        }
+
+        // ListItem > named Group > Group > Text. The only possible author
+        // button is directly in the first Group, after the time, before the body.
+        static object RowData(AutomationElement item, Rect pane, Func<bool> safe)
+        {
+            if (item.Cached.ControlType != ControlType.ListItem || !Visible(item) ||
+                !pane.IntersectsWith(item.Cached.BoundingRectangle) || Unsafe(item)) return null;
+            AutomationElement outer = null, button = null;
+            var fields = new List<AutomationElement>();
+            bool header = false;
+            foreach (AutomationElement group in item.CachedChildren) {
+                if (group.Cached.ControlType != ControlType.Group || !Visible(group)) continue;
+                foreach (AutomationElement inner in group.CachedChildren) {
+                    if (inner.Cached.ControlType != ControlType.Group) continue;
+                    foreach (AutomationElement t in inner.CachedChildren) {
+                        if (t.Cached.ControlType != ControlType.Text || !Visible(t)) continue;
+                        if (outer != null && outer != group) return null;
+                        outer = group;
+                        if (!pane.Contains(t.Cached.BoundingRectangle)) return null;
+                        fields.Add(t);
+                    }
+                }
+            }
+            if (outer == null || fields.Count > 12) return null;
+            foreach (AutomationElement child in outer.CachedChildren) {
+                if (child.Cached.ControlType == ControlType.Group) break;
+                if (child.Cached.ControlType == ControlType.Text) header = true;
+                if (header && child.Cached.ControlType == ControlType.Button && Visible(child)) {
+                    if (button != null) return null;
+                    button = child;
+                }
+            }
+            if (!header && fields.Count < 2) return null;
+            if (!safe()) return null;
+            var parts = new List<object>();
+            string label = (outer.Current.Name ?? "").Trim();
+            if (label.Length > 0 && label.Length <= 1500)
+                parts.Add(new { role = "Group", text = label, center = 0, lean = 0 });
+            int count = 0;
+            foreach (AutomationElement t in fields) {
+                string value = (t.Current.Name ?? "").Trim();
+                if (value.Length > 1500) return null;
+                if (value.Length == 0) continue;
+                count++;
+                parts.Add(new { role = "Text", text = value, center = 0, lean = 0 });
+            }
+            if (count == 0) return null;
+            string author = button == null ? "" : (button.Current.Name ?? "").Trim();
+            return new { id = Id(item), role = "ListItem", editable = false, parts,
+                discordHeader = header, discordButton = author.Length <= 80 ? author : "" };
+        }
+
+        public string Read(string address, Func<bool> safe)
+        {
+            int selected = -1;
+            Rect pane = Rect.Empty;
+            for (int i = 0; i < Lists.Count; i++) {
+                Rect box = Lists[i].Cached.BoundingRectangle;
+                foreach (Rect editor in Editors) {
+                    double center = editor.Left + editor.Width / 2;
+                    if (center <= box.Left || center >= box.Right || editor.Top <= box.Top ||
+                        box.Bottom > editor.Top + 12 || editor.Top - box.Bottom > Page.Height * .20) continue;
+                    if (selected >= 0) return "null";
+                    selected = i;
+                    pane = Rect.Intersect(box, Clips[i]);
+                    pane.Intersect(new Rect(Page.Left, Page.Top, Page.Width, editor.Top - Page.Top));
+                }
+            }
+            string channel = address.Split('?', '#')[0].TrimEnd('/');
+            string unread = "\"discord-unread:" + channel.Substring(channel.LastIndexOf('/') + 1) + "\"";
+            if (selected < 0) return Editors.Count == 0 ? "null" : unread;
+            if (!Ends[selected]) return "\"scrolled\"";
+            var list = Lists[selected];
+            var items = list.CachedChildren;
+            foreach (AutomationElement item in items) {
+                Rect b = item.Cached.BoundingRectangle;
+                if (item.Cached.ControlType == ControlType.ListItem && !b.IsEmpty && b.Height > 0 && b.Top >= pane.Bottom)
+                    return "\"scrolled\"";
+            }
+            var rows = new List<object>();
+            bool any = false;
+            for (int i = Math.Max(0, items.Count - 30); i < items.Count; i++) {
+                var item = items[i];
+                var row = RowData(item, pane, safe);
+                if (row != null) any = true;
+                // Keep a gap so an invisible sender header cannot transfer authorship.
+                rows.Add(row ?? new { id = Id(item), role = "ListItem", editable = false, parts = new object[0] });
+            }
+            if (!safe()) return "null";
+            if (!any) return unread;
+            return new JavaScriptSerializer().Serialize(new {
+                app = "discord", chat = "", address = channel, thread = Id(list), atEnd = true, rows
+            });
+        }
+    }
+
+    public static string ReadDiscord(AutomationElement page, Func<bool> current)
+    {
+        string address = DiscordAddress(page);
+        if (address == null || !current()) return "null";
+        var tree = Structure(page, true);
+        var area = new DiscordArea { Page = tree.Cached.BoundingRectangle };
+        if (area.Page.IsEmpty || area.Page.Width <= 0) return "null";
+        foreach (AutomationElement n in tree.CachedChildren) area.Find(n, area.Page, true, 0);
+        return area.Read(address, () => current() && DiscordAddress(page) == address);
+    }
+
     static string Read(IntPtr front, IntPtr window, bool wa, bool instagram, bool linkedin)
     {
         if (window == IntPtr.Zero || !InFront(front)) return "null";
@@ -663,13 +835,24 @@ public static class SaathiReader
 
     public static string Poll(string command)
     {
+        bool discord = command == "discord" || command.EndsWith("+discord", StringComparison.Ordinal);
+        if (command.EndsWith("+discord", StringComparison.Ordinal)) command = command.Substring(0, command.Length - 8);
         bool linkedin = command.StartsWith("linkedin", StringComparison.Ordinal);
         bool whatsapp = command == "whatsapp" || command == "both" || (linkedin && command.Contains("+whatsapp"));
         bool instagram = command == "instagram" || command == "both" || (linkedin && command.Contains("+instagram"));
-        if (!whatsapp && !instagram && !linkedin) return "null";
+        if (!whatsapp && !instagram && !linkedin && !discord) return "null";
         IntPtr front = GetForegroundWindow();
         if (!InFront(front)) return "null";
         string process = ProcessName(front);
+        if (discord && process == "discord") {
+            try {
+                Wake(front);
+                var page = Page(front);
+                if (page == null || !InFront(front)) return "null";
+                return ReadDiscord(page, () => InFront(front) && !page.Current.IsOffscreen);
+            } catch (ElementNotAvailableException) { return "null"; }
+            catch { return "\"discord\""; }
+        }
         bool wa = whatsapp && (process == "whatsapp.root" || process == "whatsapp");
         if (!wa && !((instagram || linkedin) && process == "chrome" && Kind(front) == "Chrome_WidgetWin_1")) return "null";
         try { return Read(front, wa ? Inside(front) : front, wa, instagram, linkedin); }

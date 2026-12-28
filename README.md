@@ -20,7 +20,7 @@ Saathi does the whole job:
 2. Select any message, such as *"Haan, kal 11 baje tak client report bhej dunga"*, and press **Ctrl+Shift+Space**. A card shows the task and the time. Click **Remember**.
 3. Press **Ctrl+Alt+M** and ask *"Aaj mera kya pending hai?"* Saathi answers in Hinglish, then listens again.
 4. Say *"Yaad rakhna, kal Priya ko invoice bhejna hai."* It is saved and read back to you.
-5. For automatic suggestions, [connect Slack](docs/slack.md) or choose **Connections → Find promises in other apps**. Turn on WhatsApp Desktop, Instagram Direct or LinkedIn in Chrome, read the notice and confirm. Keep an open chat at the latest message for a few seconds. New promises appear on a card with **Remember** and **Not now**.
+5. For automatic suggestions, [connect Slack](docs/slack.md) or choose **Connections → Find promises in other apps**. Turn on WhatsApp Desktop, Discord Desktop, Instagram Direct or LinkedIn in Chrome, read the notice and confirm. Keep an open chat at the latest message for a few seconds. New promises appear on a card with **Remember** and **Not now**.
 6. [Connect Gmail](docs/gmail.md), and say *"Uske liye mail ready karo, formal style mein."*
 
 ## Built on Sarvam
@@ -51,7 +51,7 @@ your voice ─▶ Saaras ─▶ Sarvam 105B ─▶ plain code ─▶ Mayura ─�
 
 **Catches promises**
 - From Slack, automatically, in the chats you tick
-- From the chat in front of you in WhatsApp Desktop, Instagram Direct or LinkedIn in Chrome, if enabled separately. Saathi uses Windows accessibility and needs no extra login.
+- From the chat in front of you in WhatsApp Desktop, Discord Desktop, Instagram Direct or LinkedIn in Chrome, if enabled separately. Saathi uses Windows accessibility and needs no extra login.
 - From a selected message in other apps, with one shortcut
 - From your voice
 
@@ -101,7 +101,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 234 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 245 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -151,7 +151,7 @@ Paste your key in **Connections**. Slack and Gmail are optional: see [docs/slack
 | Memory | SQLite, on your computer |
 | Selected text from any app | [selection-hook](https://github.com/0xfullex/selection-hook) |
 | Slack | Official Web API, read-only |
-| WhatsApp Desktop, Instagram Direct and LinkedIn in Chrome | [Windows PowerShell helper](resources/app-chats.ps1) using Windows UI Automation, read-only |
+| WhatsApp Desktop, Discord Desktop, Instagram Direct and LinkedIn in Chrome | [Windows PowerShell helper](resources/app-chats.ps1) using Windows UI Automation, read-only |
 | Gmail | Official API, with Google's own sign-in page |
 | Checks on every AI answer | Zod and plain code |
 
@@ -166,7 +166,7 @@ tests         automatic tests, and checks with the real models
 
 - Your promises are stored on your computer.
 - These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes.
-- **Find promises in other apps** has three separate switches, all off by default. After you opt in, Saathi checks the foreground chat about every two seconds. Only new messages with at least three words can trigger a Sarvam request. Each request includes up to three previous messages for context, which may include what another person wrote. Only enable this in chats you have permission to share.
+- **Find promises in other apps** has four separate switches, all off by default. After you opt in, Saathi checks the foreground chat about every two seconds. Only new messages with at least three words can trigger a Sarvam request. Each request includes up to three previous messages for context, which may include what another person wrote. Only enable this in chats you have permission to share.
 - The reader skips the typing box and requires a visible chat row. It takes no screenshots, makes no clicks and sends no chat messages. It stops when you turn off the corresponding switch or Saathi, lock or suspend Windows, or quit. Turning it off cannot recall data already sent.
 - Existing messages establish a starting point. The reader keeps fingerprints in memory during this run to avoid repeats. It never logs or stores chat excerpts from these apps. **Remember** saves the task, person, direction, deadline and source locally. If the speaker is unclear, choose who made the promise. Fill in a missing name on the card.
 - **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot take back a file already uploaded: Sarvam [keeps documents for 45 days](https://docs.sarvam.ai/doc-ai/resources/data-retention).
@@ -182,7 +182,9 @@ tests         automatic tests, and checks with the real models
 
 - It can miss a promise or misread a date, so look at the card before you click Remember.
 - It reads Slack channels and direct messages, but not replies inside threads.
-- Automatic chat capture is experimental. It needs Windows PowerShell 5.1 and accessible message rows. Supported views are foreground WhatsApp Desktop, Instagram Direct threads in Chrome and LinkedIn chats in Chrome. Other browsers, WhatsApp Web, unopened chats and background windows are outside its scope.
+- Automatic chat capture is experimental. It needs Windows PowerShell 5.1 and accessible message rows. Supported views are foreground WhatsApp Desktop, Discord Desktop, Instagram Direct threads in Chrome and LinkedIn chats in Chrome. Other browsers, WhatsApp Web, unopened chats and background windows are outside its scope.
+- **Discord Desktop** is off by default. With permission, open a private chat or server channel and stay at the latest messages. Enter your exact Discord display name in Settings. In private chats, when the speaker is uncertain, choose **I did** and **Remember** to teach Saathi a readable sender name locally. Both sides can make promises in private chats. Only a known match to your own name can trigger a server check. Up to three preceding messages from others may accompany it.
+- Discord matching uses visible display names, not verified identities. Identical names, changed nicknames, unusual timestamps and inaccessible rows can lead to mistakes or missed promises. Check the card before saving. If no chat text is available, check Connections after 20 seconds. Discord Web is outside this reader.
 - LinkedIn is off by default. Enable it only where permitted. Use a chat window on `https://www.linkedin.com/` or an open conversation under `https://www.linkedin.com/messaging/`. With multiple boxes, focus the one you want. Keep the conversation at the bottom. The reader excludes the composer, feed, comments, chat previews and embedded documents.
 - Enter your exact LinkedIn display name in Settings. Saathi looks for a visible name and time in the same list and uses the chat heading for your own promises. Unclear authors require confirmation. Sender headers are experimental. Missing UI details can prevent detection. Check Connections after 20 seconds or use the shortcut.
 - When you open or switch chats, or come back after more than a minute, the messages on screen are the new starting point. A changed layout or short replies can also cause misses. A promise that is already in your list gets no second card. Instagram uses bubble position, so check the speaker. Use **Ctrl+Shift+Space** for a missed promise.
