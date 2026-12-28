@@ -4,7 +4,7 @@ import { due } from '../../core/format'
 import type { Background, BriefInfo, Info, VoiceMode } from '../../core/types'
 
 /** Each name in the menu opens only its own few choices. */
-const SECTIONS = ['Morning brief', 'Voice and reminders', 'Run in background', 'Your name', 'Shortcuts', 'Privacy'] as const
+const SECTIONS = ['General', 'Morning brief', 'Voice and reminders', 'Your name', 'Shortcuts', 'Privacy'] as const
 export type Section = (typeof SECTIONS)[number]
 
 export function Settings({ info, section, onSection }: { info: Info; section: Section; onSection: (s: Section) => void }) {
@@ -14,9 +14,9 @@ export function Settings({ info, section, onSection }: { info: Info; section: Se
         {SECTIONS.map((s) => <button key={s} role="tab" aria-selected={s === section} onClick={() => onSection(s)}>{s}</button>)}
       </div>
       <div className="pane" role="tabpanel" aria-label={section} key={section}>
+        {section === 'General' && <Running info={info} />}
         {section === 'Morning brief' && <Brief brief={info.brief} on={info.background.on} login={info.background.login} />}
         {section === 'Voice and reminders' && <Reminders info={info} />}
-        {section === 'Run in background' && <Running info={info} />}
         {section === 'Your name' && <Names key={info.names} names={info.names} />}
         {section === 'Shortcuts' && <Shortcuts info={info} />}
         {section === 'Privacy' && <Privacy />}
@@ -166,7 +166,7 @@ function Running({ info }: { info: Info }) {
         <button className={b.on ? undefined : 'go'} onClick={set('on')}>{b.on ? 'Disable' : 'Enable'}</button>
       </div>
       <fieldset className="chats">
-        <legend>In the background</legend>
+        <legend>Show and start</legend>
         <label><input type="checkbox" checked={b.quiet} onChange={set('quiet')} />Start without opening this window</label>
         <label><input type="checkbox" checked={b.tray} onChange={set('tray')} />Show the icon near the clock</label>
         {!b.tray && <p>To open this window again, start Saathi once more.</p>}

@@ -25,7 +25,7 @@ export function Home() {
   const [info, setInfo] = useState<Info | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [section, setSection] = useState<Section>('Morning brief')
+  const [section, setSection] = useState<Section>('General')
 
   const refresh = useCallback(async () => {
     setItems(await window.saathi.list())
