@@ -76,6 +76,16 @@ it('reads the name row of LinkedIn, with the day, pronouns and words for screen 
     ['waiting', 'Priya Shah', 'Can you send it?'], ['waiting', 'Priya Shah', 'Thanks in advance'], ['mine', '', body], ['mine', '', 'I will call you tomorrow']])
 })
 
+it('leaves out the profile at the top of a chat', () => {
+  const text = (s: string) => ({ role: 'Text' as const, text: s, center: 0, lean: 0 })
+  const profile = { ...real('0', 'sales at Example Company'), parts: [{ ...text('Priya Shah'), role: 'Group' as const }, text('· 1st'), text('sales at Example Company')] }
+  expect(messages(chat(profile, real('1', 'I came 1st', 'Priya Shah'), real('2', body, 'Nila Rao')), ['Nila']).map((m) => m.text)).toEqual(['I came 1st', body])
+  const clock = new ChatTimeline()
+  clock.read(chat(real('1', 'sales at Example Company')), enabled, 1, ['Nila'])
+  const [item] = clock.read(chat(real('1', 'sales at Example Company'), real('2', body, 'Nila Rao')), enabled, 2, ['Nila'])
+  expect(appDrafts(item!, [{ ...draft, context: 'Unknown: sales at Example Company' }])).toMatchObject([{ context: '', person: 'Priya Shah', direction: 'mine' }])
+})
+
 it('knows the user by the first name in Settings, but never the person at the top of the chat', () => {
   expect(messages(chat(real('1', body, 'Nila Rao')), ['Nila'])[0]?.sender).toBe('mine')
   expect(messages({ ...chat(real('1', body, 'Nila Rao')), chat: 'Nila Rao' }, ['Nila'])[0]?.sender).toBe('waiting')

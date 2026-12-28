@@ -107,6 +107,9 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
     if (row.editable || row.role !== 'ListItem') { author = ''; continue }
     // An empty row was cut off or hidden, so the next one has no known sender.
     if (!row.parts.length) { author = ''; continue }
+    // The first row of a chat is a small profile: the name, "1st" and the job. Nobody said that.
+    if (row.parts.some((p) => /(?:^|[·•\s])(?:1st|2nd|3rd\+?)(?: degree connection)?$/i.test(cleanName(p.text)) && p.text.length < 100)
+      && !row.parts.some((p) => clock(cleanName(p.text)))) { author = ''; continue }
     const parsed = linkedInRow(row, author)
     author = parsed.author
     if (!parsed.body) continue
@@ -306,7 +309,8 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   if (ASKS.test(text) && !WILL.test(text)) return []
   const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? (app === 'linkedin' ? personName(candidate.chat) : candidate.partner) : message.person
   return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
-    ...d, source: app, app: appNames[app],
+    // Words of nobody explain nothing on the card.
+    ...d, context: /^(?:Unknown|Other person):/.test(d.context) ? '' : d.context, source: app, app: appNames[app],
     // In a group, the person and the group have different names, and the card shows both.
     place: person && candidate.chat && person !== candidate.chat ? `${appNames[app]} · ${candidate.chat}` : appNames[app],
     person: app === 'linkedin' ? person : person || candidate.chat,
