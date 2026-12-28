@@ -273,6 +273,8 @@ export function parseCommand(content: string, said: string, promises: Commitment
   const r = Reply.parse(JSON.parse(content))
   // "It is not ratio, that is resume" corrects the task. A resume is nobody's name.
   if (r.intent === 'set_person' && isThing(r.person)) r.intent = 'change'
+  // "In donon ko done kar do" is an order, even with "pending promises" in the same sentence.
+  if (['list', 'more', 'ask', 'unclear'].includes(r.intent) && / (?:(?:done|complete|completed|finish) (?:mark )?(?:kar|karo|kardo)|mark .*(?:done|complete|completed)) /.test(` ${plain(said)} `) && !/ (?:kya|kaunsa|kaunse|kitne|what|which|how) /.test(` ${plain(said)} `)) r.intent = 'done'
   // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
   if (isGoodbye(said) && !mentioned(said, promises) && !(r.intent === 'done' && BOTH.test(` ${plain(said)} `))) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.

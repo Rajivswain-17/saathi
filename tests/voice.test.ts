@@ -300,6 +300,8 @@ describe('several promises at once', () => {
     expect([ids('Invoice ho gaya'), ids('Bapuni ko invoice bhej diya'), ids('Photo sab bhej diye'), ids('Sabse pehle wala ho gaya'), ids('Ho gaya')]).toEqual([null, null, null, null, null])
   })
   it('makes one command of it', () => {
+    expect(parseCommand(say('list'), 'Okay, ye donon pending promises completed hai, so in donon ko done kar do.', [A, P], null)).toMatchObject({ intent: 'many', what: 'done', ids: ['a', 'p'] })
+    expect(parseCommand(say('list'), 'Kaunse promises done kar diye?', [A, P], null)).toEqual({ intent: 'list' })
     expect(parseCommand(say('done'), 'Dono ho gaye', [A, P], 'a')).toEqual({ intent: 'many', what: 'done', ids: ['a', 'p'], minutes: 10 })
     expect(parseCommand(say('done'), 'Dono ho gaye, bye', [A, P], 'a')).toMatchObject({ intent: 'many' })
     expect(parseCommand(say('done'), 'Dono ho gaye', all, 'a')).toEqual({ intent: 'which' })
