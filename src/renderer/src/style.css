@@ -289,3 +289,10 @@ article .reminder-buttons { margin-top: 10px; }
 .ideas button:not(.link) { display: flex; gap: 4px; min-height: 38px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fffbf2; }
 .ideas button:not(.link):hover { background: var(--yellow); }
 .ideas .link { margin-left: auto; }
+
+.power { display: flex; align-items: center; gap: 8px; min-width: 82px; min-height: 36px; margin-left: auto; padding: 4px 12px 4px 6px; font-size: 14px; background: #fffbf2; }
+.signal + .power { margin-left: 12px; }
+.power span { position: relative; width: 36px; height: 20px; border: 1px solid var(--ink); border-radius: 20px; background: #d9d4c7; }
+.power span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transition: translate .15s; }
+.power[aria-checked="true"] span { background: #8fd3a5; }
+.power[aria-checked="true"] span::after { translate: 16px 0; }

@@ -55,7 +55,13 @@ export function Home() {
   if (info?.welcome) return <Welcome info={info} items={items} />
   return (
     <main className="home">
-      <header><Companion role="listen" />Saathi<Signal /></header>
+      <header>
+        <Companion role="listen" />Saathi<Signal />
+        {info && (
+          <button className="power" role="switch" aria-checked={info.background.on} title={info.background.on ? 'Turn Saathi off' : 'Turn Saathi on'}
+            onClick={() => void window.saathi.setBackground('on', !info.background.on)}><span aria-hidden="true" />{info.background.on ? 'On' : 'Off'}</button>
+        )}
+      </header>
       {isList(tab) && <Greeting items={items} names={info?.names ?? ''}>
         {info && <button className="brief" onClick={() => { setSection('Morning brief'); setTab('Settings') }}>{info.brief.on ? `Morning brief · ${clock(info.brief.time)}` : 'Set a morning brief'}</button>}
       </Greeting>}
