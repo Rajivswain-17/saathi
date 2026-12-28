@@ -432,24 +432,66 @@ public static class SaathiReader
                 Regex.IsMatch(Classes(n), @"\bmsg-form__contenteditable\b");
         }
 
-        // A nested preview, comment or editable subtree invalidates the whole row.
+        // Somebody can type in this row, or it holds another window. Then nothing in it is read.
         static bool UnsafeRow(AutomationElement n)
         {
-            if (Excluded(n) || Composer(n) || Other(n) || IsList(n.Cached.ControlType) ||
-                n.Cached.ControlType == ControlType.Window) return true;
+            var kind = n.Cached.ControlType;
+            if (Aside(n)) return HasTyping(n);
+            if (Excluded(n) || Composer(n) || kind == ControlType.Window) return true;
             foreach (AutomationElement child in n.CachedChildren) if (UnsafeRow(child)) return true;
             return false;
         }
 
-        // Identify the measured bubble by structure alone. No labels or values.
+        // Reactions, buttons on hover and shared posts stand beside the message. They are left out.
+        static bool Aside(AutomationElement n)
+        {
+            return IsList(n.Cached.ControlType) || n.Cached.ControlType == ControlType.ToolBar || Other(n);
+        }
+
+        static bool HasTyping(AutomationElement n)
+        {
+            if (n.Cached.ControlType == ControlType.Edit || Composer(n)) return true;
+            foreach (AutomationElement child in n.CachedChildren) if (HasTyping(child)) return true;
+            return false;
+        }
+
+        // A sentence inside at least two groups, by structure alone. No labels or values.
         static bool MessageShape(AutomationElement item)
         {
-            if (item.Cached.ControlType != ControlType.ListItem || UnsafeRow(item)) return false;
-            foreach (AutomationElement a in item.CachedChildren) if (a.Cached.ControlType == ControlType.Group)
-                foreach (AutomationElement b in a.CachedChildren) if (b.Cached.ControlType == ControlType.Group)
-                    foreach (AutomationElement c in b.CachedChildren) if (c.Cached.ControlType == ControlType.Group)
-                        foreach (AutomationElement t in c.CachedChildren) if (t.Cached.ControlType == ControlType.Text) return true;
+            return item.Cached.ControlType == ControlType.ListItem && !UnsafeRow(item) && Sentence(item, 0);
+        }
+        static bool Sentence(AutomationElement n, int groups)
+        {
+            foreach (AutomationElement child in n.CachedChildren) {
+                var kind = child.Cached.ControlType;
+                if (kind == ControlType.Text && groups >= 2) return true;
+                if (kind == ControlType.Group && !Aside(child) && Sentence(child, groups + 1)) return true;
+            }
             return false;
+        }
+
+        static bool HasImage(AutomationElement n)
+        {
+            if (n.Cached.ControlType == ControlType.Image) return true;
+            foreach (AutomationElement child in n.CachedChildren) if (HasImage(child)) return true;
+            return false;
+        }
+
+        // The words of a row in reading order. The name of the sender is a link, so links count as labels.
+        static void Collect(AutomationElement n, AutomationElement parent, bool link, List<Piece> pieces)
+        {
+            var kind = n.Cached.ControlType;
+            if (Aside(n) || kind == ControlType.Button || kind == ControlType.Menu) return;
+            link = link || kind == ControlType.Hyperlink;
+            if (kind == ControlType.Text) {
+                if (!Visible(n)) return;
+                var last = pieces.Count > 0 ? pieces[pieces.Count - 1] : null;
+                if (last == null || last.Parent != parent || last.Label != link) { last = new Piece { Parent = parent, Label = link }; pieces.Add(last); }
+                last.Nodes.Add(n);
+                last.Box = Rect.Union(last.Box, n.Cached.BoundingRectangle);
+                return;
+            }
+            foreach (AutomationElement child in n.CachedChildren) Collect(child, n, link, pieces);
         }
 
         // Look for a list above the editor in the same column. Ancestors outside
@@ -470,23 +512,19 @@ public static class SaathiReader
                 if (kind != ControlType.List || !Visible(n)) return;
                 Rect box = n.Cached.BoundingRectangle, input = Editor.Cached.BoundingRectangle;
                 double midpoint = input.Left + input.Width / 2;
+                // Above the typing box, in the same column. Comments are below their box. A list that is
+                // scrolled up reaches further down than what is visible of it.
                 if (box.Left > midpoint || box.Right < midpoint || box.Top >= input.Top ||
-                    box.Bottom > input.Top + 12 || box.Width > Root.Cached.BoundingRectangle.Width * 1.1) return;
+                    (end && box.Bottom > input.Top + 12) || box.Width > Root.Cached.BoundingRectangle.Width * 1.1) return;
                 bool marked = Regex.IsMatch(Classes(n), @"\bmsg-s-message-list\b");
                 bool measured = false;
                 foreach (AutomationElement child in n.CachedChildren) if (MessageShape(child)) { measured = true; break; }
-                // Without a message-specific class require four Group ancestors,
-                // a three-Group text path and an avatar in this same list.
-                bool avatar = false;
-                foreach (AutomationElement item in n.CachedChildren) {
-                    if (item.Cached.ControlType != ControlType.ListItem) continue;
-                    foreach (AutomationElement child in item.CachedChildren)
-                        if (child.Cached.ControlType == ControlType.Image) avatar = true;
-                }
-                bool shape = groups == 4 && avatar && measured;
+                // Without a message-specific class require groups around the list,
+                // sentences inside groups, and a picture in this same list.
+                bool shape = groups >= 2 && measured && HasImage(n);
                 bool compose = Regex.IsMatch(Classes(Editor), @"\bmsg-form\b");
                 if (!marked && !shape && !(measured && compose)) {
-                    if (!Window || groups != 4) return;
+                    if (!Window || groups < 2) return;
                     Invalid = true; // A possible open window, but no trustworthy rows.
                 }
                 if (Messages != null) { Invalid = true; return; }
@@ -567,17 +605,18 @@ public static class SaathiReader
                 var pieces = new List<Piece>();
                 if (Visible(item) && Pane.IntersectsWith(item.Cached.BoundingRectangle) &&
                     item.Cached.ControlType == ControlType.ListItem && !UnsafeRow(item) &&
-                    Parts(item, null, pieces, 0)) {
+                    item.CachedChildren.Count > 0) {
+                    Collect(item, null, false, pieces);
                     foreach (var p in pieces) {
-                        if (p.Label) continue;
-                        if (p.Box.IsEmpty || !Pane.Contains(p.Box) || p.Nodes.Exists(x => !Visible(x))) {
+                        // A row that is cut off at the top may have lost its name, so it says nothing about the sender.
+                        if (p.Box.IsEmpty || !Pane.IntersectsWith(p.Box) || p.Box.Top + p.Box.Height / 2 < Pane.Top) {
                             parts.Clear();
                             break;
                         }
                         if (!safe()) return "null";
                         string value = Words(p);
                         if (value.Length == 0 || value.Length > 1500) continue;
-                        parts.Add(new { role = "Text", text = value, center = 0, lean = 0 });
+                        parts.Add(new { role = p.Label ? "Group" : "Text", text = value, center = 0, lean = 0 });
                     }
                 }
                 // A hidden or rejected row is a sender boundary, never a continuation.
@@ -587,15 +626,21 @@ public static class SaathiReader
             }
             if (!readable) return unread;
             string chat = "";
+            // The name is the highest line. "Active now" and the job stand below it.
+            Headings.Sort(delegate(AutomationElement a, AutomationElement b) {
+                Rect x = a.Cached.BoundingRectangle, y = b.Cached.BoundingRectangle;
+                return Math.Abs(x.Top - y.Top) > 6 ? x.Top.CompareTo(y.Top) : x.Left.CompareTo(y.Left);
+            });
             foreach (var heading in Headings) {
                 Rect r = heading.Cached.BoundingRectangle;
                 if (r.Bottom > Pane.Top + 1 || r.Left < Pane.Left || r.Right > Pane.Right ||
-                    r.Top < Root.Cached.BoundingRectangle.Top || Pane.Top - r.Top > 120) continue;
+                    r.Top < Root.Cached.BoundingRectangle.Top || Pane.Top - r.Top > Math.Max(120, Root.Cached.BoundingRectangle.Height * .35)) continue;
                 if (!safe()) return "null";
                 string value = (heading.Current.Name ?? "").Trim();
-                if (Regex.IsMatch(value, @"^[\p{L}][\p{L}\p{M} .'-]{0,78}$")) {
-                    if (chat.Length > 0 && chat != value) { chat = ""; break; }
+                if (Regex.IsMatch(value, @"^[\p{L}][\p{L}\p{M} .'-]{0,78}$") &&
+                    !Regex.IsMatch(value, @"^(?:active|online|offline|mobile|status|messaging|new message|today|yesterday)\b", RegexOptions.IgnoreCase)) {
                     chat = value;
+                    break;
                 }
             }
             if (!safe()) return "null";

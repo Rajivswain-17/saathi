@@ -101,7 +101,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 234 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 236 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -184,7 +184,7 @@ tests         automatic tests, and checks with the real models
 - It reads Slack channels and direct messages, but not replies inside threads.
 - Automatic chat capture is experimental. It needs Windows PowerShell 5.1 and accessible message rows. Supported views are foreground WhatsApp Desktop, Instagram Direct threads in Chrome and LinkedIn chats in Chrome. Other browsers, WhatsApp Web, unopened chats and background windows are outside its scope.
 - LinkedIn is off by default. Enable it only where permitted. Use a chat window on `https://www.linkedin.com/` or an open conversation under `https://www.linkedin.com/messaging/`. With multiple boxes, focus the one you want. Keep the conversation at the bottom. The reader excludes the composer, feed, comments, chat previews and embedded documents.
-- Enter your exact LinkedIn display name in Settings. Saathi looks for a visible name and time in the same list and uses the chat heading for your own promises. Unclear authors require confirmation. Sender headers are experimental. Missing UI details can prevent detection. Check Connections after 20 seconds or use the shortcut.
+- Enter your name in Settings. Your first name is enough when it is spelled as on LinkedIn, and otherwise the card asks who made the promise. Saathi looks for a visible name and time in the same list and uses the chat heading for your own promises. Unclear authors require confirmation. Sender headers are experimental. Missing UI details can prevent detection. Check Connections after 20 seconds or use the shortcut.
 - When you open or switch chats, or come back after more than a minute, the messages on screen are the new starting point. A changed layout or short replies can also cause misses. A promise that is already in your list gets no second card. Instagram uses bubble position, so check the speaker. Use **Ctrl+Shift+Space** for a missed promise.
 - A read times out after five seconds. After three automatic restarts the reader reports an error. Switch the affected app off and back on to retry.
 - Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.

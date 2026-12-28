@@ -55,16 +55,43 @@ const cleanName = (s: string) => s.normalize('NFKC').replace(/\s+/gu, ' ').trim(
 const personName = (s: string) => /^[\p{L}][\p{L}\p{M} .’'-]{0,78}$/u.test(s) &&
   !metadata.test(s) && !/^(?:linkedin|messaging|conversation|online|active now|you|unknown|member|linkedin member)$/i.test(s) ? s : ''
 
-// Only a distinct name followed by a timestamp can start a sender group.
-// Missing, clipped or conflicting headers break inheritance. Never use alignment.
-function linkedInRow(parts: string[], previous: string): { author: string; body: string } {
-  const clock = (s: string) => /^(?:[·•]\s*)?(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]\.?m\.?)?$/i.test(s)
-  if (parts.length === 1 && !metadata.test(parts[0]!) && !clock(parts[0]!))
-    return { author: previous, body: parts[0]! }
-  if ((parts.length === 2 || parts.length === 3) && clock(parts[1]!))
-    return { author: personName(parts[0]!), body: parts[2] ?? '' }
-  const last = parts.at(-1) ?? ''
-  return { author: '', body: parts.length > 1 && !clock(last) && !metadata.test(last) ? last : '' }
+const clock = (s: string): boolean => /^(?:[·•]\s*)?(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]\.?m\.?)?$/i.test(s)
+/** "(He/Him)", "Today", "Dec 28" and dots stand between the name and the message. */
+const aside = (s: string): boolean => !/[\p{L}\p{N}]/u.test(s) || metadata.test(s) || /^\([^)]*\)$/.test(s) ||
+  /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?)$/i.test(s)
+
+/** The first message of a group shows a name and a time, and the next ones show neither. LinkedIn may also say
+ * "Priya Shah sent the following message at 2:40 PM" for screen readers. Two different names, or a time without
+ * a name, mean that the sender is not known. */
+function linkedInRow(row: Snapshot['rows'][number], previous: string): { author: string; body: string } {
+  const names = new Set<string>()
+  let head = false
+  const words: string[] = []
+  const parts = row.parts.map((p) => ({ label: p.role === 'Group', text: cleanName(p.text) }))
+  const time = parts.findIndex((p) => clock(p.text))
+  for (const [i, p] of parts.entries()) {
+    const told = /^(.+?) sent the following messages? at\b/i.exec(p.text)?.[1]
+    if (told) {
+      head = true
+      if (personName(told)) names.add(personName(told))
+    } else if (clock(p.text)) head = true
+    else if (aside(p.text)) continue
+    // Above the time there is only the name. A link in the message itself is not a sender.
+    else if (time > i) names.add(personName(p.text) || '?')
+    else if (!p.label) words.push(p.text)
+  }
+  const author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  return { author, body: words.at(-1) ?? '' }
+}
+
+/** Saathi may know only "Rajiv", and LinkedIn may spell a name differently. The person at the top of the chat is
+ * never the user. Anybody else, as in a group, could be the user under another name, so then the card asks. */
+function whoIs(author: string, own: string[], chat: string): Message['sender'] {
+  const name = author.toLowerCase(), other = cleanName(chat).toLowerCase()
+  if (!name || !own.length) return 'unknown'
+  if (name === other) return 'waiting'
+  if (own.includes(name)) return 'mine'
+  return other && own.some((n) => n.length > 2 && n.split(' ').every((w) => name.split(' ').includes(w))) ? 'mine' : 'unknown'
 }
 
 function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
@@ -75,10 +102,12 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
   let author = ''
   for (const row of snapshot.rows) {
     if (row.editable || row.role !== 'ListItem') { author = ''; continue }
-    const parsed = linkedInRow(row.parts.map(p => cleanName(p.text)), author)
+    // An empty row was cut off or hidden, so the next one has no known sender.
+    if (!row.parts.length) { author = ''; continue }
+    const parsed = linkedInRow(row, author)
     author = parsed.author
     if (!parsed.body) continue
-    const sender = !author || !own.length ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine' : 'waiting'
+    const sender = whoIs(author, own, snapshot.chat)
     result.push({ id: row.id, text: parsed.body.slice(0, 1200), sender, person: sender === 'waiting' ? author : '' })
   }
   return result
