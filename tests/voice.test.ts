@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, isEcho, isNod, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, closing, isEcho, isNod, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -252,6 +252,11 @@ describe('ending a talk', () => {
     expect(withoutCommand('Aur ek add aur ek add kar lo, yaad rakhna kal Bapuni ko resume bhi bhejna hai.')).toBe('yaad rakhna kal Bapuni ko resume bhi bhejna hai.')
     expect(withoutCommand('Kal address bhejna hai Priya ko')).toBe('Kal address bhejna hai Priya ko')
     expect(withoutCommand('Add karo')).toBe('Add karo')
+  })
+  it('hears "okay, done, thank you" as the end of the talk', () => {
+    expect(['Okay, done. Okay, done. Thank you.', 'Thank you so much', 'Bas, shukriya', 'Theek hai, thank you Saathi'].map(closing)).toEqual(['sure', 'sure', 'sure', 'sure'])
+    expect(['Okay, done.', 'Bas'].map(closing)).toEqual(['maybe', 'maybe'])
+    expect(['Invoice done, thank you', 'Bhej diya, thank you', 'Dono done', 'Okay', 'Ho gaya'].map(closing)).toEqual([null, null, null, null, null])
   })
   it('knows "done" right after saving means nothing more to add', () => {
     expect(['Done.', 'Okay done', 'Bas itna hi', "That's all, thanks", 'Okay, ho gaya'].map(nothingMore)).toEqual([true, true, true, true, true])

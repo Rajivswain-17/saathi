@@ -677,6 +677,14 @@ export const saysYes = (said: string): boolean => {
 /** "Okay, bye, done", "chalo tata": the user ends the talk. */
 export const isGoodbye = (said: string): boolean => / (?:bye|byebye|goodbye|good night|alvida|tata|ta ta|see you|chalta hu|chalta hoon|chalti hu|chalti hoon|phir milte hai|phir milte hain) /.test(` ${plain(said)} `) && plain(said).split(' ').length <= 10
 
+const CLOSING = new Set('ok okay done thanks thank you so much very great good nice perfect theek thik hai bas accha achha acha haan yes yeah ji all that s it is fine cool shukriya dhanyavad dhanyavaad dhanyawad saathi sathi bye for now alright right'.split(' '))
+/** "Okay, done. Okay, done. Thank you.": the user has heard enough. With "thank you" it is sure, and otherwise it may still mean a promise. */
+export function closing(said: string): 'sure' | 'maybe' | null {
+  const words = plain(said).split(' ').filter(Boolean)
+  if (!words.length || !words.every((w) => CLOSING.has(w))) return null
+  return words.some((w) => /^(?:thank|thanks|shukriya|dhanya)/.test(w)) ? 'sure' : words.some((w) => w === 'done' || w === 'bas') ? 'maybe' : null
+}
+
 /** "Done", "that's all", right after something was saved: nothing more to add. */
 export const nothingMore = (said: string): boolean =>
   /^(?:(?:ok|okay|haan|yes|no|nahi|bas|thik|theek|hai|thanks|thank you|great|accha|achha) )*(?:done|all done|bas|bas itna hi|itna hi|that s all|thats all|that s it|thats it|nothing|kuch nahi|ho gaya|ho gya)(?: (?:hai|thanks|thank you|bas|saathi|for now|abhi))*$/.test(plain(said))

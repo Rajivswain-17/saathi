@@ -14,7 +14,7 @@ import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
 import { isShortcut, readable } from '../core/shortcut'
 import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
-import { correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
+import { closing, correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
@@ -581,7 +581,9 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const pointed = list.find((c) => c.id === pointedAt(heard.text, justRead))
     const savedNow = justSaved
     justSaved = null
-    if (savedNow && nothingMore(heard.text)) {
+    // On a reminder, "done, thank you" is about the promise. In a talk, it ends the talk.
+    const ends = state.phase === 'voice' ? closing(heard.text) : null
+    if (ends === 'sure' || (savedNow && nothingMore(heard.text))) {
       closeCard()
       return null
     }
@@ -597,6 +599,10 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : who ? { intent: 'set_person', id: whoFor!, person: who } : asksBrief(heard.text) ? { intent: 'brief' } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
+    if (command.intent === 'which' && ends) {
+      closeCard()
+      return null
+    }
     if (command.intent === 'stop') return waitForUser()
     if (command.intent === 'nod' || (command.intent === 'unclear' && unasked)) return notForMe()
     if (cut !== null) {
