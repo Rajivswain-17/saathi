@@ -14,7 +14,7 @@ import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
 import { isShortcut, readable } from '../core/shortcut'
 import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
-import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
+import { correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
@@ -229,6 +229,8 @@ let lastDone: string[] = []
 let justSaved: string | null = null
 /** The promises Saathi asked about before deleting them, or before marking many as done. */
 let asking: { what: 'remove' | 'done'; ids: string[] } | null = null
+/** The promise Saathi just asked "who is it for?" about. */
+let askedWho: string | null = null
 /** The promises read out last. "Tell the time of each one" is about these. */
 let justRead: string[] = []
 /** The promises Saathi is reading out, so "this one" works when it is interrupted. For the full list, `from` holds the ones read before. */
@@ -245,6 +247,7 @@ function quiet(): void {
   emailAsked = ''
   justRead = []
   asking = null
+  askedWho = null
   lastDone = []
   justSaved = null
   reading = null
@@ -585,10 +588,13 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const question = asking
     asking = null
     const yes = question !== null && saysYes(heard.text)
+    const who = askedWho && list.some((c) => c.id === askedWho) ? nameOnly(heard.text) : null
+    const whoFor = askedWho
+    askedWho = null
     const near = justRead.some((i) => list.some((c) => c.id === i)) ? justRead : [...shown]
     // "Pehla aur dusra wala" is not about one of them.
     const one = severalMeant(heard.text, list, near) ? undefined : pointed
-    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : asksBrief(heard.text) ? { intent: 'brief' } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
+    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : who ? { intent: 'set_person', id: whoFor!, person: who } : asksBrief(heard.text) ? { intent: 'brief' } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
     if (command.intent === 'stop') return waitForUser()
@@ -607,20 +613,27 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     switch (command.intent) {
       case 'remember': {
         // The user asked for this directly, so it is saved at once and read back to them.
-        const found = await newTask(key, heard.text, turns.slice(-3).map((t) => t.heard))
+        const tasks = await newTasks(key, heard.text, turns.slice(-3).map((t) => t.heard))
         if (!current()) return null
-        if (!found) {
+        if (!tasks.length) {
           english = 'Sure. Please tell me what you have to do, for whom and when.'
           break
         }
         // Other languages keep their own script, so the reminder is spoken in that language.
         const quote = /^(hi|en)-/.test(heard.language) ? heard.text : (await transcribe(key, wav, [], 'transcribe')).text
         if (!current()) return null
-        const isNew = store.add({ ...found, direction: 'mine', quote: quote.slice(0, 500), context: '', source: 'typed', app: 'Voice', place: '' })
-        const saved = store.list().find((c) => c.status === 'pending' && c.direction === 'mine' && c.action === found.action && c.person === found.person && c.dueAt === found.dueAt)
-        topic = saved?.id ?? null
-        justSaved = found.dueAt ? topic : null
-        english = `${isNew ? 'Okay, I have saved it.' : 'I already have this one.'} ${taskLine(found)}${found.dueAt ? '' : ' When do you want to finish it?'}`
+        const added = tasks.map((t) => store.add({ ...t, direction: 'mine', quote: quote.slice(0, 500), context: '', source: 'typed', app: 'Voice', place: '' }))
+        const saved = tasks.flatMap((t) => store.list().find((c) => c.status === 'pending' && c.direction === 'mine' && c.action === t.action && c.person === t.person && c.dueAt === t.dueAt) ?? [])
+        const [only] = tasks.length === 1 ? tasks : []
+        topic = saved.length === 1 ? saved[0]!.id : null
+        // "Dono" and "pehla wala" then mean the ones just saved.
+        justRead = saved.map((c) => c.id)
+        justSaved = tasks.every((t) => t.dueAt) ? saved.at(-1)?.id ?? null : null
+        const start = only ? (added[0] ? 'Okay, I have saved it.' : 'I already have this one.') : added.some(Boolean) ? `Okay, I have saved ${tasks.length} promises.` : 'I already have these.'
+        // Something to send needs somebody to get it.
+        const noOne = only && only.dueAt && !only.person && /^(?:send|share|give|mail|email|forward)\b/i.test(only.action)
+        if (noOne) askedWho = topic
+        english = `${start} ${tasks.map((t) => taskLine(t)).join(' ')}${only && !only.dueAt ? ' When do you want to finish it?' : noOne ? ' Who is it for?' : ''}`
         break
       }
       case 'close':
@@ -745,11 +758,28 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       case 'help':
         english = HELP
         break
+      case 'change': {
+        const next = await correction(key, heard.text, about!)
+        if (!current()) return null
+        if (!next) {
+          english = `Sorry, I did not get the correction. ${taskLine(about!)} What should it be?`
+          break
+        }
+        if (!store.update(command.id, { ...next, dueAt: about!.dueAt })) {
+          english = 'You already have the same promise.'
+          break
+        }
+        dropReminder(command.id)
+        if (!next.person) askedWho = command.id
+        english = `Okay, I have changed it. ${taskLine({ ...about!, ...next })}${next.person ? '' : ' Who is it for?'}`
+        break
+      }
       case 'about':
-        english = `${englishLine(about!)}${about!.dueAt ? '' : ' It has no deadline. When do you want to finish it?'}`
+        if (!about!.person && about!.direction === 'mine') askedWho = command.id
+        english = `${englishLine(about!)}${!about!.person && about!.direction === 'mine' ? ' Who is it for?' : about!.dueAt ? '' : ' It has no deadline. When do you want to finish it?'}`
         break
       case 'set_time': {
-        const dueAt = await spokenTime(key, heard.text)
+        const dueAt = movedTo(heard.text, await spokenTime(key, heard.text), about!.dueAt)
         if (!current()) return null
         if (!dueAt) english = 'Sorry, I did not get the time. Please say the day and time again.'
         else if (!store.update(command.id, { action: about!.action, person: about!.person, dueAt })) english = 'You already have the same promise for that time.'
@@ -761,7 +791,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       }
       case 'set_person':
         english = store.update(command.id, { action: about!.action, person: command.person, dueAt: about!.dueAt })
-          ? `Okay. I have noted that it is for ${command.person}.`
+          ? `Okay. I have noted that it is for ${command.person}. ${taskLine({ ...about!, person: command.person })}`
           : 'You already have the same promise for that person.'
         break
       case 'write_email': {

@@ -5,7 +5,7 @@ import { due, spokenDue, spokenLate } from './format'
 import { calendar, localDateTime, parseDue } from './time'
 import type { Commitment } from './types'
 
-const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'set_person', 'set_time', 'write_email', 'remove', 'undo', 'repeat', 'help', 'close', 'unclear'] as const
+const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'change', 'set_person', 'set_time', 'write_email', 'remove', 'undo', 'repeat', 'help', 'close', 'unclear'] as const
 /** While Saathi speaks, people also say "okay" or "wait", in any language. */
 const OVER_INTENTS = [...INTENTS, 'nod', 'stop'] as const
 
@@ -24,7 +24,7 @@ const Reply = z.object({
 })
 
 export type Command =
-  | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'set_time' | 'remove'; id: string }
+  | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'change' | 'set_time' | 'remove'; id: string }
   /** `id` is null for an email that is not about a saved promise. */
   | { intent: 'write_email'; id: string | null }
   | { intent: 'set_person'; id: string; person: string }
@@ -37,7 +37,7 @@ export type Command =
 
 /** Words the model may wrongly report as a name. */
 const NOT_NAMES = new Set(
-  'ho hogaya gaya gayi gaye bhej bheja diya di diye kiya kiye done sent finished finish complete completed already delete hata pehla pehle pehli pahla pahle dusra dusre dusri doosra doosre doosri teesra teesre teesri tisra chautha chauthe aakhri akhri first second third fourth last 1st 2nd 3rd 4th number this that it one isko iska iske usko uska uske uski unko unke unka liye ko ka ki ke mail email reminder formal informal casual style mein me ready karo kar do bana banao likho write इसको इसका इसके उसको उसका उसके उसकी उनको उनके लिए को का की के मेल ईमेल यह ये वह वो ତାଙ୍କୁ ତାଙ୍କ ପାଇଁ ଏହା ମେଲ୍'.split(' ').map(plain)
+  'the wala wale wali mun mu pathai deichi deli deisarichi hoigala hoi gala saridela ho hogaya gaya gayi gaye bhej bheja diya di diye kiya kiye done sent finished finish complete completed already delete hata pehla pehle pehli pahla pahle dusra dusre dusri doosra doosre doosri teesra teesre teesri tisra chautha chauthe aakhri akhri first second third fourth last 1st 2nd 3rd 4th number this that it one isko iska iske usko uska uske uski unko unke unka liye ko ka ki ke mail email reminder formal informal casual style mein me ready karo kar do bana banao likho write इसको इसका इसके उसको उसका उसके उसकी उनको उनके लिए को का की के मेल ईमेल यह ये वह वो ତାଙ୍କୁ ତାଙ୍କ ପାଇଁ ଏହା ମେଲ୍'.split(' ').map(plain)
 )
 
 const schema = {
@@ -71,6 +71,7 @@ intent:
 - more: Saathi just read part of the list and they want the rest, such as "aur do kya hai?", "baaki batao", "tell me more", or "haan" after "Do you want to hear them?".
 - about: they ask for details of ONE promise that they name, or that was just talked about: who it is for, when it is due, or where it was made, such as "kisko bhejna hai?", "kab tak?", "client report kiske liye hai?".
 - set_time: they say by when a promise in the list must be finished, or change its deadline, such as "isko kal 5 baje tak kar do", "deadline Monday hai", or "kal shaam tak" when Saathi just asked when to finish it. "Remind me later" is snooze, not set_time.
+- change: they correct a word in a promise that was written wrong, such as "change ratio to resume", "it is not ratio, it is resume", "invoice nahi, report likho".
 - set_person: a statement, not a question, that tells you who a promise is for, such as "wo Priya ke liye hai", "Bapuni ko bhejna hai".
 - remove: delete a promise from the list or cancel it, without having done it, such as "isko delete karo", "hata do", "cancel this promise". "Ho gaya" is done, not remove.
 - undo: Saathi just marked something as done by mistake, and they want it back, such as "it's not done", "nahi, abhi nahi hua", "galti se ho gaya, wapas karo".
@@ -94,10 +95,17 @@ Use unclear only when the sentence is about something else, such as people talki
 
 const VERBS = new Set('send share give mail email call make write prepare submit forward show tell update check review finish complete the for and with to'.split(' '))
 
+/** These words are in what people say about any promise, so they never point at one. */
+const ANY_PROMISE = new Set('promise promises task tasks reminder reminders list work kaam thing things'.split(' '))
+/** Things that get sent. A misheard sentence sometimes puts one where the person belongs. */
+const THINGS = new Set('resume cv invoice bill report sheet budget file files pdf document documents doc photo photos video slides presentation ppt proposal contract letter mail email card assignment project notes message link code agreement quotation'.split(' '))
+export const isThing = (name: string): boolean => plain(name).split(' ').some((w) => THINGS.has(w))
+const WHOM = / (?:kisko|kis ko|kise|kiske liye|kis ke liye|to whom|whom|who is it for|who is this for|who it is for) /
+
 /** Finds the one promise whose own words, such as "invoice" or "Priya", are in the sentence. */
 export function mentioned(said: string, promises: Commitment[]): string | null {
   const heard = new Set(plain(said).split(' '))
-  const words = promises.map((c) => new Set(plain(`${c.person} ${c.action}`).split(' ').filter((w) => w.length > 2 && !VERBS.has(w))))
+  const words = promises.map((c) => new Set(plain(`${c.person} ${c.action}`).split(' ').filter((w) => w.length > 2 && !VERBS.has(w) && !ANY_PROMISE.has(w))))
   // A word that two promises share does not tell them apart.
   const hits = promises.filter((_, i) => [...words[i]!].some((w) => heard.has(w) && words.filter((o) => o.has(w)).length === 1))
   if (hits.length) return hits.length === 1 ? hits[0]!.id : null
@@ -141,6 +149,61 @@ export function clockTime(said: string, now = new Date()): string | null {
   return localDateTime(at).slice(0, 16)
 }
 
+const HINDI = 'ek do teen char paanch chhah saat aath nau das gyarah barah'.split(' ')
+/** Other spellings of the same numbers. */
+const SPELLED: Record<string, string> = { chaar: 'char', panch: 'paanch', chhe: 'chhah', che: 'chhah', chah: 'chhah', cheh: 'chhah', chheh: 'chhah', aat: 'aath', dus: 'das', dass: 'das', gyara: 'gyarah', baarah: 'barah', bara: 'barah', baara: 'barah' }
+const SPOKEN = new RegExp(`(?<= )(saadhe |sadhe |sava |sawa |paune )?(\\d{1,2}|${[...HOURS, ...HINDI, ...Object.keys(SPELLED)].join('|')})(?: (\\d{2}))? ?(a ?m|p ?m|baje|bje|o clock)(?= )(?! (?:nahi|nahin|nhi|not) )`, 'g')
+const DAY = / (?:aaj|kal|parso|today|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvaar|mangalvaar|budhvaar|guruvaar|shukravaar|shanivaar|ravivaar|january|february|march|april|may|june|july|august|september|october|november|december|tarikh|next week) /
+
+/** The clock times in a sentence, in 24 hours. `sure` is false when morning or evening was not said. */
+export function clocks(said: string): { hour: number; minute: number; sure: boolean }[] {
+  const text = ` ${plain(said)} `
+  const night = / (?:raat|night|tonight) /.test(text)
+  const early = / (?:subah|savere|morning) /.test(text)
+  const later = / (?:shaam|sham|evening|dopahar|dopaher|afternoon) /.test(text)
+  return [...text.matchAll(SPOKEN)].flatMap(([, part, word, min, unit]) => {
+    const name = SPELLED[word!] ?? word!
+    let hour = /\d/.test(name) ? Number(name) : Math.max(HOURS.indexOf(name), HINDI.indexOf(name)) + 1
+    let minute = Number(min ?? 0)
+    if (hour > 23 || minute > 59) return []
+    if (part?.startsWith('sa') && part.includes('dhe')) minute = 30
+    else if (part?.startsWith('sa')) minute = 15
+    else if (part) { hour -= 1; minute = 45 }
+    if (hour > 12 || hour === 0) return [{ hour, minute, sure: true }]
+    const pm = /^p/.test(unit!) || (!/^a/.test(unit!) && (later || (night && hour >= 6 && hour < 12)))
+    const am = /^a/.test(unit!) || (!/^p/.test(unit!) && !pm && (early || night))
+    return [{ hour: pm ? (hour % 12) + 12 : hour % 12 === 0 ? (am ? 0 : 12) : hour, minute, sure: pm || am }]
+  })
+}
+
+/**
+ * The new deadline after "isko 6 baje se 10 baje kar do raat ka". The clock is read here and not by the model,
+ * and the day stays as it was unless the user said another one.
+ */
+export function movedTo(said: string, model: string | null, old: string | null, now = new Date()): string | null {
+  const last = clocks(said).at(-1)
+  const text = ` ${plain(said)} `
+  if (!last) return model
+  const day = DAY.test(text) ? model?.slice(0, 10) : old?.slice(0, 10)
+  let { hour } = last
+  // "10 baje" alone: the model knows more about the sentence, and otherwise it stays in the same half of the day.
+  const hint = [model, old].map((d) => (d ? Number(d.slice(11, 13)) : null)).find((h) => h !== null && h % 12 === hour % 12) ?? (old ? (Number(old.slice(11, 13)) >= 12 ? hour % 12 + 12 : hour) : hour < 7 ? hour + 12 : hour)
+  if (!last.sure) hour = hint
+  const at = new Date(`${day ?? localDateTime(now).slice(0, 10)}T${String(hour).padStart(2, '0')}:${String(last.minute).padStart(2, '0')}`)
+  if (at <= now && !DAY.test(text)) {
+    at.setFullYear(now.getFullYear(), now.getMonth(), now.getDate())
+    if (at <= now) at.setDate(at.getDate() + 1)
+  }
+  return localDateTime(at).slice(0, 16)
+}
+
+/** Puts right an hour that the model got wrong in a new task, when only one time was said. */
+function exact(due: string | null, said: string): string | null {
+  const [only, ...more] = clocks(said)
+  if (!due || !only || more.length || Number(due.slice(11, 13)) % 12 === only.hour % 12) return due
+  return `${due.slice(0, 11)}${String(only.hour).padStart(2, '0')}:${String(only.minute).padStart(2, '0')}`
+}
+
 const BOTH = / (?:dono|donon|donno|dono ko|both|duita|duiti|duto|dutoi|donhi|banne|rendum|randum|rendu|eradu) /
 const THREE = / (?:teeno|teenon|tino|tinon|all three) /
 const ALL = / (?:sab|sabhi|sabko|saare|sare|saari|sari|all|everything|every|sabu|sob|shob|sagle|sagla|badha|ellam|anni|ella) /
@@ -162,7 +225,7 @@ export function severalMeant(said: string, promises: Commitment[], near: string[
     return found.length === 2 && !(done && NOT_YET.test(text)) ? found : []
   }
   const tokens = text.trim().split(' ')
-  const own = promises.map((c) => new Set(plain(c.action).split(' ').filter((w) => w.length > 2 && !VERBS.has(w) && !plain(c.person).split(' ').includes(w))))
+  const own = promises.map((c) => new Set(plain(c.action).split(' ').filter((w) => w.length > 2 && !VERBS.has(w) && !ANY_PROMISE.has(w) && !plain(c.person).split(' ').includes(w))))
   const nameOf = (w: string): number => (own.filter((o) => o.has(w)).length === 1 ? own.findIndex((o) => o.has(w)) : -1)
   const named = [...new Set(tokens.map(nameOf).filter((i) => i >= 0))].map((i) => promises[i]!)
   const left = EXCEPT.test(text) || (done && NOT_YET.test(text))
@@ -208,6 +271,8 @@ export const asksForAll = (said: string): boolean => {
 
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null, near: string[] = []): Command {
   const r = Reply.parse(JSON.parse(content))
+  // "It is not ratio, that is resume" corrects the task. A resume is nobody's name.
+  if (r.intent === 'set_person' && isThing(r.person)) r.intent = 'change'
   // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
   if (isGoodbye(said) && !mentioned(said, promises) && !(r.intent === 'done' && BOTH.test(` ${plain(said)} `))) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.
@@ -221,6 +286,11 @@ export function parseCommand(content: string, said: string, promises: Commitment
     if (id && (target || r.intent !== 'unclear')) return { intent: 'set_time', id }
     if (r.intent === 'done') return { intent: 'which' }
   }
+  // "Kisko bhejna hai?" is answered from the promise they are talking about.
+  if ((WHOM.test(` ${plain(said)} `) || /^(?:k?isko|k?isse) (?:bhejna|dena|bhejni|deni) hai$/.test(plain(said))) && ['ask', 'about', 'times', 'unclear', 'set_person', 'more', 'next'].includes(r.intent)) {
+    const id = target ?? showing ?? (near.length === 1 ? near[0]! : promises.length === 1 ? promises[0]!.id : null)
+    return id && promises.some((c) => c.id === id) ? { intent: 'about', id } : { intent: 'list' }
+  }
   // "What about the villagers one?" is about one promise, not a search.
   if (r.intent === 'ask' && target && / (?:what about|tell me about|ke baare|ke bare|one|wal[aie]) /.test(` ${plain(said)} `)) return { intent: 'about', id: target }
   // "Invoice kab tak bhejna hai?" is about one promise, so its details are the answer.
@@ -228,7 +298,7 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if ((r.intent === 'ask' || r.intent === 'times') && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
   if (r.intent === 'unclear' && / (?:kitna (?:time|samay|waqt)|(?:time|timing|deadline)s? (?:batao|kya)) /.test(` ${plain(said)} `)) return { intent: 'times' }
   // "Monday ko kya karna hai?" asks which promises, not when.
-  if (r.intent === 'times' && / kya (?:kya )?(?:karna|bhejna|dena) /.test(` ${plain(said)} `) && !/ (?:kab|when|time|deadline|samay) /.test(` ${plain(said)} `)) return { intent: 'ask' }
+  if (r.intent === 'times' && / kya (?:kya )?(?:karna|bhejna|dena|hai|hain) /.test(` ${plain(said)} `) && !/ (?:kab|when|time|deadline|samay) /.test(` ${plain(said)} `)) return { intent: 'ask' }
   // "Aaj mera kya pending hai?" means everything, not only what is due today.
   if (r.intent === 'ask' && /kya (?:kya )?pending/.test(plain(said))) return { intent: 'list' }
   if (r.intent === 'remember' || r.intent === 'list' || r.intent === 'more' || r.intent === 'next' || r.intent === 'times' || r.intent === 'repeat' || r.intent === 'undo' || r.intent === 'help' || r.intent === 'ask' || r.intent === 'close' || r.intent === 'unclear' || r.intent === 'nod' || r.intent === 'stop') return { intent: r.intent }
@@ -383,9 +453,9 @@ export function parseTask(content: string, said: string, earlier: string[], need
   const person = t.person.trim().slice(0, 80)
   return {
     action: action.charAt(0).toUpperCase() + action.slice(1),
-    person: person && ` ${plain(all)} `.includes(` ${plain(person)} `) ? person : '',
+    person: person && !isThing(person) && ` ${plain(all)} `.includes(` ${plain(person)} `) ? person : '',
     // A deadline counts only if the user said some time or day.
-    dueAt: mostlySaid(t.deadline_words, all) || WHEN.test(plain(all)) ? parseDue(t.due_date, t.due_time) : null
+    dueAt: mostlySaid(t.deadline_words, all) || WHEN.test(plain(all)) ? exact(parseDue(t.due_date, t.due_time), said) : null
   }
 }
 
@@ -406,6 +476,119 @@ export async function newTask(apiKey: string, spoken: string, earlier: string[],
   const clear = alone && !isBare(alone) && !/^(?:\w+ )?(?:it|that|this|them|something|task|reminder|promise)$/i.test(alone.action)
   const found = clear || !earlier.length ? alone : await readTask(apiKey, said, earlier, false, now)
   return found && !isBare(found) ? found : null
+}
+
+const PARTS = {
+  type: 'object',
+  properties: { tasks: { type: 'array', items: { type: 'string' }, description: 'One complete sentence for each task' } },
+  required: ['tasks'],
+  additionalProperties: false
+}
+const SPLIT = `The user tells their assistant what to remember. Split it into separate tasks.
+
+Make a new task only when the person or the action is different. Several things for the same person are one task.
+Write each task as one complete sentence in the user's own words. Never translate it. When the day, time or verb is said once for all, repeat it in every sentence. Leave out words about adding or remembering. Never add anything.
+
+"Kal Priya ko invoice aur Rahul ko resume bhejna hai" is two: "Kal Priya ko invoice bhejna hai", "Kal Rahul ko resume bhejna hai".
+"Priya ko invoice aur report bhejna hai" is one.
+"Remind me to call Amit today and pay the bill tomorrow" is two, and stays English: "Call Amit today", "Pay the bill tomorrow".`
+
+/** Only words the user said may be in the parts, or nothing is split. */
+export function parseParts(content: string, said: string): string[] {
+  const heard = new Set(plain(said).split(' '))
+  const parts = z.object({ tasks: z.array(z.string()) }).parse(JSON.parse(content)).tasks.map((t) => t.trim()).filter(Boolean).slice(0, 5)
+  const honest = parts.every((t) => plain(t).split(' ').every((w) => w.length < 3 || heard.has(w)))
+  return parts.length > 1 && honest ? parts : [said]
+}
+
+/** Understands one or more new tasks: "Priya ko invoice aur Rahul ko resume bhejna hai" has two. */
+export async function newTasks(apiKey: string, said: string, earlier: string[], now = new Date()): Promise<SpokenTask[]> {
+  let parts = [said]
+  if (/ (?:aur|or|and|then|phir|plus|also) |,/.test(` ${said.toLowerCase()} `) && plain(withoutCommand(said)).split(' ').length > 6) {
+    const res = await new SarvamAIClient({ apiSubscriptionKey: apiKey }).chat.completionsV2(
+      {
+        model: 'sarvam-105b-conversations',
+        messages: [{ role: 'system', content: SPLIT }, { role: 'user', content: withoutCommand(said) }],
+        temperature: 0,
+        max_tokens: 300,
+        response_format: { type: 'json_schema', json_schema: { name: 'parts', strict: true, schema: PARTS } }
+      },
+      { timeoutInSeconds: 15, maxRetries: 1 }
+    ).catch(() => null)
+    // If it cannot be split, it is understood as one task, as before.
+    try { parts = parseParts(res?.choices[0]?.message.content ?? '', said) } catch { parts = [said] }
+  }
+  const found = (await Promise.all(parts.map((p) => newTask(apiKey, p, parts.length > 1 ? [] : earlier, now)))).filter((t) => t !== null)
+  // A part that was lost must not go unnoticed, so the whole sentence is read as one.
+  if (parts.length > 1 && found.length < parts.length) {
+    const whole = await newTask(apiKey, said, earlier, now)
+    return whole ? [whole] : []
+  }
+  return found
+}
+
+const FIX = `The user corrects a promise that was written down wrong, often because speech was misheard.
+
+The user message is JSON: "task" and "person" as they are now, and "said", the correction. Return the corrected task and person. Change only what the user corrects, and keep the rest word for word. "person" is a person's name, never a thing such as a resume. If the person is wrong and the right one is not said, use "".`
+
+const same = (a: string, b: string): boolean => plain(a) === plain(b)
+
+/** Takes a correction only if every new word was said by the user. Null when nothing changed. */
+export function parseChange(content: string, said: string, c: Pick<Commitment, 'action' | 'person'>): { action: string; person: string } | null {
+  const r = z.object({ task: z.string(), person: z.string() }).parse(JSON.parse(content))
+  const known = new Set([...plain(`${c.action} ${c.person} ${said}`).split(' '), ...VERBS, 'a', 'an', 'my', 'of'])
+  const task = r.task.trim().slice(0, 200)
+  if (!task || isBare({ action: task }) || !plain(task).split(' ').every((w) => known.has(w))) return null
+  let person = r.person.trim().slice(0, 80)
+  if (isThing(person) || !plain(person).split(' ').every((w) => !w || known.has(w))) person = ''
+  if (!person && c.person && !isThing(c.person) && !plain(said).includes(plain(c.person))) person = c.person
+  const action = task.charAt(0).toUpperCase() + task.slice(1)
+  return same(action, c.action) && same(person, c.person) ? null : { action, person }
+}
+
+/** "Change X to Y", "X ki jagah Y" and "X nahi, Y" need no model, when X really is in the task. */
+export function swapWord(said: string, action: string): string | null {
+  const text = plain(said)
+  const pairs = [/(?:change|replace|correct) (?:that |the |this )?(.+?) (?:to|with|into) (?:the |a )?(\S+)/, /(\S+) ki jagah (?:par )?(\S+)/, /(?:it s |its |it is )?not (?:the |a )?(\S+) (?:but |that is |it is |it s |its )(?:the |a )?(\S+)/, /(\S+) (?:nahi|nahin|nhi) (?:hai )?(\S+)/]
+  for (const p of pairs) {
+    const m = p.exec(text)
+    const words = action.split(' ')
+    const at = m ? words.findIndex((w) => plain(w) === m[1]) : -1
+    if (m && at > 0 && m[2] !== m[1] && !NOT_NAMES.has(m[2]!) && !VERBS.has(m[2]!) && !/^(?:hai|hain|tha|bhejna|likho|likhna|bolo|kal|aaj)$/.test(m[2]!)) return words.with(at, m[2]!).join(' ')
+  }
+  return null
+}
+
+/** "Change ratio to resume": the corrected promise, or null when it is not clear. */
+export async function correction(apiKey: string, said: string, c: Pick<Commitment, 'action' | 'person'>): Promise<{ action: string; person: string } | null> {
+  const swapped = swapWord(said, c.action)
+  if (swapped) return { action: swapped, person: isThing(c.person) ? '' : c.person }
+  const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await client.chat.completionsV2(
+      {
+        model: 'sarvam-105b-conversations',
+        messages: [{ role: 'system', content: FIX }, { role: 'user', content: JSON.stringify({ task: c.action, person: c.person, said }) }],
+        temperature: attempt * 0.3,
+        max_tokens: 160,
+        response_format: { type: 'json_schema', json_schema: { name: 'fix', strict: true, schema: { type: 'object', properties: { task: { type: 'string' }, person: { type: 'string' } }, required: ['task', 'person'], additionalProperties: false } } }
+      },
+      { timeoutInSeconds: 15, maxRetries: 1 }
+    )
+    try {
+      const found = parseChange(res.choices[0]?.message.content ?? '', said, c)
+      if (found) return found
+    } catch { /* A broken answer is asked for once more. */ }
+  }
+  return null
+}
+
+/** The answer to "who is it for?", such as "Priya ko" or "it's for Rahul". Null when it is something else. */
+export function nameOnly(said: string): string | null {
+  const words = said.replace(/[.,!?।]/g, ' ').split(/\s+/).filter((w) => w && !/^(?:it|its|it's|is|for|to|ko|ke|ki|ka|liye|hai|wo|woh|vo|ye|yeh|usko|bhejna|bhejni|send|haan|yes|ok|okay|ji)$/i.test(w))
+  const name = words.join(' ')
+  return words.length > 0 && words.length <= 3 && !isThing(name) && words.every((w) => /^\p{L}[\p{L}\p{M}.'’-]*$/u.test(w) && !NOT_NAMES.has(plain(w)) && !NODS.has(plain(w)) && !ANY_PROMISE.has(plain(w))
+    && !/^(?:kya|kab|kaun|kisko|kahan|kyu|kyun|what|when|who|whom|how|why|nahi|nahin|no|not|baad|kal|aaj|bye|ruko|stop|wait|pata|sab|dono|all|both|me|mujhe|nobody|later)$/i.test(w)) ? name : null
 }
 
 /** Reads only the deadline out of a sentence such as "kal shaam tak". */
