@@ -138,7 +138,20 @@ export interface Speed {
   heard: number
 }
 
+/** How Saathi runs in the background. */
+export interface Background {
+  /** False when the user has turned Saathi off. It then reads, listens and reminds nothing. */
+  on: boolean
+  /** Start without opening the window. */
+  quiet: boolean
+  /** Show the icon near the clock. */
+  tray: boolean
+  /** Start with Windows. Null when Saathi is not installed, because Windows then has nothing to start. */
+  login: boolean | null
+}
+
 export interface Info {
+  background: Background
   signal: Signal | null
   speed: Speed | null
   slack: SlackInfo
@@ -194,6 +207,8 @@ export interface SaathiApi {
   setVoice(mode: VoiceMode): Promise<void>
   setAutoListen(on: boolean): Promise<void>
   setInterrupt(on: boolean): Promise<void>
+  setBackground(name: keyof Background, on: boolean): Promise<void>
+  quit(): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
   voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
