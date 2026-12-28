@@ -208,7 +208,7 @@ export class MailService {
   async open(c: Commitment, still: () => boolean): Promise<string | null> {
     const d = c.draft
     if (!d) return 'This promise has no draft.'
-    if (!this.gmail) return 'Connect Gmail in Settings first.'
+    if (!this.gmail) return 'Connect Gmail in Connections first.'
     const there = await this.gmail.findDraft(d.id).catch((e: unknown) => { throw new Error(this.explain(e)) })
     if (!still()) return null
     if (!there) {
@@ -249,7 +249,7 @@ export class MailService {
     m.view.file = m.file ? { id: m.files.indexOf(m.file), name: m.file.name, size: m.file.size } : null
     m.view.note = m.file
       ? m.file.size > MAX_FILE ? 'This file is too big for Gmail. Remove it or choose another one.' : m.files.length > 1 ? `${m.files.length} files match. Please check that this is the right one.` : ''
-      : !looked ? '' : this.folders().length ? `No file found for “${looked}”. You can say the file name, or send without a file.` : 'To attach files, choose a folder in Settings first.'
+      : !looked ? '' : this.folders().length ? `No file found for “${looked}”. You can say the file name, or send without a file.` : 'To attach files, choose a folder in Connections first.'
   }
 
   private show_(): MailView {
@@ -363,7 +363,7 @@ export class MailService {
     }
     if (t.rev !== m.view.rev) return stop('The email just changed. Please check it again.')
     if (m.view.to && !ADDRESS.test(m.view.to)) return stop('That email address does not look right.')
-    if (!this.gmail) return stop('Connect Gmail in Settings first. Your email stays here.')
+    if (!this.gmail) return stop('Connect Gmail in Connections first. Your email stays here.')
     this.sending = true
     this.show({ phase: 'working', text: '', title: 'Saving your draft', canCancel: false, steps: [{ label: 'Saving a draft in Gmail', state: 'now' }] })
     try {
@@ -408,7 +408,7 @@ export class MailService {
       m.warned = true
       return stop(`No file is attached, but this email is about “${m.expects}”. Click Send again to send it without a file.`)
     }
-    if (!this.gmail) return stop('Connect Gmail in Settings first. Your email stays here.')
+    if (!this.gmail) return stop('Connect Gmail in Connections first. Your email stays here.')
 
     this.sending = true
     const labels = ['Saving a draft in Gmail', 'Sending the email', 'Checking your Sent folder']

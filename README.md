@@ -16,7 +16,7 @@ Saathi does the whole job:
 
 ## Try it in a few minutes
 
-1. [Run Saathi](#run-it) and paste your Sarvam key in **Settings**. You need nothing else for steps 2 to 4.
+1. [Run Saathi](#run-it) and paste your Sarvam key in **Connections**. You need nothing else for steps 2 to 4.
 2. Select any message, such as *"Haan, kal 11 baje tak client report bhej dunga"*, and press **Ctrl+Shift+Space**. A card shows the task and the time. Click **Remember**.
 3. Press **Ctrl+Alt+M** and ask *"Aaj mera kya pending hai?"* Saathi answers in Hinglish, then listens again.
 4. Say *"Yaad rakhna, kal Priya ko invoice bhejna hai."* It is saved and read back to you.
@@ -121,7 +121,7 @@ npm run build
 npm start
 ```
 
-Paste your key in **Settings**. Slack and Gmail are optional: see [docs/slack.md](docs/slack.md) and [docs/gmail.md](docs/gmail.md).
+Paste your key in **Connections**. Slack and Gmail are optional: see [docs/slack.md](docs/slack.md) and [docs/gmail.md](docs/gmail.md).
 
 | Command | What it does |
 |---|---|

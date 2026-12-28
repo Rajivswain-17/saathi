@@ -36,7 +36,7 @@ Do this once, in a Slack workspace where you are allowed to add apps.
 
 3. Click **Create**, then **Install to Workspace** and **Allow**.
 4. Open **OAuth & Permissions** and copy the **User OAuth Token**. It starts with `xoxp-`.
-5. In Saathi, open **Settings**, paste it under **Slack** and click **Connect**.
+5. In Saathi, open **Connections**, paste it under **Slack** and click **Connect**.
 6. Tick the chats Saathi may read. It reads nothing until you do.
 
 These permissions only read. Saathi cannot post in Slack. Treat the token like a password.
