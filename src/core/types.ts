@@ -151,6 +151,8 @@ export interface Background {
 }
 
 export interface Info {
+  /** Show the setup steps for a new user. */
+  welcome: boolean
   background: Background
   signal: Signal | null
   speed: Speed | null
@@ -209,6 +211,9 @@ export interface SaathiApi {
   setInterrupt(on: boolean): Promise<void>
   setBackground(name: keyof Background, on: boolean): Promise<void>
   quit(): Promise<void>
+  setWelcome(on: boolean): Promise<void>
+  /** Opens Sarvam's page for API keys in the browser. */
+  getKey(): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
   voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>

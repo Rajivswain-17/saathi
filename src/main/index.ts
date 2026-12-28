@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -1092,18 +1092,24 @@ function registerIpc(): void {
     }
   })
   handle('set-background', (name, on) => setBackground(z.enum(['on', 'quiet', 'tray', 'login']).parse(name), z.boolean().parse(on)))
+  handle('set-welcome', (on) => {
+    store.setSetting('welcome', z.boolean().parse(on) ? 'show' : 'done')
+    changed()
+  })
+  handle('get-key', () => shell.openExternal('https://indus.sarvam.ai'))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
     try {
       await sarvamComplete(key.data)('Reply with an empty items list.', '{"text":"hello"}')
       saveSecret('sarvam', key.data)
+      changed()
       return { ok: true, message: 'Key works and is saved.' }
     } catch (e) {
-      return { ok: false, message: friendlyError(e) }
+      return { ok: false, message: friendlyError(e).replace('Check it in Settings.', 'Check it and paste it again.') }
     }
   })
   const Text = z.object({ to: z.string().max(254), subject: z.string().max(200), body: z.string().max(10_000) })
@@ -1160,6 +1166,8 @@ else {
   void app.whenReady().then(() => {
     app.setAppUserModelId('app.saathi.desktop')
     store = new Store(join(app.getPath('userData'), 'saathi.sqlite'))
+    // Somebody who already uses Saathi does not need the setup steps.
+    if (!store.setting('welcome')) store.setSetting('welcome', loadSecret('sarvam') || store.list().length ? 'done' : 'show')
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     mail = new MailService(store, (next) => setCard(next), () => myNames().find((n) => n.trim())?.trim() ?? '', changed)
     registerIpc()

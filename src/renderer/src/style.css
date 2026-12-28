@@ -231,3 +231,22 @@ article .reminder-buttons { margin-top: 10px; }
 .status-row > button { flex: none; }
 .settings .status-row h2::before { background: #15803d; }
 .settings .status-row h2.off::before { background: #b42318; }
+
+.home footer .actions { display: flex; gap: 8px; flex: none; }
+.welcome header .skip { margin-left: auto; border-color: transparent; font-weight: 500; color: var(--soft); }
+.steps { display: flex; justify-content: center; gap: 24px; margin: 20px 0 0; padding: 0; list-style: none; counter-reset: step; color: var(--soft); }
+.steps li { counter-increment: step; display: flex; align-items: center; }
+.steps li::before { content: counter(step); display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 8px; border: 1px solid var(--ink); border-radius: 50%; color: var(--ink); }
+.steps li[aria-current] { color: var(--ink); font-weight: 700; }
+.steps li[aria-current]::before { background: var(--yellow); }
+.steps li.past::before { content: "✓"; background: #bfe6c8; }
+.step { width: min(460px, 100%); margin: 0 auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 12px; }
+.step > .plush { width: 96px; align-self: center; }
+.step h1 { font-size: 30px; text-align: center; }
+.step p { color: var(--soft); text-align: center; }
+.step label { font-weight: 600; margin-top: 8px; }
+.step input { min-height: 44px; padding: 8px 14px; border-radius: 10px; background: #fffdf6; }
+.step blockquote { padding: 14px; border-radius: 12px; background: var(--yellow); font-size: 18px; font-weight: 600; text-align: center; }
+.step .go { min-height: 46px; margin-top: 8px; }
+.step .link { min-height: 0; padding: 0; border: none; border-radius: 4px; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.step .alert { border-radius: 10px; color: var(--ink); }
