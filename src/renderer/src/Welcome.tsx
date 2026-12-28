@@ -16,7 +16,7 @@ export function Welcome({ info, items }: { info: Info; items: Commitment[] }) {
           {STEPS.map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined} className={i < step ? 'past' : undefined}>{s}</li>)}
         </ol>
         {step === 0 && <Connect hasKey={info.hasKey} next={() => setStep(1)} />}
-        {step === 1 && <You names={info.names} next={() => setStep(2)} />}
+        {step === 1 && <You info={info} next={() => setStep(2)} />}
         {step === 2 && <Try info={info} items={items} back={() => setStep(0)} close={close} />}
       </div>
     </main>
@@ -50,10 +50,14 @@ function Connect({ hasKey, next }: { hasKey: boolean; next: () => void }) {
   )
 }
 
-function You({ names, next }: { names: string; next: () => void }) {
+function You({ info, next }: { info: Info; next: () => void }) {
+  const names = info.names
   const [name, setName] = useState(names)
+  const [brief, setBrief] = useState(true)
+  const [time, setTime] = useState(info.brief.time)
   const save = async (): Promise<void> => {
     if (name.trim() !== names) await window.saathi.setNames(name)
+    if (brief !== info.brief.on || time !== info.brief.time) await window.saathi.setBrief({ on: brief, time: time || '09:00' })
     next()
   }
   return (
@@ -63,6 +67,10 @@ function You({ names, next }: { names: string; next: () => void }) {
       <p>I use it to tell your messages from other people’s, so I only save promises that are yours.</p>
       <label htmlFor="welcome-name">Your name, as it appears in chats</label>
       <input autoFocus id="welcome-name" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="daily">
+        <label><input type="checkbox" checked={brief} onChange={() => setBrief(!brief)} />Tell me my promises every day at</label>
+        <input type="time" aria-label="Time of the morning brief" disabled={!brief} value={time} onChange={(e) => setTime(e.target.value)} />
+      </div>
       <button className="go">Next</button>
     </form>
   )

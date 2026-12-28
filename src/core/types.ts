@@ -150,7 +150,17 @@ export interface Background {
   login: boolean | null
 }
 
+export interface BriefInfo {
+  on: boolean
+  /** "09:00" */
+  time: string
+  weekdays: boolean
+  /** Local date and time of the next one. */
+  next: string
+}
+
 export interface Info {
+  brief: BriefInfo
   /** Show the setup steps for a new user. */
   welcome: boolean
   background: Background
@@ -211,6 +221,9 @@ export interface SaathiApi {
   setInterrupt(on: boolean): Promise<void>
   setBackground(name: keyof Background, on: boolean): Promise<void>
   quit(): Promise<void>
+  setBrief(change: Partial<Omit<BriefInfo, 'next'>>): Promise<void>
+  /** Gives the brief at once. */
+  hearBrief(): Promise<void>
   setWelcome(on: boolean): Promise<void>
   /** Opens Sarvam's page for API keys in the browser. */
   getKey(): Promise<void>

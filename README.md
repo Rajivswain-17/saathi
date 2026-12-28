@@ -63,6 +63,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - A quiet card 2 hours before, a spoken one 30 minutes before, and one at the exact deadline
 - Each reminder says who, where and what: *"Aapne aaj Slack par Bapuni ko budget sheet bhejne ka promise kiya tha."*
 - Snooze, mute for today, or answer by voice
+- A morning brief at the time you choose: *"Good morning! Aaj aapke 3 promises hain…"* It comes by itself, once a day
 - Works in the background without a taskbar button. Turn it off and on with one button in Settings
 
 **Talks with you**
@@ -89,7 +90,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 119 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 128 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|

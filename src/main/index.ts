@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -12,12 +12,13 @@ import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
+import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
-import { localDate, parseLocal } from '../core/time'
-import type { Background, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
+import { localDate, localDateTime, parseLocal } from '../core/time'
+import type { Background, BriefInfo, CardState, ChatTurn, Commitment, Found, Info, Reminder, Signal, SlackChat, Source, SpeechPart, Speed, VoiceAnswer, VoiceMode } from '../core/types'
 import { MailService } from './mail'
 import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
@@ -584,7 +585,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
     const near = justRead.some((i) => list.some((c) => c.id === i)) ? justRead : [...shown]
     // "Pehla aur dusra wala" is not about one of them.
     const one = severalMeant(heard.text, list, near) ? undefined : pointed
-    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
+    const command: Command = yes ? { intent: 'many', what: question.what, ids: question.ids, minutes: 0 } : asksBrief(heard.text) ? { intent: 'brief' } : answered ? { intent: 'write_email', id: answered } : await understand(key, heard.text, one ? [one] : list, one?.id ?? showing, turns.slice(-4), cut !== null && !answersQuestion, near)
     if (!current()) return null
     speed = { words, understood: sinceFinished(), voice: 0, heard: 0 }
     if (command.intent === 'stop') return waitForUser()
@@ -723,6 +724,18 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
           : wrong.length ? `Sorry, my mistake. I have opened it again. ${taskLine(wrong[0]!)}` : 'I have not marked anything as done just now. Which promise do you mean?'
         break
       }
+      case 'brief': {
+        if (/\d|baje|o.?clock|time|samay|setting/i.test(heard.text)) {
+          english = 'You can choose the time of your morning brief in Settings, under Morning brief.'
+          break
+        }
+        const today = brief(store.list(), firstName())
+        english = today.text
+        reading = { english, items: today.items, from: null }
+        justRead = today.items.map((c) => c.id)
+        topic = today.items.length === 1 ? today.items[0]!.id : null
+        break
+      }
       case 'repeat':
         english = before.said || 'I have not said anything yet.'
         break
@@ -789,9 +802,59 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
   }
 }
 
+const briefSettings = (): BriefSettings => ({ on: store.setting('brief.on') === '1', time: store.setting('brief.time') ?? '09:00', weekdays: store.setting('brief.days') === 'weekdays' })
+const briefInfo = (): BriefInfo => {
+  const s = briefSettings()
+  return { ...s, next: localDateTime(nextBrief(s, store.setting('brief.last'), new Date())).slice(0, 16) }
+}
+const firstName = (): string => myNames().find((n) => n.trim())?.trim().split(/\s+/)[0] ?? ''
+
+/** After a start or a sleep, the internet and the sound need a moment. */
+let awakeAt = Date.now()
+let lastCheck = Date.now()
+/** Nobody would hear a brief at the lock screen, or in an empty room. It waits until the user is back. */
+const userIsHere = (): boolean => powerMonitor.getSystemIdleState(300) === 'active' || powerMonitor.getSystemIdleState(300) === 'unknown'
+
+/** Speaks the brief and then listens, so "the first one is done" works right after it. */
+async function giveBrief(): Promise<void> {
+  const now = new Date()
+  store.setSetting('brief.last', localDate(now))
+  const { text, items } = brief(store.list(), firstName(), now)
+  run++
+  quiet()
+  setCard({ phase: 'voice', text: '' })
+  placeCard(false)
+  talking = true
+  const id = ++speech
+  const at = run
+  turnId++
+  const current = (): boolean => id === speech && at === run && card?.isVisible() === true
+  reading = { english: text, items, from: null }
+  justRead = items.map((c) => c.id)
+  topic = items.length === 1 ? items[0]!.id : null
+  changed()
+  const key = loadSecret('sarvam')
+  if (key && voice() !== 'off') {
+    const said = await answer(key, text, { text: '', language: lastLanguage }, current)
+    if (said?.reply) showTurn(said)
+    return
+  }
+  // Without a voice, the card stays long enough to be read. The microphone stays closed.
+  spoken = text
+  turns.push({ heard: '', reply: text })
+  showTurn({ id: turnId, heard: '', reply: key ? await sayReply(key, text, { text: '', language: lastLanguage }, false).text.catch(() => text) : text })
+  if (current()) closeWhenIdle()
+}
+
 function checkReminders(): void {
+  if (Date.now() - lastCheck > 60_000) awakeAt = Date.now()
+  lastCheck = Date.now()
   if (!isOn()) return
   if (muted()) return
+  if (!talking && cardFree() && Date.now() - awakeAt > 15_000 && briefDue(briefSettings(), store.setting('brief.last'), new Date()) && userIsHere()) {
+    void giveBrief().catch((e: unknown) => console.error('Brief failed:', friendlyError(e)))
+    return
+  }
   const more = state.phase === 'remind' && card?.isVisible() === true
   // A found promise that nobody is touching goes back in the queue. Typing and talking are never interrupted.
   const untouched = state.phase === 'found' && !card?.isFocused() && state.drafts.every((d) => d.source === 'slack')
@@ -1097,9 +1160,22 @@ function registerIpc(): void {
     changed()
   })
   handle('get-key', () => shell.openExternal('https://indus.sarvam.ai'))
+  handle('set-brief', (value) => {
+    const change = z.object({ on: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), weekdays: z.boolean() }).partial().parse(value)
+    const next = { ...briefSettings(), ...change }
+    const now = new Date()
+    store.setSetting('brief.on', next.on ? '1' : null)
+    store.setSetting('brief.time', next.time)
+    store.setSetting('brief.days', next.weekdays ? 'weekdays' : null)
+    store.setSetting('brief.last', passedToday(next, now) ? localDate(now) : null)
+    changed()
+  })
+  handle('hear-brief', () => {
+    if (isOn() && !mail.sending) void giveBrief().catch((e: unknown) => console.error('Brief failed:', friendlyError(e)))
+  })
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }

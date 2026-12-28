@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { Background, Info, VoiceMode } from '../../core/types'
+import { due } from '../../core/format'
+import type { Background, BriefInfo, Info, VoiceMode } from '../../core/types'
 
 /** Each name in the menu opens only its own few choices. */
-const SECTIONS = ['Voice and reminders', 'Run in background', 'Your name', 'Shortcuts', 'Privacy'] as const
+const SECTIONS = ['Morning brief', 'Voice and reminders', 'Run in background', 'Your name', 'Shortcuts', 'Privacy'] as const
 export type Section = (typeof SECTIONS)[number]
 
 export function Settings({ info, section, onSection }: { info: Info; section: Section; onSection: (s: Section) => void }) {
@@ -12,6 +13,7 @@ export function Settings({ info, section, onSection }: { info: Info; section: Se
         {SECTIONS.map((s) => <button key={s} role="tab" aria-selected={s === section} onClick={() => onSection(s)}>{s}</button>)}
       </div>
       <div className="pane" role="tabpanel" aria-label={section} key={section}>
+        {section === 'Morning brief' && <Brief brief={info.brief} on={info.background.on} login={info.background.login} />}
         {section === 'Voice and reminders' && <Reminders info={info} />}
         {section === 'Run in background' && <Running info={info} />}
         {section === 'Your name' && <Names key={info.names} names={info.names} />}
@@ -19,6 +21,35 @@ export function Settings({ info, section, onSection }: { info: Info; section: Se
         {section === 'Privacy' && <Privacy />}
       </div>
     </div>
+  )
+}
+
+function Brief({ brief, on, login }: { brief: BriefInfo; on: boolean; login: boolean | null }) {
+  const set = (change: Partial<Omit<BriefInfo, 'next'>>): void => void window.saathi.setBrief(change)
+  return (
+    <section>
+      <div className="status-row">
+        <div>
+          <h2 className={brief.on ? 'on' : undefined}>Morning brief</h2>
+          <p>Once a day, Saathi speaks by itself and tells you what you promised for that day.</p>
+        </div>
+        <button className={brief.on ? undefined : 'go'} onClick={() => set({ on: !brief.on })}>{brief.on ? 'Turn off' : 'Turn on'}</button>
+      </div>
+      <div className="when">
+        <label htmlFor="brief-time">Time</label>
+        <input id="brief-time" type="time" value={brief.time} onChange={(e) => e.target.value && set({ time: e.target.value })} />
+        <label htmlFor="brief-days">Days</label>
+        <select id="brief-days" value={brief.weekdays ? 'weekdays' : 'all'} onChange={(e) => set({ weekdays: e.target.value === 'weekdays' })}>
+          <option value="all">Every day</option>
+          <option value="weekdays">Monday to Friday</option>
+        </select>
+      </div>
+      {brief.on && <p role="status">Next brief: <b>{due(brief.next).text}</b></p>}
+      <p>{login === false
+        ? <>Saathi must be running at that time. <button className="link" onClick={() => void window.saathi.setBackground('login', true)}>Start it with Windows</button></>
+        : 'If the laptop is closed then, you hear it when you open the laptop, up to 4 hours later.'}</p>
+      <div className="links"><button disabled={!on} onClick={() => void window.saathi.hearBrief()}>Hear it now</button></div>
+    </section>
   )
 }
 

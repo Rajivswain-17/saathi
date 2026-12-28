@@ -29,7 +29,7 @@ export type Command =
   | { intent: 'write_email'; id: string | null }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
-  | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'undo' | 'repeat' | 'help' | 'close' | 'unclear' | 'nod' | 'stop' }
+  | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'undo' | 'repeat' | 'help' | 'brief' | 'close' | 'unclear' | 'nod' | 'stop' }
   /** "Dono ho gaye", "sab delete karo": one thing for several promises. */
   | { intent: 'many'; what: 'done' | 'snooze' | 'snooze_tomorrow' | 'remove'; ids: string[]; minutes: number }
   /** The user wants something done, but it is not clear to which promise. */
