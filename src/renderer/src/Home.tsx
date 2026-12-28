@@ -55,13 +55,7 @@ export function Home() {
   if (info?.welcome) return <Welcome info={info} items={items} />
   return (
     <main className="home">
-      <header>
-        <Companion role="listen" />Saathi<Signal />
-        {info && (
-          <button className="power" role="switch" aria-checked={info.background.on} title={info.background.on ? 'Turn Saathi off' : 'Turn Saathi on'}
-            onClick={() => void window.saathi.setBackground('on', !info.background.on)}><span aria-hidden="true" />{info.background.on ? 'On' : 'Off'}</button>
-        )}
-      </header>
+      <header><Companion role="listen" />Saathi<Signal /></header>
       {isList(tab) && <Greeting items={items} names={info?.names ?? ''}>
         {info && <button className="brief" onClick={() => { setSection('Morning brief'); setTab('Settings') }}>{info.brief.on ? `Morning brief · ${clock(info.brief.time)}` : 'Set a morning brief'}</button>}
       </Greeting>}
@@ -69,6 +63,10 @@ export function Home() {
         {TABS.map((t) => (
           <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setTab(t); setSearch(''); setSearchOpen(false) }}>{t}</button>
         ))}
+        {info && (
+          <button className="power" role="switch" aria-checked={info.background.on} title={info.background.on ? 'Click to disable Saathi' : 'Click to enable Saathi'}
+            onClick={() => void window.saathi.setBackground('on', !info.background.on)}><span aria-hidden="true" />{info.background.on ? 'Enabled' : 'Disabled'}</button>
+        )}
         {isList(tab) && inTab.length > 0 && (
           <button className="toggle" aria-label="Search promises" aria-expanded={searchOpen}
             onClick={() => { setSearchOpen(!searchOpen); setSearch('') }}><Icon name="search" /></button>
