@@ -250,3 +250,23 @@ article .reminder-buttons { margin-top: 10px; }
 .step .go { min-height: 46px; margin-top: 8px; }
 .step .link { min-height: 0; padding: 0; border: none; border-radius: 4px; background: none; text-decoration: underline; text-underline-offset: 3px; }
 .step .alert { border-radius: 10px; color: var(--ink); }
+
+.settings h2.on::before { background: #15803d; }
+.settings h2.off::before { background: transparent; }
+/* A dot shows if something is on or connected. Other titles have none. */
+.settings .pane h2:not(.on, .off)::before, .settings .files h2::before { display: none; }
+.settings.split { grid-template-columns: 190px minmax(0, 1fr); align-items: start; gap: 20px; }
+.settings .menu { display: grid; gap: 2px; position: sticky; top: 18px; }
+.settings .menu button { border: none; background: none; border-radius: 10px; padding: 8px 12px; text-align: left; font-size: 14px; font-weight: 500; }
+.settings .menu button:not([aria-selected="true"]):hover { background: #fffbf2; }
+.settings .menu [aria-selected="true"] { background: var(--yellow); font-weight: 700; }
+.settings .pane > :is(section, form) { padding: 18px 22px; border: 1px solid var(--line); border-radius: 16px; background: #fffbf2; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; margin: 12px 0 0; align-items: center; }
+.keys dt { font-weight: 600; } .keys dd { margin: 0; font-size: 14px; color: var(--soft); }
+.keys kbd { display: inline-block; padding: 4px 10px; border: 1px solid var(--ink); border-bottom-width: 3px; border-radius: 8px; background: var(--paper); font: inherit; font-size: 14px; white-space: nowrap; }
+@media (max-width: 620px) {
+  .settings.split { grid-template-columns: 1fr; gap: 10px; }
+  .settings .menu { position: static; display: flex; flex-wrap: wrap; }
+  .settings .menu button { padding: 5px 10px; min-height: 34px; }
+  .keys { grid-template-columns: 1fr; gap: 4px; } .keys dd { margin-bottom: 10px; }
+}

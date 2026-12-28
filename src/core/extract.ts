@@ -243,7 +243,7 @@ export async function extract(text: string, complete: Complete, now = new Date()
 
 export function friendlyError(e: unknown): string {
   const status = (e as { statusCode?: number } | null)?.statusCode
-  if (status === 401 || status === 403) return 'Sarvam did not accept the API key. Check it in Settings.'
+  if (status === 401 || status === 403) return 'Sarvam did not accept the API key. Check it in Connections.'
   if (status === 402) return 'Your Sarvam credits have run out.'
   if (status === 429) return 'Too many requests to Sarvam. Wait a minute and try again.'
   if (e instanceof z.ZodError || e instanceof SyntaxError) return 'Sorry, I missed that. Please try once more.'

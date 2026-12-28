@@ -49,7 +49,7 @@ export function Mail({ mail }: { mail: MailView }) {
         )}
         {mail.note && <p className="hint">{mail.note}</p>}
         {mail.error && <p className="problem" role="alert">{mail.error}</p>}
-        <small>{mail.from ? `From ${mail.from}` : 'Gmail is not connected yet. Open Settings to connect it.'}</small>
+        <small>{mail.from ? `From ${mail.from}` : 'Gmail is not connected yet. Open Connections to connect it.'}</small>
       </div>
       <div className="acts">
         <button className="go" onClick={() => void window.saathi.mailSend({ ...t, rev: mail.rev })}>Send</button>
@@ -92,7 +92,7 @@ export function MailSettings({ mail }: { mail: MailInfo }) {
   return (
     <>
       <section>
-        <h2>Gmail</h2>
+        <h2 className={mail.state === 'on' ? 'on' : 'off'}>Gmail</h2>
         {mail.state === 'on' ? (
           <>
             <p>Connected as <b>{mail.address}</b>. Saathi sends only after you click Send, then reads that one email back to check it.</p>
@@ -103,14 +103,14 @@ export function MailSettings({ mail }: { mail: MailInfo }) {
           </>
         ) : (
           <>
-            <p>Choose the JSON file you downloaded from Google, then sign in on Google’s page. The steps are in docs/gmail.md.</p>
+            <p>Not connected. Choose the JSON file you downloaded from Google, then sign in on Google’s page. The steps are in docs/gmail.md.</p>
             <div className="acts"><button className="go" onClick={() => void window.saathi.mailConnect()}>{mail.state === 'connecting' ? 'Start again' : 'Connect Gmail'}</button></div>
           </>
         )}
         <p role="status">{mail.message}</p>
       </section>
-      <section>
-        <h2>Files</h2>
+      <section className="files">
+        <h2>Files for your emails</h2>
         <p>Saathi looks for attachments only in these folders. A file leaves this computer only when you send it.</p>
         <ul className="folders">
           {mail.folders.map((f) => <li key={f}><span>{f}</span><button aria-label={`Remove ${f}`} onClick={() => void window.saathi.folderRemove(f)}>Remove</button></li>)}

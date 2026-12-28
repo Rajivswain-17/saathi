@@ -271,7 +271,7 @@ async function say(c: Commitment, thenListen = false): Promise<void> {
   const id = ++speech
   listenNext = false
   const key = loadSecret('sarvam')
-  if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+  if (!key) throw new Error('Add your Sarvam API key in Connections first.')
   const audio = await sayReminder(key, c)
   if (id !== speech) return
   listenNext = thenListen
@@ -452,7 +452,7 @@ async function writeEmail(id: string): Promise<void> {
   placeCard(true)
   try {
     const key = loadSecret('sarvam')
-    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+    if (!key) throw new Error('Add your Sarvam API key in Connections first.')
     const still = (): boolean => at === run
     if (!c.draft) return void (await mail.write(key, c, '', still))
     const problem = await mail.open(c, still)
@@ -497,7 +497,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
   let heard = { text: '', language: '' }
   try {
     const key = loadSecret('sarvam')
-    if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+    if (!key) throw new Error('Add your Sarvam API key in Connections first.')
     const pending = store.list().filter((c) => c.status === 'pending')
     const names = pending.map((c) => c.person)
     heard = await (ready?.catch(() => transcribe(key, wav, names)) ?? transcribe(key, wav, names))
@@ -930,7 +930,7 @@ function buildMenu(): void {
 /** Looks for new promises and, separately, for finished ones. */
 async function find(text: string, now?: Date, partner = '', fresh?: number): Promise<Reading> {
   const key = loadSecret('sarvam')
-  if (!key) throw new Error('Add your Sarvam API key in Settings first.')
+  if (!key) throw new Error('Add your Sarvam API key in Connections first.')
   const [drafts, done] = await Promise.all([
     extract(text, sarvamComplete(key), now, myNames()),
     // New promises matter more, so a problem here must not stop them.
@@ -1109,7 +1109,7 @@ function registerIpc(): void {
       changed()
       return { ok: true, message: 'Key works and is saved.' }
     } catch (e) {
-      return { ok: false, message: friendlyError(e).replace('Check it in Settings.', 'Check it and paste it again.') }
+      return { ok: false, message: friendlyError(e).replace('Check it in Connections.', 'Check it and paste it again.') }
     }
   })
   const Text = z.object({ to: z.string().max(254), subject: z.string().max(200), body: z.string().max(10_000) })
