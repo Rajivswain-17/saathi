@@ -25,7 +25,7 @@ export function Home() {
   const [info, setInfo] = useState<Info | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [section, setSection] = useState<Section>('Morning brief')
+  const [section, setSection] = useState<Section>('General')
 
   const refresh = useCallback(async () => {
     setItems(await window.saathi.list())
@@ -63,6 +63,10 @@ export function Home() {
         {TABS.map((t) => (
           <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setTab(t); setSearch(''); setSearchOpen(false) }}>{t}</button>
         ))}
+        {info && (
+          <button className="power" role="switch" aria-checked={info.background.on} title={info.background.on ? 'Click to disable Saathi' : 'Click to enable Saathi'}
+            onClick={() => void window.saathi.setBackground('on', !info.background.on)}><span aria-hidden="true" />{info.background.on ? 'Enabled' : 'Disabled'}</button>
+        )}
         {isList(tab) && inTab.length > 0 && (
           <button className="toggle" aria-label="Search promises" aria-expanded={searchOpen}
             onClick={() => { setSearchOpen(!searchOpen); setSearch('') }}><Icon name="search" /></button>
