@@ -290,7 +290,8 @@ async function say(c: Commitment, thenListen = false): Promise<void> {
   sayPart({ wav: audio, mayInterrupt: thenListen && mayInterrupt() })
 }
 
-const autoListen = (): boolean => store.setting('listen.auto') !== '0'
+/** Hands-free: Saathi listens by itself after it speaks. Off unless the user asks for it, because it can hear its own voice or other people. */
+const autoListen = (): boolean => store.setting('listen.auto') === '1'
 /** Never opens the microphone for people who turned automatic listening off, or behind a hidden card. */
 const mayInterrupt = (): boolean => autoListen() && store.setting('listen.over') !== '0' && card?.isVisible() === true
 
@@ -404,7 +405,7 @@ async function answer(key: string, english: string, heard: { text: string; langu
   const going = (): boolean => mine === answerId && card?.isVisible() === true
   listenNext = autoListen()
   void sayParts(made.parts, mayInterrupt, going).then(async (said) => {
-    if (said) return void (current() && !autoListen() && closeWhenIdle())
+    if (said) return
     // Without a voice, the user needs a moment to read.
     await text
     if (!going()) return
@@ -532,9 +533,10 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       card?.webContents.send('hold')
       answerId++
       // The answer must be on the card before the next round starts.
-      setTimeout(() => current() && openMic(false), 150)
+      const freely = autoListen()
+      setTimeout(() => current() && (freely ? openMic(false) : closeWhenIdle()), 150)
       const chat = turns
-      const known = heard.language === 'en-IN' ? 'Yes, go ahead.' : heard.language === 'hi-IN' ? 'Haan, boliye.' : ''
+      const known = !freely ? 'Okay.' : heard.language === 'en-IN' ? 'Yes, go ahead.' : heard.language === 'hi-IN' ? 'Haan, boliye.' : ''
       // In other languages the words follow a moment later, so the microphone does not have to wait.
       if (!known) void sayReply(key, 'Yes, please go ahead.', heard, false).text.then((reply) => chat === turns && showTurn({ id: turn, heard: heard.text, reply }))
       return { id: turn, heard: heard.text, reply: known }
@@ -1189,7 +1191,9 @@ function registerIpc(): void {
     changed()
   })
   ipcMain.on('speech-ended', (event) => {
-    if (event.sender !== card?.webContents || !listenNext) return
+    if (event.sender !== card?.webContents) return
+    if (!autoListen()) return closeWhenIdle()
+    if (!listenNext) return
     listenNext = false
     if ((state.phase === 'remind' || state.phase === 'voice' || state.phase === 'email') && card?.isVisible()) {
       talking = true
@@ -1201,12 +1205,14 @@ function registerIpc(): void {
     speed.heard = sinceFinished()
     changed()
   })
-  ipcMain.on('early-words', (event, id: unknown, wav: unknown) => {
+  handle('live-words', async (id, wav, settled) => {
     const key = loadSecret('sarvam')
-    if (event.sender !== card?.webContents || !key) return
+    if (!key) return ''
     const words = transcribe(key, Wav.parse(wav), store.list().filter((c) => c.status === 'pending').map((c) => c.person))
-    words.catch(() => undefined)
-    early = { id: z.number().int().parse(id), words }
+    // After a pause, these may be all the words, so they are not read a second time.
+    if (z.boolean().parse(settled)) early = { id: z.number().int().parse(id), words }
+    // The words on screen are only a help. The sentence itself is read again when they fail.
+    return (await words.catch(() => ({ text: '' }))).text
   })
   ipcMain.on('voice-interrupted', (event) => {
     if (event.sender !== card?.webContents) return
@@ -1220,7 +1226,7 @@ function registerIpc(): void {
   handle('talk', () => talk())
   handle('voice-command', (wav, cut, id) => voiceCommand(Wav.parse(wav), z.number().min(0).max(1).optional().parse(cut) ?? null, z.number().int().optional().parse(id) ?? null))
   handle('set-auto-listen', (on) => {
-    store.setSetting('listen.auto', z.boolean().parse(on) ? null : '0')
+    store.setSetting('listen.auto', z.boolean().parse(on) ? '1' : null)
     changed()
   })
   handle('set-interrupt', (on) => {

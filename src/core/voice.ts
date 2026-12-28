@@ -344,10 +344,15 @@ export function reminderQuestion(items: Commitment[]): string {
   return `${people.size > 1 ? 'Whom should I remind?' : `Which promise from ${items[0]!.person} should I follow up on?`} ${choices.join('. ')}?`
 }
 
+const ORDER_TO_SEND = / (?:(?:send|mail|email) (?:kar )?(?:do|dena|dijiye|karo|kardo)|bhej (?:do|dena|dijiye)|bhejo|bhejiye) |^ (?:please |saathi )*(?:send|mail|email) /
+const WAS_SENT = / (?:diya|diye|di|gaya|gayi|chuka|chuki|sent|done|complete|completed|already|liya) /
+
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null, near: string[] = []): Command {
   const reminder = reminderCommand(said, promises)
   if (reminder) return reminder
   const r = Reply.parse(JSON.parse(content))
+  // "Priya ko budget sheet send kar do" asks for the email. It does not say that it was sent.
+  if (r.intent === 'done' && ORDER_TO_SEND.test(` ${plain(said)} `) && !WAS_SENT.test(` ${plain(said)} `)) r.intent = 'write_email'
   // "It is not ratio, that is resume" corrects the task. A resume is nobody's name.
   if (r.intent === 'set_person' && isThing(r.person)) r.intent = 'change'
   // "In donon ko done kar do" is an order, even with "pending promises" in the same sentence.

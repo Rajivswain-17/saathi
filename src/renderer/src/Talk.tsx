@@ -4,7 +4,10 @@ import { learnLevel, listen, loudnessOf } from './mic'
 import type { Listening } from './mic'
 import type { ChatTurn, SpeechPart } from '../../core/types'
 
-type Step = 'off' | 'speaking' | 'listening' | 'thinking' | 'idle'
+/** How high each bar of the moving wave can go. */
+const WAVE = [0.35, 0.6, 0.85, 0.55, 1, 0.7, 0.9, 0.5, 0.3]
+
+type Step = 'off' | 'speaking' | 'listening' | 'full' | 'thinking' | 'idle'
 interface Part {
   sound: HTMLAudioElement
   loudness: (seconds: number) => number
@@ -20,6 +23,9 @@ export function TalkStrip({ small }: { small: boolean }) {
   const [step, setStep] = useState<Step>('off')
   const [turns, setTurns] = useState<ChatTurn[]>([])
   const [level, setLevel] = useState(0)
+  /** What the user has said so far. */
+  const [live, setLive] = useState('')
+  const [handsFree, setHandsFree] = useState(false)
   const mic = useRef<Listening | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -41,6 +47,9 @@ export function TalkStrip({ small }: { small: boolean }) {
     let voice = 0
     let falseAlarms = 0
     let earlyIds = 0
+    /** The newest reading on screen. An older one can arrive later. */
+    let shownId = 0
+    let readingNow = false
     let line: Promise<void> = Promise.resolve()
     /** The microphone while Saathi speaks. It records nothing until the user cuts in. */
     let guard: Listening | null = null
@@ -81,7 +90,10 @@ export function TalkStrip({ small }: { small: boolean }) {
     }
 
     /** Adds a turn, or fills in the rest of one that is already there. */
-    const show = (turn: ChatTurn): void => setTurns((all) => (all.some((t) => t.id === turn.id) ? all.map((t) => (t.id === turn.id ? turn : t)) : [...all, turn].slice(-6)))
+    const show = (turn: ChatTurn): void => {
+      setLive('')
+      setTurns((all) => (all.some((t) => t.id === turn.id) ? all.map((t) => (t.id === turn.id ? turn : t)) : [...all, turn].slice(-6)))
+    }
 
     /** Waits for the sentence, and shows the answer. `cut` is how far Saathi had spoken when somebody began to talk. */
     const take = async (now: Listening, cut?: number, early?: () => number | undefined): Promise<void> => {
@@ -96,6 +108,7 @@ export function TalkStrip({ small }: { small: boolean }) {
         if (!current()) return
         if (!wav && cut !== undefined) return goOn()
         if (!wav) {
+          setLive('')
           setStep('idle')
           return window.saathi.voiceEnded()
         }
@@ -124,12 +137,27 @@ export function TalkStrip({ small }: { small: boolean }) {
       // Pressing the shortcut again means "I have finished speaking".
       if (mic.current) return mic.current.finish()
       stop()
+      setLive('')
+      setHandsFree(auto)
       let early: number | undefined
-      const pause = {
-        begin: (wav: Uint8Array) => window.saathi.earlyWords((early = ++earlyIds), wav),
-        over: () => (early = undefined)
+      const mine = round + 1
+      const read = async (id: number, wav: Uint8Array, settled: boolean): Promise<void> => {
+        const text = await window.saathi.liveWords(id, wav, settled).catch(() => '')
+        if (!alive || mine !== round || id < shownId || !text || !mic.current) return
+        shownId = id
+        setLive(text)
       }
-      void take(listen(setLevel, { auto, pause }), undefined, () => early)
+      const pause = {
+        during: (wav: Uint8Array) => {
+          if (readingNow) return
+          readingNow = true
+          void read(++earlyIds, wav, false).finally(() => (readingNow = false))
+        },
+        begin: (wav: Uint8Array) => void read((early = ++earlyIds), wav, true),
+        over: () => (early = undefined),
+        full: () => mine === round && setStep('full')
+      }
+      void take(listen(setLevel, { auto, manual: !auto, pause }), undefined, () => early)
     }
 
     /** Opens the microphone behind the voice. After three false stops the room is too noisy for it. */
@@ -171,7 +199,8 @@ export function TalkStrip({ small }: { small: boolean }) {
       // Some headsets click or change their sound when the microphone opens, so that comes first.
       if (guard) await Promise.race([guard.ready.catch(() => undefined), new Promise((r) => setTimeout(r, 500))])
       if (part !== mine) return
-      setStep((s) => (guard || unsure ? 'speaking' : s === 'thinking' || s === 'speaking' ? 'idle' : s))
+      setHandsFree(Boolean(guard || unsure))
+      setStep('speaking')
       mine.sound.onplaying = () => window.saathi.voiceStarted()
       mine.sound.play().catch((e: unknown) => console.error('Could not play the voice', e))
     }
@@ -232,6 +261,7 @@ export function TalkStrip({ small }: { small: boolean }) {
       mic.current?.cancel()
       mic.current = null
       setTurns([])
+      setLive('')
       setStep('off')
     })
     return () => {
@@ -252,7 +282,7 @@ export function TalkStrip({ small }: { small: boolean }) {
     // Always show the newest message.
     if (list.current) list.current.scrollTop = list.current.scrollHeight
     if (!small) end.current?.scrollIntoView({ block: 'nearest' })
-  }, [turns, step, small])
+  }, [turns, step, small, live])
 
   if (step === 'off') return null
   const last = turns.findLast((t) => t.reply)
@@ -266,21 +296,31 @@ export function TalkStrip({ small }: { small: boolean }) {
             {t.reply && <p className="reply">{t.reply}</p>}
           </div>
         ))}
+        {live && <div><p className="mine live">{live}</p></div>}
       </div>}
+      {small && live && <p className="mine live">{live}</p>}
       <div className="talk" role="status" ref={end}>
         <Companion role="listen" />
         {step === 'listening' && (
           <>
             <b>Listening</b>
-            <span className="level" aria-hidden="true"><i style={{ width: `${Math.max(6, level * 100)}%` }} /></span>
-            <button onClick={() => mic.current?.finish()}>Send</button>
+            <span className="wave" aria-hidden="true">{WAVE.map((part, i) => <i key={i} style={{ height: `${Math.max(14, Math.min(1, level * 1.6) * part * 100)}%` }} />)}</span>
+            <button onClick={() => mic.current?.cancel()}>Cancel</button>
+            <button className="go" onClick={() => mic.current?.finish()}>Send</button>
           </>
         )}
-        {step === 'speaking' && <><b>Speaking</b><span>Just talk to interrupt</span></>}
+        {step === 'full' && (
+          <>
+            <b className="off">Mic is off</b>
+            <button onClick={() => mic.current?.cancel()}>Cancel</button>
+            <button className="go" onClick={() => mic.current?.finish()}>Send</button>
+          </>
+        )}
+        {step === 'speaking' && <><b>Speaking</b>{handsFree ? <span>Just talk to interrupt</span> : <button className="again" onClick={() => void window.saathi.talk()}>Talk</button>}</>}
         {step === 'thinking' && <b>Understanding…</b>}
         {step === 'idle' && (
           <>
-            <b>Anything else?</b>
+            <b>Press Talk to speak</b>
             <button className="again" onClick={() => void window.saathi.talk()}>Talk</button>
           </>
         )}

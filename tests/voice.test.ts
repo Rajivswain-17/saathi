@@ -437,3 +437,8 @@ it('says a clock time when the reminder is hours away', () => {
   const now = new Date(2026, 11, 28, 14, 53)
   expect([whenText(10, now), whenText(120, now), whenText(187, now), whenText(1087, now)]).toEqual(['in 10 minutes', 'in 2 hours', 'at 6:00 pm today', 'at 9:00 am tomorrow'])
 })
+
+it('takes "send kar do" as a request for the email, never as done', () => {
+  for (const said of ['Priya ko invoice send kar do', 'Tak Priya ko invoice send kar do.', 'Priya ko invoice bhej do', 'Invoice bhejo', 'Send the invoice to Priya', 'Please send the invoice']) expect([said, parseCommand(say('done', '', 1), said, [A], 'a').intent]).toEqual([said, 'write_email'])
+  for (const said of ['Priya ko invoice send kar diya', 'Invoice bhej diya', 'Invoice send ho gaya', 'I sent the invoice', 'Invoice wala done kar do', 'Invoice sent']) expect([said, parseCommand(say('done', '', 1), said, [A], 'a').intent]).toEqual([said, 'done'])
+})

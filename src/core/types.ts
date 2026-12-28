@@ -246,8 +246,8 @@ export interface SaathiApi {
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
   voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
-  /** The user has paused. Saathi reads the words already, in case this was the end of the sentence. */
-  earlyWords(id: number, wav: Uint8Array): void
+  /** The words so far, while the user speaks. `settled` means a pause, so these may be all of them. */
+  liveWords(id: number, wav: Uint8Array, settled: boolean): Promise<string>
   /** The first sound of an answer. */
   voiceStarted(): void
   /** Starts listening again from the button on the card. */

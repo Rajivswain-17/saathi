@@ -100,7 +100,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 188 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 189 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -166,7 +166,8 @@ tests         automatic tests, and checks with the real models
 - These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes.
 - **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot take back a file already uploaded: Sarvam [keeps documents for 45 days](https://docs.sarvam.ai/doc-ai/resources/data-retention).
 - Gmail receives attachments when you choose **Save draft**, **Send** or **Send anyway**.
-- The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you, or somebody close to you, talks. You can turn interrupting off. Recordings are not saved.
+- The microphone is off until you press **Talk** or your shortcut, and off again when you press **Send** or **Cancel**. While you speak, your words appear on the card, so the sound goes to Sarvam about once a second. Nothing is done with them before you press Send. Recordings are not saved.
+- **Hands-free** in Settings is off by default. With it on, Saathi also listens by itself after it speaks, and you can interrupt it. While it answers, the sound stays on your computer until you, or somebody close to you, talks.
 - Saathi looks for files only in folders you add, and reads back only the email it just sent.
 - Keys and logins are encrypted by Windows and are never in the code.
 - While its window is open, Saathi measures the connection to Sarvam for the signal bars. This sends no data of yours.
@@ -177,7 +178,7 @@ tests         automatic tests, and checks with the real models
 - It can miss a promise or misread a date, so look at the card before you click Remember.
 - It reads Slack channels and direct messages, but not replies inside threads.
 - Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.
-- People who talk right next to you can still make Saathi pause for a moment.
+- With Hands-free on, people who talk right next to you can make Saathi pause, and without earphones it can hear itself.
 - Interrupting works best with earphones. With loud speakers, the first word or two can get lost.
 - It needs the internet, and it runs only on Windows.
 

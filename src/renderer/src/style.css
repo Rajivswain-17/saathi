@@ -321,3 +321,14 @@ nav .power + .toggle { margin-left: 4px; }
 
 .consent { margin: 4px 0; padding: 6px 14px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fffbf2; }
 .consent legend { padding: 0 6px; font-weight: 600; }
+
+.wave { flex: 1; min-width: 40px; height: 26px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.wave i { width: 4px; border-radius: 4px; background: var(--ink); transition: height 90ms linear; }
+.live::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 3px; vertical-align: -2px; background: currentColor; animation: blink 1s steps(2) infinite; }
+.chat.small .live { font-size: 14px; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .live::after { animation: none; } .wave i { transition: none; } }
+.talk button { flex: none; width: auto; white-space: nowrap; }
+.talk b { white-space: nowrap; }
+.talk .off { flex: 1; }
+.talk .go { flex: none; min-width: 0; padding: 3px 18px; }

@@ -226,8 +226,9 @@ function Reminders({ info }: { info: Info }) {
         ))}
       </fieldset>
       <fieldset className="chats">
-        <legend>Answer by voice</legend>
-        <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen for 8 seconds after Saathi speaks</label>
+        <legend>Hands-free</legend>
+        <p>Saathi listens only when you press Talk or your shortcut. Press it again when you have finished speaking.</p>
+        <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen by itself after Saathi speaks. Best with earphones</label>
         <label><input type="checkbox" disabled={!info.autoListen} checked={info.interrupt && info.autoListen} onChange={() => void window.saathi.setInterrupt(!info.interrupt)} />Let me interrupt Saathi while it speaks</label>
         {info.interrupt && info.autoListen && <p>The microphone is then also open while Saathi answers. That sound stays on this computer until you, or somebody close to you, talks.</p>}
       </fieldset>
