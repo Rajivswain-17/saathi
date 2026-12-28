@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { plain } from './extract'
 import type { AppChat, Draft, Found } from './types'
 
-export const appNames = { whatsapp: 'WhatsApp', instagram: 'Instagram' } as const
+export const appNames = { whatsapp: 'WhatsApp', instagram: 'Instagram', linkedin: 'LinkedIn' } as const
 
 // Only the helper handles UIA objects. No window titles or edit values cross this boundary.
 const part = z.object({
@@ -14,12 +14,13 @@ const part = z.object({
   lean: z.number().min(-1).max(1)
 })
 export const Snapshot = z.object({
-  app: z.enum(['whatsapp', 'instagram']),
+  app: z.enum(['whatsapp', 'instagram', 'linkedin']),
   thread: z.string().min(1).max(256),
   address: z.string().max(512),
   /** The name at the top of the open chat: a person or a group. It stays on this computer. */
   chat: z.string().max(100),
   atEnd: z.boolean(),
+  region: z.enum(['window', 'messaging']).optional(),
   rows: z.array(z.object({
     id: z.string().min(1).max(256),
     role: z.enum(['DataItem', 'ListItem', 'Row']),
@@ -28,7 +29,7 @@ export const Snapshot = z.object({
   })).max(60)
 })
 export type Snapshot = z.infer<typeof Snapshot>
-export type Switches = Record<AppChat, boolean>
+export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean }
 
 interface Message {
   id: string
@@ -50,8 +51,42 @@ export interface Candidate {
 const direct = /^https:\/\/(?:www\.)?instagram\.com\/direct\/t\/([a-zA-Z0-9_-]+)\/?$/
 const metadata = /^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|sent|delivered|read|seen|edited|forwarded|(?:today|yesterday|mon|tue|wed|thu|fri|sat|sun)(?:\s(?:at\s)?\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?)?|you sent|you:|\d+ unread messages?)$/i
 
+const cleanName = (s: string) => s.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+const personName = (s: string) => /^[\p{L}][\p{L}\p{M} .’'-]{0,78}$/u.test(s) &&
+  !metadata.test(s) && !/^(?:linkedin|messaging|conversation|online|active now|you|unknown|member|linkedin member)$/i.test(s) ? s : ''
+
+// Only a distinct name followed by a timestamp can start a sender group.
+// Missing, clipped or conflicting headers break inheritance. Never use alignment.
+function linkedInRow(parts: string[], previous: string): { author: string; body: string } {
+  const clock = (s: string) => /^(?:[·•]\s*)?(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]\.?m\.?)?$/i.test(s)
+  if (parts.length === 1 && !metadata.test(parts[0]!) && !clock(parts[0]!))
+    return { author: previous, body: parts[0]! }
+  if ((parts.length === 2 || parts.length === 3) && clock(parts[1]!))
+    return { author: personName(parts[0]!), body: parts[2] ?? '' }
+  const last = parts.at(-1) ?? ''
+  return { author: '', body: parts.length > 1 && !clock(last) && !metadata.test(last) ? last : '' }
+}
+
+function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
+  if (!/^https:\/\/www\.linkedin\.com\/[^\s\\]*$/.test(snapshot.address) ||
+    (snapshot.region !== 'window' && !(snapshot.region === 'messaging' && snapshot.address.startsWith('https://www.linkedin.com/messaging/')))) return []
+  const own = names.map(n => cleanName(n).toLowerCase()).filter(Boolean)
+  const result: Message[] = []
+  let author = ''
+  for (const row of snapshot.rows) {
+    if (row.editable || row.role !== 'ListItem') { author = ''; continue }
+    const parsed = linkedInRow(row.parts.map(p => cleanName(p.text)), author)
+    author = parsed.author
+    if (!parsed.body) continue
+    const sender = !author || !own.length ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine' : 'waiting'
+    result.push({ id: row.id, text: parsed.body.slice(0, 1200), sender, person: sender === 'waiting' ? author : '' })
+  }
+  return result
+}
+
 /** Structural labels count as sender evidence. Words in a message never do. */
-export function messages(snapshot: Snapshot): Message[] {
+export function messages(snapshot: Snapshot, names: string[] = []): Message[] {
+  if (snapshot.app === 'linkedin') return linkedInMessages(snapshot, names)
   if (snapshot.app === 'instagram' && !direct.test(snapshot.address)) return []
   if (snapshot.app === 'whatsapp' && snapshot.address !== '') return []
   const out: Message[] = []
@@ -133,7 +168,7 @@ export class ChatTimeline {
     return -1
   }
 
-  read(frame: Snapshot | null, enabled: Switches, now = Date.now()): Candidate[] {
+  read(frame: Snapshot | null, enabled: Switches, now = Date.now(), names: string[] = []): Candidate[] {
     if (!frame) {
       this.awaySince ||= now
       return []
@@ -143,8 +178,8 @@ export class ChatTimeline {
       return []
     }
     if (!frame.atEnd) return []
-    const rows = messages(frame)
-    const scope = digest(frame.app + '|' + (direct.exec(frame.address)?.[1] ?? '') + '|' + frame.thread)
+    const rows = messages(frame, names)
+    const scope = digest(frame.app + '|' + (direct.exec(frame.address)?.[1] ?? '') + '|' + frame.thread + (frame.app === 'linkedin' ? '|' + frame.chat : ''))
     if (scope !== this.scope || (this.awaySince && now - this.awaySince > AWAY_MS)) this.leave()
     this.awaySince = 0
     const keys = rows.map((m) => digest(m.text.normalize('NFKC')))
@@ -174,12 +209,12 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const { app, message } = candidate
   const text = ' ' + plain(message.text) + ' '
   if (ASKS.test(text) && !WILL.test(text)) return []
-  const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? candidate.partner : message.person
+  const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? (app === 'linkedin' ? personName(candidate.chat) : candidate.partner) : message.person
   return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
     ...d, source: app, app: appNames[app],
     // In a group, the person and the group have different names, and the card shows both.
     place: person && candidate.chat && person !== candidate.chat ? `${appNames[app]} · ${candidate.chat}` : appNames[app],
-    person: person || candidate.chat,
+    person: app === 'linkedin' ? person : person || candidate.chat,
     direction: message.sender === 'unknown' ? d.direction : message.sender,
     ...(message.sender === 'unknown' ? { needsDirection: true } : {})
   }))

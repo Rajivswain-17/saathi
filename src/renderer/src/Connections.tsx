@@ -18,20 +18,20 @@ export function Connections({ info, onSaved }: { info: Info; onSaved: () => Prom
 function AppChatSettings({ info }: { info: Info }) {
   const [asking, setAsking] = useState<AppChat | null>(null)
   const { appChats } = info
-  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome' }
+  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome', linkedin: 'LinkedIn in Chrome' }
   const set = (source: AppChat, on: boolean): void => {
     setAsking(null)
     void window.saathi.setAppChat(source, on)
   }
   return (
     <section>
-      <h2 className={appChats.whatsapp || appChats.instagram ? 'on' : 'off'}>Find promises in other apps</h2>
+      <h2 className={appChats.whatsapp || appChats.instagram || appChats.linkedin ? 'on' : 'off'}>Find promises in other apps</h2>
       <p>Only the open chat in the front window. No extra sign-in. Turn either app off at any time.</p>
       {(Object.keys(apps) as AppChat[]).map((source) => (
         <div key={source} className="chat-choice">
           <div className="status-row">
             <b>{apps[source]}</b>
-            <button className="power" role="switch" aria-checked={appChats[source]} aria-label={apps[source]}
+            <button className="power" role="switch" aria-checked={!!appChats[source]} aria-label={apps[source]}
               onClick={() => appChats[source] ? set(source, false) : setAsking(source)}>
               <span aria-hidden="true" />{appChats[source] ? 'On' : 'Off'}
             </button>
@@ -48,7 +48,7 @@ function AppChatSettings({ info }: { info: Info }) {
           )}
         </div>
       ))}
-      {(appChats.whatsapp || appChats.instagram) && <p role="status">
+      {(appChats.whatsapp || appChats.instagram || appChats.linkedin) && <p role="status">
         {!info.background.on ? 'Paused while Saathi is off.' : !info.hasKey ? 'Add your Sarvam key to start.' : appChats.error}
       </p>}
     </section>

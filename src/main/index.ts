@@ -159,7 +159,7 @@ function closeCard(): void {
   card?.hide()
 }
 
-const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram'
+const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'linkedin'
 
 /** Keep an unanswered chat or reminder card when something else needs the card. */
 function keepChatCard(): void {
@@ -998,10 +998,11 @@ const isOn = (): boolean => store.setting('app.off') !== '1'
 function syncAppChats(): void {
   const enabled = {
     whatsapp: store.setting('appChat.whatsapp') === '1',
-    instagram: store.setting('appChat.instagram') === '1'
+    instagram: store.setting('appChat.instagram') === '1',
+    linkedin: store.setting('appChat.linkedin') === '1'
   }
   const active = process.platform === 'win32' && !quitting && !locked && !suspended && isOn()
-  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram) && !!loadSecret('sarvam'))
+  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram || enabled.linkedin) && !!loadSecret('sarvam'))
 }
 /** Only an installed Saathi can be started by Windows. */
 const canLogin = (): boolean => app.isPackaged && process.platform === 'win32'
@@ -1161,7 +1162,7 @@ const DraftInput = z.object({
   person: z.string().trim().max(80),
   dueAt: z.string().nullable().refine((v) => v === null || parseLocal(v) !== null),
   quote: z.string().max(500),
-  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram']),
+  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram', 'linkedin']),
   needsDirection: z.boolean().optional(),
   app: z.string().max(260),
   place: z.string().max(220),
@@ -1303,7 +1304,7 @@ function registerIpc(): void {
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
   handle('set-app-chat', (value, on) => {
-    const source = z.enum(['whatsapp', 'instagram']).parse(value)
+    const source = z.enum(['whatsapp', 'instagram', 'linkedin']).parse(value)
     store.setSetting('appChat.' + source, z.boolean().parse(on) ? '1' : null)
     syncAppChats()
     if (!on) {
@@ -1390,7 +1391,7 @@ else {
     if (!store.setting('welcome')) store.setSetting('welcome', loadSecret('sarvam') || store.list().length ? 'done' : 'show')
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
-    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed)
+    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed, undefined, () => (store.setting('names') ?? store.setting('slack.name') ?? '').split(','))
     locked = powerMonitor.getSystemIdleState(1) === 'locked'
     powerMonitor.on('lock-screen', () => { locked = true; syncAppChats() })
     powerMonitor.on('unlock-screen', () => { locked = false; syncAppChats() })

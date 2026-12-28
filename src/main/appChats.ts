@@ -31,6 +31,7 @@ export class AppChats {
   private retries = 0
   private error = ''
   private unreadSince = 0
+  private unreadChat = ''
   private enabled: Switches = { whatsapp: false, instagram: false }
 
   constructor(
@@ -38,7 +39,8 @@ export class AppChats {
     private complete: (signal: AbortSignal) => Complete,
     private found: (drafts: Found[]) => void,
     private changed: () => void,
-    private start = launchReader
+    private start = launchReader,
+    private names: () => string[] = () => []
   ) {}
 
   status(): AppChatInfo {
@@ -46,14 +48,14 @@ export class AppChats {
   }
 
   configure(enabled: Switches, active: boolean): void {
-    const switched = enabled.whatsapp !== this.enabled.whatsapp || enabled.instagram !== this.enabled.instagram
+    const switched = enabled.whatsapp !== this.enabled.whatsapp || enabled.instagram !== this.enabled.instagram || !!enabled.linkedin !== !!this.enabled.linkedin
     this.stop()
     this.enabled = enabled
     if (switched) {
       this.retries = 0
       this.report('')
     }
-    if (!active || (!enabled.whatsapp && !enabled.instagram) || this.retries > RESTARTS) return
+    if (!active || (!enabled.whatsapp && !enabled.instagram && !enabled.linkedin) || this.retries > RESTARTS) return
     this.scope = new AbortController()
     this.open()
   }
@@ -67,6 +69,7 @@ export class AppChats {
   private closeChild(): void {
     clearTimeout(this.timer)
     this.timeline.leave()
+    this.unreadSince = 0
     const child = this.child
     this.child = undefined
     child?.kill()
@@ -83,8 +86,8 @@ export class AppChats {
     if (++this.retries <= RESTARTS) {
       this.timer = setTimeout(() => this.open(), PERIOD)
     } else {
-      const { whatsapp, instagram } = this.enabled
-      this.report([whatsapp && 'Could not read WhatsApp now', instagram && 'Could not read Instagram now'].filter(Boolean).join('. '))
+      const { whatsapp, instagram, linkedin } = this.enabled
+      this.report([whatsapp && 'Could not read WhatsApp now', instagram && 'Could not read Instagram now', linkedin && 'Could not read LinkedIn now'].filter(Boolean).join('. '))
     }
   }
 
@@ -103,8 +106,9 @@ export class AppChats {
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
     lines.on('error', fail)
     lines.once('close', fail)
-    const { whatsapp, instagram } = this.enabled
-    const command = whatsapp && instagram ? 'both' : whatsapp ? 'whatsapp' : 'instagram'
+    const { whatsapp, instagram, linkedin } = this.enabled
+    const command = linkedin ? ['linkedin', whatsapp && 'whatsapp', instagram && 'instagram'].filter(Boolean).join('+')
+      : whatsapp && instagram ? 'both' : whatsapp ? 'whatsapp' : 'instagram'
     let began: number | undefined
     let reading = false
     const poll = (): void => {
@@ -124,22 +128,24 @@ export class AppChats {
       reading = false
       try {
         const frame: unknown = JSON.parse(line)
-        const unread = frame === 'whatsapp-unread' ? 'whatsapp' : frame === 'instagram-unread' ? 'instagram' : null
+        const li = typeof frame === 'string' && /^linkedin-unread:[\d.:-]{1,256}$/.test(frame)
+        const unread = li ? 'linkedin' : frame === 'whatsapp-unread' ? 'whatsapp' : frame === 'instagram-unread' ? 'instagram' : null
         if (unread) {
           this.timeline.leave()
-          this.unreadSince ||= Date.now()
+          if (this.unreadChat !== frame || !this.unreadSince) this.unreadSince = Date.now()
+          this.unreadChat = String(frame)
           if (this.enabled[unread] && Date.now() - this.unreadSince >= UNREAD_MS) this.report(appNames[unread] + ' is open, but Saathi cannot read this chat')
         } else if (frame === 'scrolled') {
           // The place in the chat is kept. Messages below it are found when the chat is at its end again.
           this.unreadSince = 0
-        } else if (frame === 'whatsapp' || frame === 'instagram') {
+        } else if (frame === 'whatsapp' || frame === 'instagram' || frame === 'linkedin') {
           this.timeline.leave()
           if (this.enabled[frame]) this.report('Could not read ' + appNames[frame] + ' now')
         } else {
           const snapshot = frame === null ? null : Snapshot.parse(frame)
           this.unreadSince = 0
           if (snapshot && this.enabled[snapshot.app]) this.report('')
-          const fresh = this.timeline.read(snapshot, this.enabled)
+          const fresh = this.timeline.read(snapshot, this.enabled, Date.now(), snapshot?.app === 'linkedin' ? this.names() : [])
           if (fresh.length && this.scope) void this.analyse(fresh, this.scope.signal)
         }
       } catch { return fail() }
