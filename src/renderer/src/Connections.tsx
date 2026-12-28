@@ -1,16 +1,57 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Info, SlackChat, SlackInfo } from '../../core/types'
+import type { AppChat, Info, SlackChat, SlackInfo } from '../../core/types'
 import { Files, Gmail } from './Mail'
 
-/** The accounts Saathi works with, and nothing else. */
+/** Accounts and the local chat readers the user has chosen. */
 export function Connections({ info, onSaved }: { info: Info; onSaved: () => Promise<void> }) {
   return (
     <div className="settings">
       <Key hasKey={info.hasKey} onSaved={onSaved} />
+      <AppChatSettings info={info} />
       <Slack slack={info.slack} paused={info.slackPaused} />
       <Gmail mail={info.mail} />
       <Files mail={info.mail} />
     </div>
+  )
+}
+
+function AppChatSettings({ info }: { info: Info }) {
+  const [asking, setAsking] = useState<AppChat | null>(null)
+  const { appChats } = info
+  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome' }
+  const set = (source: AppChat, on: boolean): void => {
+    setAsking(null)
+    void window.saathi.setAppChat(source, on)
+  }
+  return (
+    <section>
+      <h2 className={appChats.whatsapp || appChats.instagram ? 'on' : 'off'}>Find promises in other apps</h2>
+      <p>Only the open chat in the front window. No extra sign-in. Turn either app off at any time.</p>
+      {(Object.keys(apps) as AppChat[]).map((source) => (
+        <div key={source} className="chat-choice">
+          <div className="status-row">
+            <b>{apps[source]}</b>
+            <button className="power" role="switch" aria-checked={appChats[source]} aria-label={apps[source]}
+              onClick={() => appChats[source] ? set(source, false) : setAsking(source)}>
+              <span aria-hidden="true" />{appChats[source] ? 'On' : 'Off'}
+            </button>
+          </div>
+          {asking === source && (
+            <fieldset className="chats">
+              <legend>Turn on {apps[source]}?</legend>
+              <p>Saathi reads only the chat that is open in front of you. New messages, with up to 3 before them, go to Sarvam to find promises. Nothing is saved until you click Remember.</p>
+              <div className="confirm">
+                <button onClick={() => setAsking(null)}>Cancel</button>
+                <button className="go" onClick={() => set(source, true)}>Turn on</button>
+              </div>
+            </fieldset>
+          )}
+        </div>
+      ))}
+      {(appChats.whatsapp || appChats.instagram) && <p role="status">
+        {!info.background.on ? 'Paused while Saathi is off.' : !info.hasKey ? 'Add your Sarvam key to start.' : appChats.error}
+      </p>}
+    </section>
   )
 }
 

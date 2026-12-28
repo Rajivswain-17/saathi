@@ -8,6 +8,9 @@ files:
   - '!**/*.map'
   - '!node_modules/selection-hook/{src,docs,examples}/**'
   - '!node_modules/selection-hook/prebuilds/{darwin,linux}-*/**'
+extraResources:
+  - from: resources/app-chats.ps1
+    to: app-chats.ps1
 asarUnpack:
   - '**/*.node'
 # The Windows helper for reading a selection ships ready made, so nothing is compiled.

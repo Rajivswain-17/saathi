@@ -145,7 +145,8 @@ function Privacy({ enabled }: { enabled: boolean }) {
   return (
     <section>
       <h2>Privacy</h2>
-      <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+      <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Recordings are not saved.</p>
+      <p>WhatsApp Desktop and Instagram Direct in Chrome are off by default. If you turn one on in Connections, Saathi checks the chat open in front of you. New messages and up to three earlier ones go to Sarvam. It skips the typing box. Only the promise you choose to remember is stored, without the chat excerpt.</p>
       <fieldset className="chats">
         <legend>Checking attachments</legend>
         <p>Saathi compares the name, type and size of a file with your promise. That happens on this computer.</p>
@@ -169,7 +170,7 @@ function Running({ info }: { info: Info }) {
           <h2 className={b.on ? 'on' : 'off'}>{b.on ? 'Saathi is on' : 'Saathi is off'}</h2>
           <p>{b.on
             ? `Close this window with × and Saathi leaves the taskbar, but keeps working.${info.talkShortcut ? ` Press ${info.talkShortcut} to talk.` : ''}`
-            : 'Slack, reminders, the microphone and the shortcuts are off. Your promises are kept.'}</p>
+            : 'Chat readers, reminders, the microphone and the shortcuts are off. Your promises are kept.'}</p>
         </div>
         <button className={b.on ? undefined : 'go'} onClick={set('on')}>{b.on ? 'Disable' : 'Enable'}</button>
       </div>

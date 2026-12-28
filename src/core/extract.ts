@@ -194,7 +194,7 @@ export function parseReply(content: string, text: string): Draft[] {
 
 export type Complete = (system: string, user: string) => Promise<string>
 
-export function sarvamComplete(apiKey: string): Complete {
+export function sarvamComplete(apiKey: string, abortSignal?: AbortSignal): Complete {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   return async (system, user) => {
     const res = await client.chat.completionsV2(
@@ -209,7 +209,7 @@ export function sarvamComplete(apiKey: string): Complete {
         max_tokens: 1500,
         response_format: { type: 'json_schema', json_schema: { name: 'promises', strict: true, schema } }
       },
-      { timeoutInSeconds: 30, maxRetries: 1 }
+      { timeoutInSeconds: 30, maxRetries: abortSignal ? 0 : 1, abortSignal }
     )
     const content = res.choices[0]?.message.content
     if (typeof content !== 'string' || !content) throw new Error('Sarvam returned an empty answer. Please try again.')
@@ -217,11 +217,16 @@ export function sarvamComplete(apiKey: string): Complete {
   }
 }
 
-export async function extract(text: string, complete: Complete, now = new Date(), myNames: string[] = []): Promise<Draft[]> {
+export async function extract(text: string, complete: Complete, now = new Date(), myNames: string[] = [], onlyLatest = false): Promise<Draft[]> {
   const clean = labelChat(text, myNames)
   if (!clean) return []
   if (clean.length > MAX_TEXT) throw new Error(`That is too much text. Select up to ${MAX_TEXT} characters.`)
   const ask = async (): Promise<Draft[]> => {
+    // A live reader has already consumed this message. Only the final line is new.
+    if (onlyLatest) {
+      const prompt = systemPrompt(now) + '\nOnly return promises made in the LAST line. Use earlier lines solely as context. Quote only words in the last message, without the speaker label.'
+      return parseReply(await complete(prompt, JSON.stringify({ text: clean })), clean)
+    }
     let reply = await complete(systemPrompt(now), JSON.stringify({ text: clean }))
     // The model sometimes returns nothing for a clear "I will call them", so it is asked to look again.
     const { items } = Reply.parse(JSON.parse(reply))
@@ -236,7 +241,7 @@ export async function extract(text: string, complete: Complete, now = new Date()
     return await ask()
   } catch (e) {
     // Now and then a reply is cut off or malformed. One more try usually fixes it.
-    if (e instanceof SyntaxError || e instanceof z.ZodError) return ask()
+    if (!onlyLatest && (e instanceof SyntaxError || e instanceof z.ZodError)) return ask()
     throw e
   }
 }

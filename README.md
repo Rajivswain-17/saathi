@@ -20,7 +20,7 @@ Saathi does the whole job:
 2. Select any message, such as *"Haan, kal 11 baje tak client report bhej dunga"*, and press **Ctrl+Shift+Space**. A card shows the task and the time. Click **Remember**.
 3. Press **Ctrl+Alt+M** and ask *"Aaj mera kya pending hai?"* Saathi answers in Hinglish, then listens again.
 4. Say *"Yaad rakhna, kal Priya ko invoice bhejna hai."* It is saved and read back to you.
-5. [Connect Slack](docs/slack.md), and promises appear by themselves.
+5. For automatic suggestions, [connect Slack](docs/slack.md) or choose **Connections → Find promises in other apps**. Turn on WhatsApp Desktop or Instagram Direct in Chrome, read the notice and confirm. Keep an open chat at the latest message for a few seconds. New promises appear on a card with **Remember** and **Not now**.
 6. [Connect Gmail](docs/gmail.md), and say *"Uske liye mail ready karo, formal style mein."*
 
 ## Built on Sarvam
@@ -51,7 +51,8 @@ your voice ─▶ Saaras ─▶ Sarvam 105B ─▶ plain code ─▶ Mayura ─�
 
 **Catches promises**
 - From Slack, automatically, in the chats you tick
-- From any other app, with one shortcut
+- From the chat in front of you in WhatsApp Desktop or Instagram Direct in Chrome, if enabled separately. Saathi uses Windows accessibility and needs no extra login.
+- From a selected message in other apps, with one shortcut
 - From your voice
 
 It finds the task, the person and the deadline, and keeps what *you* promised apart from what you are *waiting for*.
@@ -100,7 +101,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 189 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 212 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -150,6 +151,7 @@ Paste your key in **Connections**. Slack and Gmail are optional: see [docs/slack
 | Memory | SQLite, on your computer |
 | Selected text from any app | [selection-hook](https://github.com/0xfullex/selection-hook) |
 | Slack | Official Web API, read-only |
+| WhatsApp Desktop and Instagram Direct in Chrome | [Windows PowerShell helper](resources/app-chats.ps1) using Windows UI Automation, read-only |
 | Gmail | Official API, with Google's own sign-in page |
 | Checks on every AI answer | Zod and plain code |
 
@@ -164,6 +166,9 @@ tests         automatic tests, and checks with the real models
 
 - Your promises are stored on your computer.
 - These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes.
+- **Find promises in other apps** has two separate switches, both off by default. After you opt in, Saathi checks the foreground chat about every two seconds. Only new messages with at least three words can trigger a Sarvam request. Each request includes up to three previous messages for context, which may include what another person wrote. Only enable this in chats you have permission to share.
+- The reader skips the typing box and requires a visible chat row. It takes no screenshots, makes no clicks and sends no chat messages. It stops when you turn off the corresponding switch or Saathi, lock or suspend Windows, or quit. Turning it off cannot recall data already sent.
+- Existing messages establish a starting point. The reader keeps fingerprints in memory during this run to avoid repeats. It never logs or stores chat excerpts from these apps. **Remember** saves the task, person, direction, deadline and source locally. If the speaker is unclear, choose who made the promise. Fill in a missing name on the card.
 - **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot take back a file already uploaded: Sarvam [keeps documents for 45 days](https://docs.sarvam.ai/doc-ai/resources/data-retention).
 - Gmail receives attachments when you choose **Save draft**, **Send** or **Send anyway**.
 - The microphone is off until you press **Talk** or your shortcut, and off again when you press **Send** or **Cancel**. While you speak, your words appear on the card, so the sound goes to Sarvam about once a second. Nothing is done with them before you press Send. Recordings are not saved.
@@ -177,6 +182,9 @@ tests         automatic tests, and checks with the real models
 
 - It can miss a promise or misread a date, so look at the card before you click Remember.
 - It reads Slack channels and direct messages, but not replies inside threads.
+- Automatic capture in the two extra apps is experimental. It needs Windows PowerShell 5.1 and accessible message rows. Only a foreground WhatsApp Desktop chat or a Chrome page at `https://www.instagram.com/direct/t/…` qualifies. Other browsers, WhatsApp Web, unopened chats and background windows are outside its scope.
+- When you open or switch chats, scroll back or return to a window, visible messages can become the new starting point. A gap in the visible history, repeated wording (even in another WhatsApp chat), a changed layout, short replies or a missed two-second poll can all cause misses. Instagram uses bubble position, so check the speaker. Use **Ctrl+Shift+Space** for a missed promise.
+- A read times out after five seconds. After three automatic restarts the reader reports an error. Switch the affected app off and back on to retry.
 - Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.
 - With Hands-free on, people who talk right next to you can make Saathi pause, and without earphones it can hear itself.
 - Interrupting works best with earphones. With loud speakers, the first word or two can get lost.
