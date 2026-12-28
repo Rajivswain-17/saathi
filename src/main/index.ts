@@ -1263,7 +1263,7 @@ function registerIpc(): void {
   // The only way to send. It is reached by a click on Send, never by the model or by voice.
   handle('mail-send', (t) => sendEmail(Text.extend({ rev: z.number().int() }).parse(t)))
   handle('mail-draft', (t) => draftEmail(Text.extend({ rev: z.number().int() }).parse(t)))
-  handle('mail-connect', () => mail.connect())
+  handle('mail-connect', (own) => mail.connect(z.boolean().optional().parse(own)))
   handle('mail-disconnect', () => mail.disconnect())
   handle('folder-add', () => mail.addFolder())
   handle('folder-remove', (f) => mail.removeFolder(z.string().parse(f)))

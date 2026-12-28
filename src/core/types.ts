@@ -88,6 +88,8 @@ export interface MailView extends MailText {
 }
 
 export interface MailInfo {
+  /** True when the user only has to sign in, without a Google file of their own. */
+  oneClick: boolean
   state: 'off' | 'connecting' | 'on' | 'error'
   address: string
   message: string
@@ -264,7 +266,7 @@ export interface SaathiApi {
   mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */
   mailSend(text: MailText & { rev: number }): Promise<void>
-  mailConnect(): Promise<void>
+  mailConnect(ownFile?: boolean): Promise<void>
   mailDisconnect(): Promise<void>
   folderAdd(): Promise<void>
   folderRemove(folder: string): Promise<void>

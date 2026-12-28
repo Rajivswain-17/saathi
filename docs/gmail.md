@@ -1,6 +1,8 @@
 # Connect Gmail
 
-You do this once. Saathi is not reviewed by Google yet, so each person who tries it needs to be a test user of a Google project.
+**In the downloaded app** you only click **Connect Gmail**, sign in, and tick both permissions. Google has not reviewed Saathi yet, so it shows a warning first: click **Advanced**, then **Go to Saathi**.
+
+The rest of this page is for people who run Saathi from the code, or who want to use a Google project of their own. You do it once.
 
 ## In Google
 
@@ -32,3 +34,12 @@ Google ends the login of test apps after 7 days. If that happens, click **Connec
 **Save draft** keeps an email in Gmail to send later. If you change that draft in Gmail, finish it there: Saathi will not overwrite your changes.
 
 Saathi never opens your other emails. If the connection breaks while sending, it searches your Sent folder for that one email, so it is never sent twice.
+
+## Build an app where everybody connects with one click
+
+1. Follow the steps under **In Google**.
+2. Open **Audience** and click **Publish app**, so that people do not have to be on a list. Until Google has reviewed the app, it works for 100 people.
+3. Save the downloaded file as `.saathi/google-client.json` in your home folder, outside this project.
+4. Run `npm run installer`. It prints `Gmail: one-click sign-in is included.`
+
+Everybody who has the app can find this file inside it. Google expects that for desktop apps: it only names the app, and cannot open anybody's Gmail. Each person's own login stays encrypted on their computer.

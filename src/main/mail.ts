@@ -10,10 +10,15 @@ import { friendlyError, plain } from '../core/extract'
 import { fileType, findFiles, MAX_FILE } from '../core/files'
 import type { FoundFile } from '../core/files'
 import { finishLogin, Gmail, GmailError, parseClient, startLogin } from '../core/gmail'
+import type { GoogleClient } from '../core/gmail'
 import type { DraftId, Email } from '../core/gmail'
 import type { Store } from '../core/store'
 import type { CardState, Commitment, MailInfo, MailText, MailView, Step } from '../core/types'
 import { deleteSecret, loadSecret, saveSecret } from './secrets'
+
+/** Put in by electron.vite.config.ts. Empty when Saathi was built without a Google file. */
+declare const __GOOGLE_CLIENT__: string
+const builtIn = __GOOGLE_CLIENT__ ? (JSON.parse(__GOOGLE_CLIENT__) as GoogleClient) : null
 
 const Saved = z.object({ client: z.object({ id: z.string(), secret: z.string() }), refresh: z.string(), address: z.string() })
 const ADDRESS = /^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[^\s@<>(),;:"\\.]{2,}$/
@@ -64,7 +69,7 @@ export class MailService {
   // Settings
 
   status(): MailInfo {
-    return { ...this.info, folders: this.folders(), resume: this.resume() ? basename(this.resume()) : '' }
+    return { ...this.info, oneClick: builtIn !== null, folders: this.folders(), resume: this.resume() ? basename(this.resume()) : '' }
   }
 
   private folders = (): string[] => JSON.parse(this.store.setting('files.folders') ?? '[]') as string[]
@@ -90,13 +95,12 @@ export class MailService {
     this.changed()
   }
 
-  /** Asks for the Google file, then lets the user sign in on Google's own page. */
-  async connect(): Promise<void> {
+  /** Lets the user sign in on Google's own page. Their own Google file is needed only when Saathi has none, or when they want it. */
+  async connect(ownFile = false): Promise<void> {
     this.cancelLogin?.()
     try {
-      const r = await dialog.showOpenDialog({ title: 'Choose the JSON file you downloaded from Google', properties: ['openFile'], filters: [{ name: 'Google client file', extensions: ['json'] }] })
-      if (r.canceled || !r.filePaths[0]) return
-      const client = parseClient(await readFile(r.filePaths[0], 'utf8'))
+      const client = builtIn && !ownFile ? builtIn : await this.chooseClient()
+      if (!client) return
       this.set({ state: 'connecting', address: '', message: 'Sign in to Google in your browser.' })
       const refresh = await this.login(client)
       const gmail = new Gmail(client, refresh)
@@ -108,6 +112,11 @@ export class MailService {
       const still = this.gmail && loadSecret('gmail') ? 'on' : 'error'
       this.set({ state: still, address: still === 'on' ? this.info.address : '', message: this.explain(e) })
     }
+  }
+
+  private async chooseClient(): Promise<GoogleClient | null> {
+    const r = await dialog.showOpenDialog({ title: 'Choose the JSON file you downloaded from Google', properties: ['openFile'], filters: [{ name: 'Google client file', extensions: ['json'] }] })
+    return r.canceled || !r.filePaths[0] ? null : parseClient(await readFile(r.filePaths[0], 'utf8'))
   }
 
   private login(client: Parameters<typeof finishLogin>[0]): Promise<string> {
