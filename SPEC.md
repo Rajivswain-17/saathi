@@ -10,7 +10,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 
 | Part | What it does |
 |---|---|
-| Catch | Selected Slack chats automatically. Optional foreground detection in WhatsApp Desktop and Instagram Direct in Chrome. Use Ctrl+Shift+Space on a selection, paste a message or speak for any other app |
+| Catch | Selected Slack chats automatically. Optional foreground detection in WhatsApp Desktop, Discord Desktop, Instagram Direct and LinkedIn in Chrome. Use Ctrl+Shift+Space on a selection, paste a message or speak for any other app |
 | Understand | Task, person, deadline, and whether it is my promise or something I am waiting for. Unknown details stay blank |
 | Remember | Promises found in chats are saved only after the user clicks Remember. A task the user asks for by voice is saved at once and read back. Edit, snooze, search, delete |
 | Remind | Silent card first; voice only near the deadline. Snooze and mute |
@@ -21,8 +21,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 
 **Optional Gmail Sent detection** starts at consent. Poll about once a minute using existing permissions. Exclude inbox, spam, trash, drafts, attachments and Saathi mail. Send up to 2,000 cleaned characters to Sarvam. Set mine and first To locally, use the existing review queue, persist only cursor time and IDs until Remember, never retain body excerpts. Pause on lock, suspend or disable and stop on disconnect or opt-out.
 
-**If time remains** add Discord.
-**Later:** Teams, Outlook, Calendar, more automatic apps, always-on wake word, phone app. LinkedIn stays on the shortcut because its rules forbid automated tools.
+**Later:** Teams, Outlook, Calendar, more automatic apps, always-on wake word, phone app.
 
 ## Rules the code must keep
 
@@ -33,10 +32,12 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 5. "Verified" needs Gmail evidence. Otherwise the app says "You marked it done".
 6. Keys and tokens are encrypted by Windows and never committed.
 7. Saathi never logs typing and never watches the clipboard.
-8. In **Connections → Find promises in other apps**, WhatsApp and Instagram are separate and off by default. Before enabling either, explain which chat is read, what goes to Sarvam and when a promise is saved.
-9. Read only the foreground app on an unlocked laptop. Require the WhatsApp host and its visible WebView2 chat, or the active Chrome document's exact Instagram Direct thread address. Exclude editors and their descendants. Do not use screenshots, OCR, input simulation, focus changes or private chat APIs.
+8. In **Connections → Find promises in other apps**, Discord, WhatsApp, Instagram and LinkedIn are separate and off by default. Before enabling each, explain which chat is read, what goes to Sarvam and when a promise is saved.
+9. Read only the foreground app on an unlocked laptop. Require Discord Desktop on an eligible channel, the WhatsApp host and its visible WebView2 chat, an active Instagram Direct thread in Chrome or an eligible LinkedIn chat in Chrome. Exclude editors and their descendants. Do not use screenshots, OCR, input simulation, focus changes or private chat APIs.
 10. Start with a baseline. Require an append after a known visible row. Skip repeats, acknowledgements, emoji and messages under three words. Only the latest message can make a new suggestion. Use up to three previous lines as context. Keep excerpts and fingerprints in memory only.
 11. Use the Slack queue and inactive card. Show the app name, **Remember** and **Not now**. Leave uncertain names empty and ask about unclear speakers. Never auto-save. Only approved task details may persist.
+12. LinkedIn requires HTTPS on www.linkedin.com. Accept an isolated conversation Window with a message list and composer, or a conversation area under /messaging/. Select by keyboard focus if multiple are open. Exclude feed, comments, previews and unsent text. Check scrolling locally. Use the nearest visible sender header in the list and Settings names, never alignment. Ask for unclear authors. Show a Connections warning after 20 seconds without readable messages.
+13. Discord requires the foreground Discord process and a committed discord.com/channels/ HTTPS URL. Scope to the central message list above its editor. Skip previews, side lists, editors and reactions. Use the row label or author button and Settings names. Ask for unclear private speakers and learn a readable local name only after I did and Remember. Server checks require a known own sender. Other speakers may appear only as context. Leave ambiguous contacts blank. Warn in Connections after 20 unreadable seconds.
 
 ## Technology
 

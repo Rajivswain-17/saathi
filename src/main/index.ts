@@ -174,7 +174,7 @@ function closeCard(): void {
   card?.hide()
 }
 
-const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'gmail'
+const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'linkedin' || d.source === 'discord' || d.source === 'gmail'
 
 /** Keep an unanswered chat or reminder card when something else needs the card. */
 function keepChatCard(): void {
@@ -1013,10 +1013,12 @@ const isOn = (): boolean => store.setting('app.off') !== '1'
 function syncAppChats(): void {
   const enabled = {
     whatsapp: store.setting('appChat.whatsapp') === '1',
-    instagram: store.setting('appChat.instagram') === '1'
+    instagram: store.setting('appChat.instagram') === '1',
+    linkedin: store.setting('appChat.linkedin') === '1',
+    discord: store.setting('appChat.discord') === '1'
   }
   const active = process.platform === 'win32' && !quitting && !locked && !suspended && isOn()
-  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram) && !!loadSecret('sarvam'))
+  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram || enabled.linkedin || enabled.discord) && !!loadSecret('sarvam'))
   sentWatcher.start(active && sentCursor() && loadSecret('sarvam') ? mail.sentReader : null)
 }
 /** Only an installed Saathi can be started by Windows. */
@@ -1177,7 +1179,7 @@ const DraftInput = z.object({
   person: z.string().trim().max(80),
   dueAt: z.string().nullable().refine((v) => v === null || parseLocal(v) !== null),
   quote: z.string().max(500),
-  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram', 'gmail']),
+  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram', 'linkedin', 'discord', 'gmail']),
   needsDirection: z.boolean().optional(),
   app: z.string().max(260),
   place: z.string().max(220),
@@ -1318,8 +1320,12 @@ function registerIpc(): void {
   handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
+  handle('set-discord-name', (name) => {
+    store.setSetting('discord.name', z.string().trim().max(80).parse(name) || null)
+    changed()
+  })
   handle('set-app-chat', (value, on) => {
-    const source = z.enum(['whatsapp', 'instagram']).parse(value)
+    const source = z.enum(['whatsapp', 'instagram', 'linkedin', 'discord']).parse(value)
     store.setSetting('appChat.' + source, z.boolean().parse(on) ? '1' : null)
     syncAppChats()
     if (!on) {
@@ -1328,7 +1334,7 @@ function registerIpc(): void {
     }
     changed()
   })
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: appChats.status(), slack: slack.status(), mail: mail.status(), gmailPromises: !!sentCursor(), gmailLoginExpired: sentWatcher.expired, checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: { ...appChats.status(), discordName: store.setting('discord.name') ?? '' }, slack: slack.status(), mail: mail.status(), gmailPromises: !!sentCursor(), gmailLoginExpired: sentWatcher.expired, checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -1393,7 +1399,8 @@ function registerIpc(): void {
   handle('analyse', (text) => analyse(z.string().parse(text)))
   handle('remember', (value) => {
     const drafts = z.array(DraftInput).min(1).max(20).parse(value)
-    const saved = drafts.filter((d) => store.add(d)).length
+    const offered = state.phase === 'found' && state.drafts.length === 1 ? state.drafts[0] : undefined
+    const saved = drafts.filter((d) => store.add(d, offered)).length
     state = { phase: 'input', reason: '', text: '' }
     changed()
     return { saved, duplicates: drafts.length - saved }
@@ -1423,7 +1430,7 @@ else {
     if (!store.setting('welcome')) store.setSetting('welcome', loadSecret('sarvam') || store.list().length ? 'done' : 'show')
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
-    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed)
+    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed, undefined, () => (store.setting('names') ?? store.setting('slack.name') ?? '').split(','), () => store.setting('discord.name') ?? '')
     locked = powerMonitor.getSystemIdleState(1) === 'locked'
     powerMonitor.on('lock-screen', () => { locked = true; syncAppChats() })
     powerMonitor.on('unlock-screen', () => { locked = false; syncAppChats() })

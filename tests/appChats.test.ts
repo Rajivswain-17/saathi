@@ -399,6 +399,54 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.stop()
   })
 
+  it('keeps all four apps enabled and routes private Discord promises to the review queue', async () => {
+    const h = harness()
+    h.service.configure({ ...both, linkedin: true, discord: true }, true)
+    h.ready()
+    expect((h.child().stdin as PassThrough).read().toString()).toBe('linkedin+whatsapp+instagram+discord\n')
+    const one = { ...first, role: 'ListItem', parts: [first.parts[1]!] }
+    const two = { ...mine, role: 'ListItem', parts: [mine.parts[1]!], discordHeader: true, discordButton: 'Ari' }
+    const dm = { ...frame(), app: 'discord', address: 'https://discord.com/channels/@me/34' }
+    h.emit({ ...dm, rows: [one] })
+    await h.next()
+    h.emit({ ...dm, rows: [one, two] })
+    await h.next()
+    expect(h.found).toHaveBeenCalledWith([expect.objectContaining({ source: 'discord', discordAuthor: 'Ari', needsDirection: true })])
+    h.service.stop()
+  })
+
+  it('does not call Sarvam for an unknown server author and warns after 20 seconds', async () => {
+    const h = harness()
+    h.service.configure({ ...neither, discord: true }, true)
+    h.ready()
+    expect((h.child().stdin as PassThrough).read().toString()).toBe('discord\n')
+    const one = { ...first, role: 'ListItem', parts: [first.parts[1]!] }
+    const two = { ...mine, role: 'ListItem', parts: [mine.parts[1]!], discordHeader: true, discordButton: 'Ari' }
+    const server = { ...frame(), app: 'discord', address: 'https://discord.com/channels/12/34' }
+    h.emit({ ...server, rows: [one] })
+    await h.next()
+    h.emit({ ...server, rows: [one, two] })
+    await h.next()
+    for (let i = 0; i <= 10; i++) { h.emit('discord-unread:34'); await h.next() }
+    expect(h.service.status().error).toBe('Discord is open, but Saathi cannot read this chat')
+    expect(h.complete).not.toHaveBeenCalled()
+    h.service.stop()
+  })
+
+  it('requests only LinkedIn and warns after 20 seconds in the same unreadable chat', async () => {
+    const h = harness()
+    h.service.configure({ ...neither, linkedin: true }, true)
+    h.ready()
+    expect((h.child().stdin as PassThrough).read().toString()).toBe('linkedin\n')
+    for (let i = 0; i < 6; i++) { h.emit('linkedin-unread:1'); await h.next() }
+    for (let i = 0; i < 10; i++) { h.emit('linkedin-unread:2'); await h.next() }
+    expect(h.service.status().error).toBe('')
+    h.emit('linkedin-unread:2')
+    expect(h.service.status().error).toBe('LinkedIn is open, but Saathi cannot read this chat')
+    expect(h.complete).not.toHaveBeenCalled()
+    h.service.stop()
+  })
+
   it('says so when a chat is open for 20 seconds and nothing in it can be read', async () => {
     const h = harness()
     h.service.configure(both, true)

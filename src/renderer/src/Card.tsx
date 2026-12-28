@@ -269,7 +269,12 @@ function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraf
             )}
             {d.needsDirection !== undefined && (
               <select aria-label="Who made this promise?" value={d.needsDirection ? '' : d.direction}
-                onChange={(e) => change(i, { direction: e.target.value === 'mine' ? 'mine' : 'waiting', needsDirection: false })}>
+                onChange={(e) => {
+                  const direction = e.target.value === 'mine' ? 'mine' : 'waiting'
+                  const person = direction === 'waiting' ? d.person || d.discordAuthor || ''
+                    : d.person === d.discordAuthor ? '' : d.person
+                  change(i, { direction, needsDirection: false, person })
+                }}>
                 <option value="" disabled>Who made this promise?</option>
                 <option value="mine">I did</option>
                 <option value="waiting">The other person did</option>
@@ -280,7 +285,7 @@ function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraf
             )}
             <div className="links">
               <button disabled={editing === i && !d.action.trim()} onClick={() => setEditing(editing === i ? null : i)}>{editing === i ? 'Done editing' : 'Edit'}</button>
-              <button onClick={() => drop(i)}>{d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'gmail' ? 'Not now' : 'Not a promise'}</button>
+              <button onClick={() => drop(i)}>{d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'linkedin' || d.source === 'discord' || d.source === 'gmail' ? 'Not now' : 'Not a promise'}</button>
             </div>
           </article>
         ))}

@@ -41,27 +41,44 @@ function SentSettings({ info }: { info: Info }) {
   </section>
 }
 
+/** In a server, only the user's own promises count, so Saathi has to know which messages are theirs. */
+function DiscordName({ name }: { name: string }) {
+  const [value, setValue] = useState(name)
+  const saved = value.trim() === name
+  return (
+    <form className="discord-name" onSubmit={(e) => { e.preventDefault(); void window.saathi.setDiscordName(value.trim()) }}>
+      <label htmlFor="discord-name">Your name on Discord, as it stands next to your messages</label>
+      <div>
+        <input id="discord-name" value={value} maxLength={80} placeholder="your_name" onChange={(e) => setValue(e.target.value)} />
+        <button disabled={saved}>{saved && name ? 'Saved' : 'Save'}</button>
+      </div>
+      {!name && <p>Without it, Saathi finds nothing in servers, and asks in private chats.</p>}
+    </form>
+  )
+}
+
 function AppChatSettings({ info }: { info: Info }) {
   const [asking, setAsking] = useState<AppChat | null>(null)
   const { appChats } = info
-  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome' }
+  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome', linkedin: 'LinkedIn in Chrome', discord: 'Discord Desktop' }
   const set = (source: AppChat, on: boolean): void => {
     setAsking(null)
     void window.saathi.setAppChat(source, on)
   }
   return (
     <section>
-      <h2 className={appChats.whatsapp || appChats.instagram ? 'on' : 'off'}>Find promises in other apps</h2>
-      <p>Only the open chat in the front window. No extra sign-in. Turn either app off at any time.</p>
+      <h2 className={appChats.whatsapp || appChats.instagram || appChats.linkedin || appChats.discord ? 'on' : 'off'}>Find promises in other apps</h2>
+      <p>Only the open chat in the front window. No extra sign-in. Turn any app off at any time.</p>
       {(Object.keys(apps) as AppChat[]).map((source) => (
         <div key={source} className="chat-choice">
           <div className="status-row">
             <b>{apps[source]}</b>
-            <button className="power" role="switch" aria-checked={appChats[source]} aria-label={apps[source]}
+            <button className="power" role="switch" aria-checked={!!appChats[source]} aria-label={apps[source]}
               onClick={() => appChats[source] ? set(source, false) : setAsking(source)}>
               <span aria-hidden="true" />{appChats[source] ? 'On' : 'Off'}
             </button>
           </div>
+          {source === 'discord' && appChats.discord && <DiscordName name={appChats.discordName ?? ''} />}
           {asking === source && (
             <fieldset className="chats">
               <legend>Turn on {apps[source]}?</legend>
@@ -74,7 +91,7 @@ function AppChatSettings({ info }: { info: Info }) {
           )}
         </div>
       ))}
-      {(appChats.whatsapp || appChats.instagram) && <p role="status">
+      {(appChats.whatsapp || appChats.instagram || appChats.linkedin || appChats.discord) && <p role="status">
         {!info.background.on ? 'Paused while Saathi is off.' : !info.hasKey ? 'Add your Sarvam key to start.' : appChats.error}
       </p>}
     </section>

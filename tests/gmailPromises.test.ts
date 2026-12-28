@@ -82,6 +82,22 @@ it('only persists time and IDs and skips the message after restart', async () =>
   expect(f.complete).toHaveBeenCalledTimes(1)
   expect(f.reader.sentPart).toHaveBeenCalledTimes(2)
 })
+it.each([
+  ['On Friday I will share the report.\n\nOn Tue, 29 Dec 2026 at 10:00, Priya <p@example.com>\nwrote:\n> When?', 'On Friday I will share the report.'],
+  ["Hi Priya,\n\nThanks!\n\nI'll share the report by Friday.\n\nThanks and regards,\nNila Rao\nNila Labs | +91 98765 43210", "Hi Priya,\n\nThanks!\n\nI'll share the report by Friday."],
+  ['Thanks,\nKal bhej dunga', 'Thanks,\nKal bhej dunga'],
+  ['Kal report bhej dunga\n\nRegards\nNila', 'Kal report bhej dunga'],
+  ['From: my side all good. I will send it tomorrow.', 'From: my side all good. I will send it tomorrow.'],
+  ['Done.\n\nFrom: Priya\nSent: Tuesday\nTo: Nila\nI will share it', 'Done.']
+])('keeps the new words of an email: %j', (text, kept) => expect(freshText(text)).toBe(kept))
+it('goes on with later emails after one unreadable answer', async () => {
+  const f = fixture()
+  f.reader.sentPage.mockResolvedValue({ messages: [{ id: 'b' }, { id: 'a' }] })
+  f.complete.mockResolvedValueOnce('broken').mockResolvedValueOnce('broken')
+  await f.run()
+  expect(f.found).toHaveLength(1)
+  expect(f.cursor().ids).toEqual(['a', 'b'])
+})
 it('strips HTML and quoted content, uses address fallback', async () => {
   const f = fixture('<div>I&#39;ll share the report by Friday</div><blockquote>old</blockquote>', ['SENT'], 'text/html')
   f.m.payload.headers![0]!.value = 'priya@example.com'
