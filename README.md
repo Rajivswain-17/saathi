@@ -89,7 +89,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 113 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 119 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|

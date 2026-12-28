@@ -100,7 +100,45 @@ export function mentioned(said: string, promises: Commitment[]): string | null {
   const words = promises.map((c) => new Set(plain(`${c.person} ${c.action}`).split(' ').filter((w) => w.length > 2 && !VERBS.has(w))))
   // A word that two promises share does not tell them apart.
   const hits = promises.filter((_, i) => [...words[i]!].some((w) => heard.has(w) && words.filter((o) => o.has(w)).length === 1))
-  return hits.length === 1 ? hits[0]!.id : null
+  if (hits.length) return hits.length === 1 ? hits[0]!.id : null
+  // Speech is sometimes misheard: "Villars" for "villagers". This counts only when nothing fits exactly.
+  const near = promises.filter((_, i) => [...words[i]!].some((w) => [...heard].some((h) => soundsLike(h, w))))
+  return near.length === 1 ? near[0]!.id : null
+}
+
+/** True for two long words that start the same and differ by at most two letters. */
+export function soundsLike(a: string, b: string): boolean {
+  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 2 || a.slice(0, 3) !== b.slice(0, 3)) return false
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]! <= 2
+}
+
+const HOURS = 'one two three four five six seven eight nine ten eleven twelve'.split(' ')
+const CLOCK = new RegExp(` (\\d{1,2}|${HOURS.join('|')})(?: (\\d{2}))? ?(a ?m|p ?m|baje|o clock) `)
+const SAYS_DONE = / (?:done|finish(?:ed)?|completed?|sent|delivered|submitted|gave|given|called|paid|made|wrote|already|over|gaya|gayi|gaye|gya|hogaya|diya|diye|di|kiya|liya|li|chuka|chuki|khatam) /
+const QUESTION = / (?:what(?! an? )|when|which|who|whom|how|kya|kab|kaun|kaunsa|kaunsi|kitn[aei]|kis|kise|kisko|kiske|kahan) /
+
+/** "PDF at ten a.m." gives a time. It is not a question, and never means that the promise is done. */
+export const givesTime = (said: string): boolean => {
+  const text = ` ${plain(said)} `
+  return CLOCK.test(text) && !SAYS_DONE.test(text) && !QUESTION.test(text)
+}
+
+/** The next "ten a.m.", read without the model. */
+export function clockTime(said: string, now = new Date()): string | null {
+  const m = CLOCK.exec(` ${plain(said)} `)
+  if (!m || !/m$/.test(m[3]!)) return null
+  const hour = /\d/.test(m[1]!) ? Number(m[1]) : HOURS.indexOf(m[1]!) + 1
+  const minute = Number(m[2] ?? 0)
+  if (hour < 1 || hour > 12 || minute > 59) return null
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), (hour % 12) + (m[3]!.startsWith('p') ? 12 : 0), minute)
+  if (at <= now) at.setDate(at.getDate() + 1)
+  return localDateTime(at).slice(0, 16)
 }
 
 const BOTH = / (?:dono|donon|donno|dono ko|both|duita|duiti|duto|dutoi|donhi|banne|rendum|randum|rendu|eradu) /
@@ -176,9 +214,19 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if (r.intent === 'list' && !/kitne|kitna|how many/.test(plain(said)) && saysMore(said) && !asksForAll(said)) return { intent: 'more' }
   // "Mere kya kya promises hain?" asks for the whole list, also right after hearing it.
   if (r.intent === 'more' && asksForAll(said)) return { intent: 'list' }
+  // "PDF of the villagers, at ten a.m." sets the time, whatever the model makes of it.
+  const target = mentioned(said, promises)
+  if (['done', 'ask', 'about', 'times', 'unclear', 'list', 'next'].includes(r.intent) && givesTime(said)) {
+    const id = target ?? showing ?? (promises.length === 1 ? promises[0]!.id : null)
+    if (id && (target || r.intent !== 'unclear')) return { intent: 'set_time', id }
+    if (r.intent === 'done') return { intent: 'which' }
+  }
+  // "What about the villagers one?" is about one promise, not a search.
+  if (r.intent === 'ask' && target && / (?:what about|tell me about|ke baare|ke bare|one|wal[aie]) /.test(` ${plain(said)} `)) return { intent: 'about', id: target }
   // "Invoice kab tak bhejna hai?" is about one promise, so its details are the answer.
   const one = mentioned(said, promises)
   if ((r.intent === 'ask' || r.intent === 'times') && one && / (?:kab|when) /.test(` ${plain(said)} `)) return { intent: 'about', id: one }
+  if (r.intent === 'unclear' && / (?:kitna (?:time|samay|waqt)|(?:time|timing|deadline)s? (?:batao|kya)) /.test(` ${plain(said)} `)) return { intent: 'times' }
   // "Monday ko kya karna hai?" asks which promises, not when.
   if (r.intent === 'times' && / kya (?:kya )?(?:karna|bhejna|dena) /.test(` ${plain(said)} `) && !/ (?:kab|when|time|deadline|samay) /.test(` ${plain(said)} `)) return { intent: 'ask' }
   // "Aaj mera kya pending hai?" means everything, not only what is due today.
@@ -244,11 +292,15 @@ export async function understand(apiKey: string, said: string, promises: Commitm
     const content = await ask(client, said, promises, earlier, attempt, over)
     try {
       return parseCommand(content, said, promises, showing, near)
-    } catch (e) {
-      if (attempt === 2) throw e
+    } catch {
+      // Three unreadable answers in a row. The commonest sentences are understood without the model.
+      if (attempt === 2) return withoutModel(said)
     }
   }
 }
+
+/** Asks again politely, unless the sentence itself is clear enough. */
+export const withoutModel = (said: string): Command => ({ intent: isGoodbye(said) ? 'close' : asksForAll(said) ? 'list' : 'unclear' })
 
 async function ask(client: SarvamAIClient, said: string, promises: Commitment[], earlier: Turn[], attempt: number, over: boolean): Promise<string> {
   const res = await client.chat.completionsV2(
@@ -343,18 +395,22 @@ export function withoutCommand(said: string): string {
   return rest.split(' ').length >= 3 ? rest : said
 }
 
+/** "Send" or "Send to the villagers" does not say what to send, so it is not a task yet. */
+export const isBare = (t: Pick<SpokenTask, 'action'>): boolean => /^(?:send|share|give|submit|deliver|forward|bring|show|make|write|prepare|do|get|complete|finish)(?: (?:it|this|that|something))?(?: (?:to|for) .*)?$|^(?:bhej|kar|de|bana|likh)n[aie](?: h(?:ai|ain))?$/i.test(t.action.trim())
+
 /** Understands a new task the user asked Saathi to remember. */
 export async function newTask(apiKey: string, spoken: string, earlier: string[], now = new Date()): Promise<SpokenTask | null> {
   const said = withoutCommand(spoken)
   // "Aur ek add karo, resume bhi bhejna hai" is a task of its own. What was said before would get mixed into it.
   const alone = await readTask(apiKey, said, [], false, now)
-  const clear = alone && !/^(?:\w+ )?(?:it|that|this|them|something|task|reminder|promise)$/i.test(alone.action)
-  return clear || !earlier.length ? alone : readTask(apiKey, said, earlier, false, now)
+  const clear = alone && !isBare(alone) && !/^(?:\w+ )?(?:it|that|this|them|something|task|reminder|promise)$/i.test(alone.action)
+  const found = clear || !earlier.length ? alone : await readTask(apiKey, said, earlier, false, now)
+  return found && !isBare(found) ? found : null
 }
 
 /** Reads only the deadline out of a sentence such as "kal shaam tak". */
 export const spokenTime = async (apiKey: string, said: string, now = new Date()): Promise<string | null> =>
-  (await readTask(apiKey, said, [], true, now))?.dueAt ?? null
+  (await readTask(apiKey, said, [], true, now))?.dueAt ?? clockTime(said, now)
 
 async function readTask(apiKey: string, said: string, earlier: string[], needsNoTask: boolean, now: Date): Promise<SpokenTask | null> {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
@@ -374,8 +430,9 @@ async function readTask(apiKey: string, said: string, earlier: string[], needsNo
     )
     try {
       return parseTask(res.choices[0]?.message.content ?? '', said, earlier, needsNoTask)
-    } catch (e) {
-      if (attempt === 2) throw e
+    } catch {
+      // Saathi then asks for the details again.
+      if (attempt === 2) return null
     }
   }
 }
@@ -603,8 +660,9 @@ export async function findPromises(apiKey: string, question: string, promises: C
       const named = plain(f.person).split(' ').some((w) => w.length > 2 && asked.includes(` ${w} `))
       const pronoun = / (?:usko|uske|uska|uski|use|unko|unke|unka|isko|iske|him|her|his|them|their|he|she|they) /.test(asked)
       return search(promises, { ...f, person: named || pronoun ? f.person : '', date }, now)
-    } catch (e) {
-      if (attempt === 2) throw e
+    } catch {
+      const one = mentioned(question, promises)
+      if (attempt === 2) return one ? promises.filter((c) => c.id === one) : promises.filter((c) => c.direction === 'mine')
     }
   }
 }

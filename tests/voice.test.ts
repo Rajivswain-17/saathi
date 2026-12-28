@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, inEnglish, isEcho, isNod, onlyStop, saysMore, saysYes, severalMeant, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, isEcho, isNod, onlyStop, saysMore, saysYes, severalMeant, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -314,6 +314,36 @@ describe('answers of the model that drift', () => {
     expect(['Resume bhejna', 'Budget sheet bhejni hai', 'Send invoice', 'Call Priya'].map(inEnglish)).toEqual(['send resume', 'send budget sheet', 'Send invoice', 'Call Priya'])
     expect(parseCommand(say('times'), 'Invoice kab tak bhejna hai?', [A, B], null)).toEqual({ intent: 'about', id: 'a' })
     expect(parseCommand(say('times'), 'Monday ko kya karna hai?', [A, B], null)).toEqual({ intent: 'ask' })
+    expect(parseCommand(say('unclear'), 'Kitna time bacha hai?', [A, B], null)).toEqual({ intent: 'times' })
     expect(parseCommand(say('times'), 'Sabka time batao', [A, B], null)).toEqual({ intent: 'times' })
+  })
+})
+
+describe('a time for a promise that was misheard', () => {
+  const V = make('v', 'Deliver PDF to Abdi villagers', '')
+  const all = [A, V]
+  const TIMES = ['At time of PDF delivery of the villagers at ten a.m.', 'What an idiot you! I am telling you that ad, Up the Villages PDF, at ten a.m.', 'Okay, to that PDF to up the villagers at the time, at time, today ten a.m.']
+  it('is never taken as done', () => {
+    for (const intent of ['done', 'ask', 'about']) for (const said of TIMES) expect(parseCommand(say(intent), said, all, null)).toEqual({ intent: 'set_time', id: 'v' })
+    expect(parseCommand(say('done'), 'At ten a.m.', all, null)).toEqual({ intent: 'which' })
+  })
+  it('still hears done, and questions', () => {
+    expect(parseCommand(say('done'), 'PDF 10 baje bhej diya', all, null)).toEqual({ intent: 'done', id: 'v' })
+    expect(['I sent the PDF at 10 am', 'What do I have at 10 am?', '10 baje kya karna hai?', 'PDF ho gaya'].map(givesTime)).toEqual([false, false, false, false])
+  })
+  it('finds the promise when a word was misheard', () => {
+    expect(parseCommand(say('ask'), 'What about the Aved Villars one?', all, null)).toEqual({ intent: 'about', id: 'v' })
+    expect(parseCommand(say('done'), 'Village ka kaam ho gaya', [A, B], null)).toEqual({ intent: 'which' })
+  })
+  it('reads a clock time without the model', () => {
+    const now = new Date(2026, 11, 28, 8, 0)
+    expect([clockTime('At ten a.m.', now), clockTime('today 7:30 pm', now), clockTime('6 am', now), clockTime('kal', now)]).toEqual(['2026-12-28T10:00', '2026-12-28T19:30', '2026-12-29T06:00', null])
+  })
+  it('does not save a task without a thing', () => {
+    expect(['Send', 'Send to the villagers', 'Send it to Priya', 'Bhejna hai'].map((action) => isBare({ action }))).toEqual([true, true, true, true])
+    expect(['Send resume', 'Call Priya', 'Deliver PDF to Abdi villagers', 'Email Priya'].map((action) => isBare({ action }))).toEqual([false, false, false, false])
+  })
+  it('answers simple sentences when the model fails', () => {
+    expect(['Now tell me what all are the promises.', 'Okay bye', 'Hmm what'].map((s) => withoutModel(s).intent)).toEqual(['list', 'close', 'unclear'])
   })
 })

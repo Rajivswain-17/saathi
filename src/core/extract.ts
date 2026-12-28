@@ -246,7 +246,7 @@ export function friendlyError(e: unknown): string {
   if (status === 401 || status === 403) return 'Sarvam did not accept the API key. Check it in Settings.'
   if (status === 402) return 'Your Sarvam credits have run out.'
   if (status === 429) return 'Too many requests to Sarvam. Wait a minute and try again.'
-  if (e instanceof z.ZodError || e instanceof SyntaxError) return 'Sarvam gave an answer Saathi could not read. Please try again.'
+  if (e instanceof z.ZodError || e instanceof SyntaxError) return 'Sorry, I missed that. Please try once more.'
   if (status) return `Sarvam had a problem (error ${status}). Please try again.`
   const message = e instanceof Error ? e.message : ''
   if (/fetch|network|timeout|timed out|ENOTFOUND|ECONN/i.test(message)) return 'Could not reach Sarvam. Check your internet connection.'
