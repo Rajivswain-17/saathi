@@ -273,6 +273,8 @@ export function parseCommand(content: string, said: string, promises: Commitment
   const r = Reply.parse(JSON.parse(content))
   // "It is not ratio, that is resume" corrects the task. A resume is nobody's name.
   if (r.intent === 'set_person' && isThing(r.person)) r.intent = 'change'
+  // "In donon ko done kar do" is an order, even with "pending promises" in the same sentence.
+  if (['list', 'more', 'ask', 'unclear'].includes(r.intent) && / (?:(?:done|complete|completed|finish) (?:mark )?(?:kar|karo|kardo)|mark .*(?:done|complete|completed)) /.test(` ${plain(said)} `) && !/ (?:kya|kaunsa|kaunse|kitne|what|which|how) /.test(` ${plain(said)} `)) r.intent = 'done'
   // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
   if (isGoodbye(said) && !mentioned(said, promises) && !(r.intent === 'done' && BOTH.test(` ${plain(said)} `))) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.
@@ -676,6 +678,14 @@ export const saysYes = (said: string): boolean => {
 
 /** "Okay, bye, done", "chalo tata": the user ends the talk. */
 export const isGoodbye = (said: string): boolean => / (?:bye|byebye|goodbye|good night|alvida|tata|ta ta|see you|chalta hu|chalta hoon|chalti hu|chalti hoon|phir milte hai|phir milte hain) /.test(` ${plain(said)} `) && plain(said).split(' ').length <= 10
+
+const CLOSING = new Set('ok okay done thanks thank you so much very great good nice perfect theek thik hai bas accha achha acha haan yes yeah ji all that s it is fine cool shukriya dhanyavad dhanyavaad dhanyawad saathi sathi bye for now alright right'.split(' '))
+/** "Okay, done. Okay, done. Thank you.": the user has heard enough. With "thank you" it is sure, and otherwise it may still mean a promise. */
+export function closing(said: string): 'sure' | 'maybe' | null {
+  const words = plain(said).split(' ').filter(Boolean)
+  if (!words.length || !words.every((w) => CLOSING.has(w))) return null
+  return words.some((w) => /^(?:thank|thanks|shukriya|dhanya)/.test(w)) ? 'sure' : words.some((w) => w === 'done' || w === 'bas') ? 'maybe' : null
+}
 
 /** "Done", "that's all", right after something was saved: nothing more to add. */
 export const nothingMore = (said: string): boolean =>

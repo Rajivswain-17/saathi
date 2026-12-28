@@ -9,8 +9,8 @@
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
 | 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 10 of 11 |
-| 4. Polish | 28 Dec | Reliable and good-looking | 2 of 10 |
-| 5. Show | 28-29 Dec | Installer, live page, README, video | 0 of 5 |
+| 4. Polish | 28 Dec | Reliable and good-looking | 5 of 10 |
+| 5. Show | 28-29 Dec | Installer, live page, README, video | 1 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
 
 ## Phase 1: Catch (25 Dec)
@@ -80,13 +80,13 @@
 - ⬜ 4.4 Accuracy check with 100 messages
 - ⬜ 4.5 Freeze features
 - ✅ 4.6 Work in the background: a Disable button, a quiet start, and a tray icon you can hide
-- 🟡 4.7 Connections tab, and a Settings menu with clear names
-- 🟡 4.8 Morning brief at the time the user chooses
-- 🟡 4.9 Choose your own shortcuts
+- ✅ 4.7 Connections tab, and a Settings menu with clear names
+- ✅ 4.8 Morning brief at the time the user chooses
+- ✅ 4.9 Choose your own shortcuts
 
 ## Phase 5: Show (28-29 Dec)
 
-- 🟡 5.1 Windows installer, with a welcome screen for new users and a Talk button
+- ✅ 5.1 Windows installer, with a welcome screen for new users and a Talk button
 - ⬜ 5.2 Live page with a demo and a download button
 - ⬜ 5.3 Final README and diagram
 - ⬜ 5.4 Two-minute demo video

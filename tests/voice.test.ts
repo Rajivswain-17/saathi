@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, isEcho, isNod, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, closing, isEcho, isNod, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -253,6 +253,11 @@ describe('ending a talk', () => {
     expect(withoutCommand('Kal address bhejna hai Priya ko')).toBe('Kal address bhejna hai Priya ko')
     expect(withoutCommand('Add karo')).toBe('Add karo')
   })
+  it('hears "okay, done, thank you" as the end of the talk', () => {
+    expect(['Okay, done. Okay, done. Thank you.', 'Thank you so much', 'Bas, shukriya', 'Theek hai, thank you Saathi'].map(closing)).toEqual(['sure', 'sure', 'sure', 'sure'])
+    expect(['Okay, done.', 'Bas'].map(closing)).toEqual(['maybe', 'maybe'])
+    expect(['Invoice done, thank you', 'Bhej diya, thank you', 'Dono done', 'Okay', 'Ho gaya'].map(closing)).toEqual([null, null, null, null, null])
+  })
   it('knows "done" right after saving means nothing more to add', () => {
     expect(['Done.', 'Okay done', 'Bas itna hi', "That's all, thanks", 'Okay, ho gaya'].map(nothingMore)).toEqual([true, true, true, true, true])
     expect(['Invoice done', 'Ye wala ho gaya', 'Kal tak done karna hai', 'Ek aur add karo'].map(nothingMore)).toEqual([false, false, false, false])
@@ -295,6 +300,8 @@ describe('several promises at once', () => {
     expect([ids('Invoice ho gaya'), ids('Bapuni ko invoice bhej diya'), ids('Photo sab bhej diye'), ids('Sabse pehle wala ho gaya'), ids('Ho gaya')]).toEqual([null, null, null, null, null])
   })
   it('makes one command of it', () => {
+    expect(parseCommand(say('list'), 'Okay, ye donon pending promises completed hai, so in donon ko done kar do.', [A, P], null)).toMatchObject({ intent: 'many', what: 'done', ids: ['a', 'p'] })
+    expect(parseCommand(say('list'), 'Kaunse promises done kar diye?', [A, P], null)).toEqual({ intent: 'list' })
     expect(parseCommand(say('done'), 'Dono ho gaye', [A, P], 'a')).toEqual({ intent: 'many', what: 'done', ids: ['a', 'p'], minutes: 10 })
     expect(parseCommand(say('done'), 'Dono ho gaye, bye', [A, P], 'a')).toMatchObject({ intent: 'many' })
     expect(parseCommand(say('done'), 'Dono ho gaye', all, 'a')).toEqual({ intent: 'which' })
