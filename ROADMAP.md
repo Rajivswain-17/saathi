@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 11 of 12, 1 awaiting a live check |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 12 of 12, complete |
 | 4. Polish | 28 Dec | Reliable and good-looking | 8 of 13, 1 awaiting a live check |
 | 5. Show | 28-29 Dec | Installer, live page, README, video | 1 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
@@ -48,7 +48,7 @@
 - ✅ 3.7 Show live steps with Cancel
 - ✅ 3.8 Interrupt Saathi while it speaks. "Okay, okay" and background voices do not stop it
 - ✅ 3.9 Faster answers, internet signal bars, and answers to follow-up questions
-- 🟡 3.10 Offer promises from WhatsApp Desktop and Instagram Direct in Chrome through the same queue and card as Slack
+- ✅ 3.10 Offer promises from WhatsApp Desktop and Instagram Direct in Chrome through the same queue and card as Slack
 - ✅ 3.11 Auto-done in Slack: after a message like "bhej diya", Saathi asks "Is this done?"
 - ✅ 3.12 Write a kind reminder from Waiting for or by voice. Check the email before sending. Only a verified send adds a date, and the promise stays open. The database upgrade preserves older promises.
 
