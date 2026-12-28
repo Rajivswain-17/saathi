@@ -29,6 +29,8 @@ public class SaathiRead
     public int Count;
     public long Ms;
     public int Documents;
+    public int Texts;
+    public int Own;
     public string Error = "";
     public List<SaathiHit> Hits = new List<SaathiHit>();
 }
@@ -41,6 +43,28 @@ public static class SaathiReader
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
+
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+
+    // WhatsApp draws the chat in a second window of its own, above the frame.
+    public static long Inside(long window)
+    {
+        if (!ProcessName(window).StartsWith("WhatsApp")) return window;
+        long found = window;
+        EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            StringBuilder kind = new StringBuilder(128);
+            StringBuilder title = new StringBuilder(200);
+            GetClassName(h, kind, 128);
+            GetWindowText(h, title, 200);
+            if (kind.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(h) && Regex.IsMatch(title.ToString().Trim(), "^(\\(\\d+\\)\\s*)?WhatsApp$")
+                && ProcessName(h.ToInt64()).StartsWith("msedgewebview", StringComparison.OrdinalIgnoreCase)) { found = h.ToInt64(); return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
 
     public static long Front() { return GetForegroundWindow().ToInt64(); }
 
@@ -126,6 +150,13 @@ public static class SaathiReader
         }
         result.Count = all.Count;
         Rect whole = page.Current.BoundingRectangle;
+        foreach (AutomationElement e in all)
+        {
+            string n = e.Cached.Name;
+            if (string.IsNullOrEmpty(n)) continue;
+            result.Texts++;
+            if (n.IndexOf("saathi", StringComparison.OrdinalIgnoreCase) >= 0) result.Own++;
+        }
         foreach (string marker in markers)
         {
             // The last and smallest match is the message itself, not the list around it or the chat preview.
@@ -196,7 +227,7 @@ Add-Type -TypeDefinition $code -ReferencedAssemblies UIAutomationClient, UIAutom
 
 $out = 'saathi test out'
 $in = 'saathi test in'
-$new = 'saathi test new'
+$new = "saathi live $(Get-Random -Minimum 1000 -Maximum 9999)"
 $report = New-Object System.Collections.Generic.List[string]
 function Say([string]$text, [string]$color = 'Gray') { Write-Host $text -ForegroundColor $color; $report.Add($text) }
 
@@ -209,6 +240,7 @@ Write-Host 'Keep that chat open on the screen, in its own window or in the front
 Write-Host ''
 
 foreach ($app in 'WhatsApp', 'Instagram', 'Discord', 'LinkedIn') {
+    $new = "saathi live $(Get-Random -Minimum 1000 -Maximum 9999)"
     $answer = Read-Host "Press Enter to test $app, or type s and Enter to skip it"
     if ($answer -eq 's') { continue }
     Write-Host "1. Now click on the $app chat, and leave it in front."
@@ -220,8 +252,10 @@ foreach ($app in 'WhatsApp', 'Instagram', 'Discord', 'LinkedIn') {
     if ($window -eq $me) { Say "$app : no other window was opened" 'Red'; continue }
     Start-Sleep -Seconds 2
     $window = [SaathiReader]::Front()
+    $outer = $window
+    $window = [SaathiReader]::Inside($outer)
     Say ''
-    Say "=== $app ($([SaathiReader]::ProcessName($window))) ===" 'Yellow'
+    Say "=== $app ($([SaathiReader]::ProcessName($outer)), inner window: $($window -ne $outer)) ===" 'Yellow'
 
     $read = $null
     for ($try = 1; $try -le 4; $try++) {
@@ -229,7 +263,7 @@ foreach ($app in 'WhatsApp', 'Instagram', 'Discord', 'LinkedIn') {
         if ($read.Hits.Count -gt 0) { break }
         Start-Sleep -Milliseconds 1500
     }
-    Say "Read $($read.Count) parts in $($read.Ms) ms, try $try, pages $($read.Documents) $($read.Error)"
+    Say "Read $($read.Count) parts in $($read.Ms) ms, try $try, pages $($read.Documents), texts $($read.Texts), with the word saathi $($read.Own) $($read.Error)"
     foreach ($marker in $out, $in) {
         $hit = $read.Hits | Where-Object { $_.Marker -eq $marker } | Select-Object -First 1
         if ($hit) {
@@ -248,7 +282,7 @@ foreach ($app in 'WhatsApp', 'Instagram', 'Discord', 'LinkedIn') {
         if ($live.Ms -gt $slowest) { $slowest = $live.Ms }
         if ($live.Hits.Count -gt 0) { $seen = $live.Hits[0] } else { Start-Sleep -Milliseconds 700 }
     }
-    if ($seen) { Say "LIVE: saw the new message $([int]$clock.Elapsed.TotalSeconds) seconds after the beep, $($seen.Side), slowest read $slowest ms" 'Green' }
+    if ($seen) { Say "LIVE: saw the new message $([int]$clock.Elapsed.TotalSeconds) seconds after the beep, $($seen.Side), slowest read $slowest ms" 'Green'; foreach ($line in $seen.Around) { Say "   $line" } }
     else { Say "LIVE: did not see the new message, slowest read $slowest ms" 'Red' }
     1..3 | ForEach-Object { [Console]::Beep(1200, 150); Start-Sleep -Milliseconds 80 }
     Write-Host ''
