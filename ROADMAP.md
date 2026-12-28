@@ -1,7 +1,5 @@
 # Saathi roadmap
 
-**Phase 3.12 is ready for a live check. Follow-up emails passed the automated tests and a Windows card check. Voice and Gmail still need a live trial.**
-
 **Attachment checks** are ready for a live trial with Sarvam Document AI. Local checks and optional uploads have automated coverage.
 
 ✅ done and tested · 🟡 built, needs your test · ⬜ not started
@@ -10,7 +8,7 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 12 of 12, complete |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 14 of 15, 1 awaiting a live check |
 | 4. Polish | 28 Dec | Reliable and good-looking | 8 of 13, 1 awaiting a live check |
 | 5. Show | 28-29 Dec | Installer, live page, README, video | 1 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
@@ -51,15 +49,18 @@
 - ✅ 3.10 Offer promises from WhatsApp Desktop and Instagram Direct in Chrome through the same queue and card as Slack
 - ✅ 3.11 Auto-done in Slack: after a message like "bhej diya", Saathi asks "Is this done?"
 - ✅ 3.12 Write a kind reminder from Waiting for or by voice. Check the email before sending. Only a verified send adds a date, and the promise stays open. The database upgrade preserves older promises.
+- ✅ 3.13 LinkedIn in Chrome, tested in the small chat box
+- 🟡 3.14 Discord Desktop. The last fix still needs a look in the real app
+- ✅ 3.15 Promises in emails the user sends from Gmail
 
 **Finished when:** the whole demo works 3 times in a row.
 
 ### 3.10 · Foreground chat detection
 
-- **Built** two opt-in switches in Connections, a hidden Windows UI Automation reader, and the shared Remember / Not now card. The installer includes the PowerShell helper. No extra login.
+- **Built** four opt-in switches in Connections, a hidden Windows UI Automation reader, and the shared Remember / Not now card. The installer includes the PowerShell helper. No extra login.
 - **Checked with made-up data** on Windows. Tests cover sender labels and position, ambiguous names, typing boxes, wrong pages, scrolling, switching chats, off and locked states, crashes, timeouts and cancellation. A synthetic accessibility tree also exercised the Windows row filters.
-- **Live check still needed** on both apps. With a permitted test chat in front, let the old rows settle, leave a test promise unsent, then send it. Expect a single card only after sending. Check both directions, switch chats, scroll, lock Windows and turn each switch off. Verify Not now leaves no saved task and Remember stores no chat excerpt.
-- **Limits** include short messages, identical wording, interrupted views, inaccessible layouts and ambiguous alignment. Use the selection shortcut when automatic detection misses something. Discord and Gmail inbox detection remain future work. LinkedIn stays on the shortcut.
+- **Checked live** on the owner's laptop, with short answers, jokes, unsent text, weekdays and long messages.
+- **Limits** include short messages, identical wording, interrupted views, inaccessible layouts and ambiguous alignment. Use the selection shortcut when automatic detection misses something. Gmail inbox detection remains future work.
 
 ## Phase 4: Polish (28 Dec)
 

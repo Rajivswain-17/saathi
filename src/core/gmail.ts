@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const TOKEN = 'https://oauth2.googleapis.com/token'
-/** Write and send drafts, and read the message that was just sent. */
+/** Write and send drafts, verify delivery and optionally check new Sent messages. */
 export const SCOPES = ['https://www.googleapis.com/auth/gmail.compose', 'https://www.googleapis.com/auth/gmail.readonly']
 
 export interface GoogleClient {
@@ -98,7 +98,7 @@ export function buildMessage(e: Email): string {
   if (/[\r\n]/.test(e.to + e.subject)) throw new Error('The address and subject must be one line.')
   const text = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap(Buffer.from(e.body.replace(/\r?\n/g, '\r\n')).toString('base64'))]
   // A draft may still have no address. Sending checks the address first.
-  const head = [...(e.to ? [`To: ${e.to}`] : []), `Subject: ${subjectLine(e.subject)}`, 'MIME-Version: 1.0']
+  const head = [...(e.to ? [`To: ${e.to}`] : []), `Subject: ${subjectLine(e.subject)}`, 'MIME-Version: 1.0', 'X-Saathi-Generated: 1']
   if (!e.attachment) return [...head, ...text].join('\r\n')
   const edge = `saathi_${randomBytes(12).toString('hex')}`
   const name = e.attachment.name.replace(/["\\\r\n]/g, '_')
@@ -172,10 +172,12 @@ export class Gmail {
     return t.access_token
   }
 
-  private async call(method: string, path: string, body?: unknown, base = API): Promise<{ status: number; json: unknown }> {
+  private async call(method: string, path: string, body?: unknown, base = API, signal?: AbortSignal): Promise<{ status: number; json: unknown }> {
+    signal?.throwIfAborted()
     const headers: Record<string, string> = { authorization: `Bearer ${await this.token()}` }
+    signal?.throwIfAborted()
     if (body !== undefined) headers['content-type'] = 'application/json'
-    const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? null : JSON.stringify(body), signal: AbortSignal.timeout(90_000) })
+    const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? null : JSON.stringify(body), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(90_000) })
     const json: unknown = await res.json().catch(() => null)
     if (res.ok || res.status === 404) return { status: res.status, json }
     if (res.status === 401) throw new GmailError('Gmail needs to be connected again. Open Connections and click Connect Gmail.', 'login')
@@ -183,6 +185,22 @@ export class Gmail {
     if (res.status === 403 && /has not been used|disabled/i.test(reason)) throw new GmailError('The Gmail API is not turned on in your Google project. Turn it on and try again.', 'refused')
     // Below 500, Google understood the request and did not do it.
     throw new GmailError(`Gmail refused this: ${reason.slice(0, 160) || `error ${res.status}`}`, res.status < 500 ? 'refused' : 'unknown')
+  }
+
+  async sentPage(after: number, page: string, signal: AbortSignal) {
+    const q = new URLSearchParams({
+      labelIds: 'SENT', q: 'after:' + (Math.floor(after / 1000) - 1) + ' -in:inbox -in:drafts -in:spam -in:trash',
+      fields: 'messages(id),nextPageToken', maxResults: '100'
+    })
+    if (page) q.set('pageToken', page)
+    const r = await this.call('GET', '/messages?' + q, undefined, API, signal)
+    return r.json as { messages?: { id: string }[]; nextPageToken?: string }
+  }
+
+  async sentPart(id: string, fields: string, signal: AbortSignal) {
+    const q = new URLSearchParams({ format: 'full', fields: 'labelIds,internalDate,payload(' + fields + ')' })
+    const r = await this.call('GET', '/messages/' + encodeURIComponent(id) + '?' + q, undefined, API, signal)
+    return r.status === 404 ? null : r.json as import('./gmailPromises').SentMessage
   }
 
   async address(): Promise<string> {

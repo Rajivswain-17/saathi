@@ -1,8 +1,8 @@
 export type Direction = 'mine' | 'waiting'
 export type Status = 'pending' | 'done' | 'rejected'
-export type AppChat = 'whatsapp' | 'instagram'
-export type AppChatInfo = { whatsapp: boolean; instagram: boolean; error: string }
-export type Source = 'shortcut' | 'typed' | 'slack' | AppChat
+export type AppChat = 'whatsapp' | 'instagram' | 'linkedin' | 'discord'
+export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; discord?: boolean; discordName?: string; error: string }
+export type Source = 'shortcut' | 'typed' | 'slack' | AppChat | 'gmail'
 
 /** A promise Sarvam found that the user has not accepted yet. */
 export interface Draft {
@@ -22,6 +22,8 @@ export interface Found extends Draft {
   source: Source
   /** The card must ask who promised before accepting an ambiguous message. */
   needsDirection?: boolean
+  /** In-memory evidence only. Never accepted back from the renderer. */
+  discordAuthor?: string
   /** Program the text came from, for example `chrome.exe`. */
   app: string
   /** The chat it was made in, such as `Slack #sales`. Empty when unknown. */
@@ -179,6 +181,9 @@ export interface Info {
   speed: Speed | null
   slack: SlackInfo
   mail: MailInfo
+  gmailPromises: boolean
+  gmailLoginExpired: boolean
+  gmailChecked: { at: string; ok: boolean } | null
   appChats: AppChatInfo
   checkDocuments: boolean
   slackPaused: boolean
@@ -266,6 +271,8 @@ export interface SaathiApi {
   tryVoice(): Promise<{ ok: boolean; message: string }>
   pauseSlack(on: boolean): Promise<void>
   setAppChat(app: AppChat, on: boolean): Promise<void>
+  /** The name next to the user's messages on Discord. */
+  setDiscordName(name: string): Promise<void>
   info(): Promise<Info>
   saveKey(key: string): Promise<{ ok: boolean; message: string }>
   /** Writes an email for a promise and shows it. Sends nothing. */
@@ -279,6 +286,7 @@ export interface SaathiApi {
   mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */
   mailSend(text: MailText & { rev: number }): Promise<void>
+  setGmailPromises(on: boolean): Promise<void>
   mailConnect(ownFile?: boolean): Promise<void>
   mailDisconnect(): Promise<void>
   folderAdd(): Promise<void>

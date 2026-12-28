@@ -27,6 +27,7 @@ import { closeSelection, readSelection } from './selection'
 import { measure } from './signal'
 import { SlackService } from './slack'
 import { AppChats } from './appChats'
+import { SentWatcher, type Cursor } from '../core/gmailPromises'
 
 const SHORTCUT = 'Control+Shift+Space'
 // Ctrl+Alt+Space belongs to the Claude app. The first one that no other app uses is taken.
@@ -35,6 +36,20 @@ const TALK_SHORTCUTS = ['Control+Alt+M', 'Control+Alt+J', 'Control+Shift+F9']
 let store: Store
 let slack: SlackService
 let appChats: AppChats
+let sentWatcher: SentWatcher
+function sentCursor(): Cursor | null {
+  return JSON.parse(store.setting('gmail.sentCursor') ?? 'null') as Cursor | null
+}
+function setSent(enabled: boolean): void {
+  sentWatcher.stop()
+  store.setSetting('gmail.sentCursor', enabled ? JSON.stringify({ after: Date.now(), ids: [] }) : null)
+  if (!enabled) {
+    waiting = waiting.filter(d => d.source !== 'gmail')
+    if (state.phase === 'found' && state.drafts.some(d => d.source === 'gmail')) closeCard()
+  }
+  syncAppChats()
+  changed()
+}
 let locked = false
 let suspended = false
 let mail: MailService
@@ -159,7 +174,7 @@ function closeCard(): void {
   card?.hide()
 }
 
-const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram'
+const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram' || d.source === 'linkedin' || d.source === 'discord' || d.source === 'gmail'
 
 /** Keep an unanswered chat or reminder card when something else needs the card. */
 function keepChatCard(): void {
@@ -998,10 +1013,13 @@ const isOn = (): boolean => store.setting('app.off') !== '1'
 function syncAppChats(): void {
   const enabled = {
     whatsapp: store.setting('appChat.whatsapp') === '1',
-    instagram: store.setting('appChat.instagram') === '1'
+    instagram: store.setting('appChat.instagram') === '1',
+    linkedin: store.setting('appChat.linkedin') === '1',
+    discord: store.setting('appChat.discord') === '1'
   }
   const active = process.platform === 'win32' && !quitting && !locked && !suspended && isOn()
-  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram) && !!loadSecret('sarvam'))
+  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram || enabled.linkedin || enabled.discord) && !!loadSecret('sarvam'))
+  sentWatcher.start(active && sentCursor() && loadSecret('sarvam') ? mail.sentReader : null)
 }
 /** Only an installed Saathi can be started by Windows. */
 const canLogin = (): boolean => app.isPackaged && process.platform === 'win32'
@@ -1161,7 +1179,7 @@ const DraftInput = z.object({
   person: z.string().trim().max(80),
   dueAt: z.string().nullable().refine((v) => v === null || parseLocal(v) !== null),
   quote: z.string().max(500),
-  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram']),
+  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram', 'linkedin', 'discord', 'gmail']),
   needsDirection: z.boolean().optional(),
   app: z.string().max(260),
   place: z.string().max(220),
@@ -1302,8 +1320,12 @@ function registerIpc(): void {
   handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
+  handle('set-discord-name', (name) => {
+    store.setSetting('discord.name', z.string().trim().max(80).parse(name) || null)
+    changed()
+  })
   handle('set-app-chat', (value, on) => {
-    const source = z.enum(['whatsapp', 'instagram']).parse(value)
+    const source = z.enum(['whatsapp', 'instagram', 'linkedin', 'discord']).parse(value)
     store.setSetting('appChat.' + source, z.boolean().parse(on) ? '1' : null)
     syncAppChats()
     if (!on) {
@@ -1312,7 +1334,7 @@ function registerIpc(): void {
     }
     changed()
   })
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: appChats.status(), slack: slack.status(), mail: mail.status(), checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: { ...appChats.status(), discordName: store.setting('discord.name') ?? '' }, slack: slack.status(), mail: mail.status(), gmailPromises: !!sentCursor(), gmailLoginExpired: sentWatcher.expired, gmailChecked: sentWatcher.checked, checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -1336,8 +1358,24 @@ function registerIpc(): void {
   // The only way to send. It is reached by a click on Send, never by the model or by voice.
   handle('mail-send', (t) => sendEmail(Text.extend({ rev: z.number().int() }).parse(t)))
   handle('mail-draft', (t) => draftEmail(Text.extend({ rev: z.number().int() }).parse(t)))
-  handle('mail-connect', (own) => mail.connect(z.boolean().optional().parse(own)))
-  handle('mail-disconnect', () => mail.disconnect())
+  handle('set-gmail-promises', (on) => {
+    const enable = z.boolean().parse(on)
+    if (enable && (!mail.sentReader || sentCursor())) return
+    setSent(enable)
+  })
+  handle('mail-connect', async (own) => {
+    const previous = mail.status().address
+    sentWatcher.stop()
+    await mail.connect(z.boolean().optional().parse(own))
+    if (mail.sentReader) sentWatcher.expired = false
+    if (previous !== mail.status().address) setSent(false)
+    else { syncAppChats(); changed() }
+  })
+  handle('mail-disconnect', () => {
+    sentWatcher.expired = false
+    setSent(false)
+    return mail.disconnect()
+  })
   handle('folder-add', () => mail.addFolder())
   handle('folder-remove', (f) => mail.removeFolder(z.string().parse(f)))
   handle('resume-pick', () => mail.pickResume())
@@ -1361,7 +1399,8 @@ function registerIpc(): void {
   handle('analyse', (text) => analyse(z.string().parse(text)))
   handle('remember', (value) => {
     const drafts = z.array(DraftInput).min(1).max(20).parse(value)
-    const saved = drafts.filter((d) => store.add(d)).length
+    const offered = state.phase === 'found' && state.drafts.length === 1 ? state.drafts[0] : undefined
+    const saved = drafts.filter((d) => store.add(d, offered)).length
     state = { phase: 'input', reason: '', text: '' }
     changed()
     return { saved, duplicates: drafts.length - saved }
@@ -1375,6 +1414,7 @@ else {
   app.on('before-quit', () => {
     quitting = true
     appChats?.stop()
+    sentWatcher?.stop()
   })
   app.on('window-all-closed', () => undefined)
   app.on('will-quit', () => {
@@ -1390,13 +1430,15 @@ else {
     if (!store.setting('welcome')) store.setSetting('welcome', loadSecret('sarvam') || store.list().length ? 'done' : 'show')
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
     const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
-    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed)
+    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed, undefined, () => (store.setting('names') ?? store.setting('slack.name') ?? '').split(','), () => store.setting('discord.name') ?? '')
     locked = powerMonitor.getSystemIdleState(1) === 'locked'
     powerMonitor.on('lock-screen', () => { locked = true; syncAppChats() })
     powerMonitor.on('unlock-screen', () => { locked = false; syncAppChats() })
     powerMonitor.on('suspend', () => { suspended = true; syncAppChats() })
     powerMonitor.on('resume', () => { suspended = false; syncAppChats() })
     mail = new MailService(store, (next) => setCard(next), () => myNames().find((n) => n.trim())?.trim() ?? '', changed)
+    sentWatcher = new SentWatcher(sentCursor, c => store.setSetting('gmail.sentCursor', JSON.stringify(c)),
+      signal => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed)
     registerIpc()
     // Only the card may use the microphone. Every other permission is refused.
     const mayUse = (contents: Electron.WebContents | null, permission: string): boolean => permission === 'media' && contents !== null && contents === card?.webContents

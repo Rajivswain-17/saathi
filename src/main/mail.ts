@@ -76,6 +76,10 @@ export class MailService {
 
   // Settings
 
+  get sentReader(): Gmail | null {
+    return this.info.state === 'on' ? this.gmail : null
+  }
+
   status(): MailInfo {
     return { ...this.info, oneClick: builtIn !== null, folders: this.folders(), resume: this.resume() ? basename(this.resume()) : '' }
   }
