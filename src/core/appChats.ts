@@ -127,8 +127,9 @@ const WORDS_OF_DISCORD = /^(?:reply|react|add reaction|edit|more|today|yesterday
 const discordName = (s: string): string => (/[\p{L}\p{N}]/u.test(s) && s.length <= 80 && !WORDS_OF_DISCORD.test(s) && !/^\d+$/.test(s) ? s : '')
 /** What is left of a label without its time, such as "Nila" of "Nila Today at 10:30 AM". */
 const untimed = (s: string): string => s.replace(discordClock, ' ').replace(/[\s,[\]·—–-]+$|^[\s,[\]·—–-]+/gu, '').trim()
-const isTime = (s: string): boolean => !/[\p{L}\p{N}]/u.test(untimed(s)) ||
-  /^(?:(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at)?|(?:\d{1,2} )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: \d{1,2})?(?: \d{4})?(?: at)?|\d{4}(?: at)?)$/i.test(untimed(s))
+/** Only days, months, years and clock times, such as "Tuesday, 29 December 2026 at 03:52". */
+const isTime = (s: string): boolean => (untimed(s).match(/[\p{L}\p{N}]+/gu) ?? []).every((w) =>
+  /^(?:today|yesterday|at|on|(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)|january|february|march|april|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)?|\d{4}|am|pm)$/i.test(w))
 
 /** The button of the first message in a group is the name. The next ones have it only in the name of their group,
  * which is "name , message , time". A name is never carried over a gap. */

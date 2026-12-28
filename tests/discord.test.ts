@@ -57,7 +57,7 @@ it('reads the label as Discord writes it, also with emoji names, pieces and an e
   const real = (id: string, name: string, ...texts: string[]): Snapshot['rows'][number] => ({ id, role: 'ListItem', editable: false, discordHeader: true, discordButton: name,
     parts: [part('Group', `${name} , ${texts.join(' ')} , 2:50 AM`), ...texts.map((s) => part('Text', s))] })
   const after = (id: string, name: string, text: string): Snapshot['rows'][number] => ({ ...real(id, name, text), discordHeader: false, discordButton: '',
-    parts: [part('Group', `${name} , ${text} , 2:50 AM`), part('Text', '[2:50 AM]'), part('Text', 'Today at 2:50 AM'), part('Text', text)] })
+    parts: [part('Group', `${name} , ${text} , 2:50 AM`), part('Text', '[02:50 AM]'), part('Text', 'Tuesday, 29 December 2026 at 02:50'), part('Text', text)] })
   const picture = { ...real('p', 'Raj ⚡ | dev', ''), parts: [] }
   const page = frame(server, real('1', 'Raj ⚡ | dev', 'Kal', 'report', 'bhej dunga'), after('2', 'Raj ⚡ | dev', body), after('3', 'Priya', 'Thanks a lot for it'), picture, after('4', 'Raj ⚡ | dev', 'I will call you tomorrow'))
   expect(messages(page, [], 'raj ⚡ | dev').map((m) => [m.sender, m.person, m.text])).toEqual([

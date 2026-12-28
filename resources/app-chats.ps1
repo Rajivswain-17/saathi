@@ -470,7 +470,7 @@ public static class SaathiReader
             return false;
         }
 
-        static bool HasImage(AutomationElement n)
+        public static bool HasImage(AutomationElement n)
         {
             if (n.Cached.ControlType == ControlType.Image) return true;
             foreach (AutomationElement child in n.CachedChildren) if (HasImage(child)) return true;
@@ -738,6 +738,17 @@ public static class SaathiReader
             foreach (AutomationElement child in n.CachedChildren) Words(child, found, depth + 1);
         }
 
+        // The bar that appears on hover: several buttons with pictures, and their names beside them.
+        static int PictureButtons(AutomationElement n)
+        {
+            int count = 0;
+            foreach (AutomationElement child in n.CachedChildren) {
+                if (child.Cached.ControlType == ControlType.Button && LinkedArea.HasImage(child)) count++;
+                else count += PictureButtons(child);
+            }
+            return count;
+        }
+
         // ListItem > named Group > Group > Text. The author is a button directly in the first Group.
         static object RowData(AutomationElement item, Rect pane, Func<bool> safe)
         {
@@ -750,7 +761,7 @@ public static class SaathiReader
                 if (group.Cached.ControlType != ControlType.Group || !Visible(group)) continue;
                 var found = new List<AutomationElement>();
                 foreach (AutomationElement inner in group.CachedChildren)
-                    if (inner.Cached.ControlType == ControlType.Group) Words(inner, found, 0);
+                    if (inner.Cached.ControlType == ControlType.Group && PictureButtons(inner) < 2) Words(inner, found, 0);
                 if (found.Count == 0) continue;
                 if (outer != null) return null;
                 outer = group;
