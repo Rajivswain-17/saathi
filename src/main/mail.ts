@@ -18,7 +18,8 @@ import { deleteSecret, loadSecret, saveSecret } from './secrets'
 
 /** Put in by electron.vite.config.ts. Empty when Saathi was built without a Google file. */
 declare const __GOOGLE_CLIENT__: string
-const builtIn = __GOOGLE_CLIENT__ ? (JSON.parse(__GOOGLE_CLIENT__) as GoogleClient) : null
+// Tests import this file without the build step.
+const builtIn = typeof __GOOGLE_CLIENT__ === 'string' && __GOOGLE_CLIENT__ ? (JSON.parse(__GOOGLE_CLIENT__) as GoogleClient) : null
 
 const Saved = z.object({ client: z.object({ id: z.string(), secret: z.string() }), refresh: z.string(), address: z.string() })
 const ADDRESS = /^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[^\s@<>(),;:"\\.]{2,}$/
