@@ -89,7 +89,7 @@ describe('extract', () => {
   it('explains failures in plain words', () => {
     expect(friendlyError({ statusCode: 403 })).toContain('API key')
     expect(friendlyError({ statusCode: 402 })).toContain('credits')
-    expect(friendlyError(new SyntaxError('x'))).toContain('could not read')
+    expect(friendlyError(new SyntaxError('x'))).toContain('missed that')
   })
 })
 
