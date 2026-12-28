@@ -19,7 +19,7 @@ export function Settings({ info, section, onSection }: { info: Info; section: Se
         {section === 'Voice and reminders' && <Reminders info={info} />}
         {section === 'Your name' && <Names key={info.names} names={info.names} />}
         {section === 'Shortcuts' && <Shortcuts info={info} />}
-        {section === 'Privacy' && <Privacy />}
+        {section === 'Privacy' && <Privacy enabled={info.checkDocuments} />}
       </div>
     </div>
   )
@@ -141,11 +141,19 @@ function Shortcut({ which, title, text, keys, own }: { which: 'talk' | 'capture'
   )
 }
 
-function Privacy() {
+function Privacy({ enabled }: { enabled: boolean }) {
   return (
     <section>
       <h2>Privacy</h2>
-      <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+      <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+      <fieldset className="chats">
+        <legend>Checking attachments</legend>
+        <p>Saathi compares the name, type and size of a file with your promise. That happens on this computer.</p>
+        <label><input type="checkbox" checked={enabled} onChange={(e) => void window.saathi.checkDocuments(e.target.checked)} />Also check what is inside, with Sarvam Document AI</label>
+        <p>{enabled
+          ? 'On: a PDF or picture is uploaded to Sarvam as soon as it is attached, even if you never send the email. Sarvam keeps uploaded files for 45 days.'
+          : 'Off: your files leave this computer only when you save a draft or send an email. If you turn it on, Sarvam keeps uploaded files for 45 days.'}</p>
+      </fieldset>
     </section>
   )
 }
@@ -218,8 +226,9 @@ function Reminders({ info }: { info: Info }) {
         ))}
       </fieldset>
       <fieldset className="chats">
-        <legend>Answer by voice</legend>
-        <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen for 8 seconds after Saathi speaks</label>
+        <legend>Hands-free</legend>
+        <p>Saathi listens only when you press Talk or your shortcut. Press it again when you have finished speaking.</p>
+        <label><input type="checkbox" checked={info.autoListen} onChange={() => void window.saathi.setAutoListen(!info.autoListen)} />Listen by itself after Saathi speaks. Best with earphones</label>
         <label><input type="checkbox" disabled={!info.autoListen} checked={info.interrupt && info.autoListen} onChange={() => void window.saathi.setInterrupt(!info.interrupt)} />Let me interrupt Saathi while it speaks</label>
         {info.interrupt && info.autoListen && <p>The microphone is then also open while Saathi answers. That sound stays on this computer until you, or somebody close to you, talks.</p>}
       </fieldset>

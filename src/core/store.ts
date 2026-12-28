@@ -56,6 +56,14 @@ export class Store {
         COMMIT;
       `)
     }
+    if (version < 5) {
+      this.db.exec(`
+        BEGIN;
+        ALTER TABLE commitments ADD COLUMN reminder_sent_at TEXT;
+        PRAGMA user_version = 5;
+        COMMIT;
+      `)
+    }
   }
 
   /** Returns false when the same promise is already pending. */
@@ -83,6 +91,7 @@ export class Store {
         app: String(r.app),
         status: r.status as Status,
         proof: r.proof ? (JSON.parse(String(r.proof)) as Proof) : null,
+        reminderSentAt: r.reminder_sent_at ? String(r.reminder_sent_at) : null,
         draft: r.draft ? (JSON.parse(String(r.draft)) as SavedDraft) : null,
         createdAt: String(r.created_at)
       }))
@@ -95,7 +104,12 @@ export class Store {
 
   /** Marks a promise as done because Gmail shows the sent email. */
   finish(id: string, proof: Proof): void {
-    this.db.prepare("UPDATE commitments SET status = 'done', proof = ?, draft = NULL WHERE id = ?").run(JSON.stringify(proof), id)
+    this.db.prepare("UPDATE commitments SET status = 'done', proof = ?, draft = NULL WHERE id = ? AND direction = 'mine'").run(JSON.stringify(proof), id)
+  }
+
+  /** An email to the person who owes us something does not fulfil their promise. */
+  recordReminder(id: string, at: string): void {
+    this.db.prepare("UPDATE commitments SET reminder_sent_at = ?, draft = NULL WHERE id = ? AND direction = 'waiting' AND status = 'pending'").run(at, id)
   }
 
   /** Remembers the Gmail draft of a promise. The promise stays open, because nothing is sent yet. */

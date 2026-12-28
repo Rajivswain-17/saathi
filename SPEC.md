@@ -17,7 +17,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 | Prepare | Email with a file from allowed folders. Changes by voice. Live steps and Cancel |
 | Approve | Nothing is sent without a click on Send for the exact email on screen. Voice can write and change it, but not send it |
 | Prove | Finds the message in Gmail's Sent folder and checks recipient and attachment |
-| Voice | Hold a key to talk; the mic also opens for about 8 seconds after a reminder. No language setting |
+| Voice | Press to talk, press again to send, and see your words live. The mic never opens by itself unless Hands-free is on. No language setting |
 
 **If time remains:** Discord, then WhatsApp, automatically; promises found in Gmail.
 **Later:** Teams, Outlook, Calendar, more automatic apps, always-on wake word, phone app. LinkedIn stays on the shortcut because its rules forbid automated tools.

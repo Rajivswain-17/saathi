@@ -44,6 +44,8 @@ export interface SavedDraft extends MailText {
 export interface Commitment extends Found {
   id: string
   proof: Proof | null
+  /** Last verified follow-up on a waiting promise, independent of completion. */
+  reminderSentAt?: string | null
   draft: SavedDraft | null
   status: Status
   createdAt: string
@@ -77,8 +79,9 @@ export interface MailText {
 export interface MailView extends MailText {
   /** Goes up with every change, so only the version on screen can be sent. */
   rev: number
+  followUp: boolean
   person: string
-  file: { id: number; name: string; size: number } | null
+  file: { id: number; name: string; size: number; notice: string; content: 'ask' | 'on' | 'off' } | null
   choices: { id: number; name: string; changed: number }[]
   note: string
   error: string
@@ -100,10 +103,10 @@ export interface MailInfo {
 export type CardState =
   | { phase: 'working'; text: string; title: string; steps: Step[]; canCancel: boolean }
   | { phase: 'email'; text: string; mail: MailView }
-  | { phase: 'sent'; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
+  | { phase: 'sent'; followUp: boolean; text: string; ok: boolean; to: string; checks: { label: string; ok: boolean }[] }
   /** Somebody wrote that a task is finished. Only the user's click closes the promise. */
   | { phase: 'finished'; text: string; mine: boolean; quote: string; items: Commitment[] }
-  | { phase: 'drafted'; text: string; checks: { label: string; ok: boolean }[] }
+  | { phase: 'drafted'; followUp: boolean; text: string; checks: { label: string; ok: boolean }[] }
   /** Opened by the talk shortcut, with nothing else on screen. */
   | { phase: 'voice'; text: string }
   | { phase: 'remind'; text: string; items: Reminder[] }
@@ -172,6 +175,7 @@ export interface Info {
   speed: Speed | null
   slack: SlackInfo
   mail: MailInfo
+  checkDocuments: boolean
   slackPaused: boolean
   voice: VoiceMode
   /** Open the microphone for a few seconds after a spoken reminder. */
@@ -242,8 +246,8 @@ export interface SaathiApi {
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
   voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
-  /** The user has paused. Saathi reads the words already, in case this was the end of the sentence. */
-  earlyWords(id: number, wav: Uint8Array): void
+  /** The words so far, while the user speaks. `settled` means a pause, so these may be all of them. */
+  liveWords(id: number, wav: Uint8Array, settled: boolean): Promise<string>
   /** The first sound of an answer. */
   voiceStarted(): void
   /** Starts listening again from the button on the card. */
@@ -262,6 +266,9 @@ export interface SaathiApi {
   mailWrite(id: string): Promise<void>
   mailEdit(text: MailText): Promise<void>
   mailFile(id: number | null): Promise<void>
+  pickAttachment(rev: number): Promise<void>
+  checkAttachment(rev: number): Promise<string>
+  checkDocuments(on: boolean, rev?: number): Promise<void>
   /** Keeps the email in Gmail's drafts. Sends nothing. */
   mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */

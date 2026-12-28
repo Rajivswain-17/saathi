@@ -41,7 +41,7 @@ export function startLogin(client: GoogleClient, redirect: string): { url: strin
 }
 
 export class GmailError extends Error {
-  constructor(message: string, readonly kind: 'login' | 'refused' | 'unknown') {
+  constructor(message: string, readonly kind: 'login' | 'refused' | 'unknown' | 'unconfirmed') {
     super(message)
   }
 }
@@ -207,19 +207,25 @@ export class Gmail {
     return r.status === 404 ? null : draftId(r.json)
   }
 
-  /**
-   * Sends a draft exactly once. If the answer is lost, Gmail itself is asked: a draft that is gone was sent,
-   * and a draft that is still there was not. So nothing is ever sent twice by guessing.
-   */
-  async sendDraft(draftId: string, e: Email): Promise<string> {
+  /** Repeated reminders can have the same recipient and subject. When a response is lost,
+   * a search result alone cannot prove which reminder was sent. */
+  async sendDraft(draftId: string, e: Email, options: { requireSendId?: boolean } = {}): Promise<string> {
     try {
       const r = await this.call('POST', '/drafts/send', { id: draftId })
       if (r.status === 404) throw new GmailError('The draft is no longer in Gmail.', 'refused')
       return Sent.parse(r.json).id
     } catch (error) {
       if (error instanceof GmailError && error.kind !== 'unknown') throw error
-      const still = await this.call('GET', `/drafts/${encodeURIComponent(draftId)}?format=minimal`)
-      if (still.status !== 404) throw new GmailError('The email was not sent. It is saved in your Gmail drafts, so you can try again.', 'refused')
+      const still = await this.findDraft(draftId).catch((err: unknown) => {
+        if (!options.requireSendId) throw err
+        return null
+      })
+      if (still) throw new GmailError('The email was not sent. It is saved in your Gmail drafts, so you can try again.', 'refused')
+      if (options.requireSendId) {
+        const similar = await this.findSent(e).catch(() => null)
+        const message = similar ? 'I found a similar email but could not confirm this reminder.' : 'I could not confirm this reminder.'
+        throw new GmailError(message + ' Check your Sent folder before writing another one.', 'unconfirmed')
+      }
       const found = await this.findSent(e)
       if (!found) throw new GmailError('The email seems to be sent, but Saathi could not find it. Please look in your Sent folder before trying again.', 'refused')
       return found

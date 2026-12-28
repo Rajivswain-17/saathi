@@ -4,10 +4,11 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename } from 'node:path'
 import { z } from 'zod'
-import { changeMail, fileWords, mailRequest, writeMail } from '../core/compose'
+import { changeMail, fileWords, followUpText, mailRequest, writeMail } from '../core/compose'
 import type { MailFacts, MailRequest } from '../core/compose'
 import { friendlyError, plain } from '../core/extract'
 import { fileType, findFiles, MAX_FILE } from '../core/files'
+import { checkContent, FAILED, localCheck, supported } from '../core/checkFile'
 import type { FoundFile } from '../core/files'
 import { finishLogin, Gmail, GmailError, parseClient, startLogin } from '../core/gmail'
 import type { GoogleClient } from '../core/gmail'
@@ -44,6 +45,12 @@ export class MailService {
   private gmail: Gmail | null = null
   private info: Pick<MailInfo, 'state' | 'address' | 'message'> = { state: 'off', address: '', message: '' }
   private now: Current | null = null
+  // Revisions must also differ across cards, even if two promises have the same person.
+  private revision = 0
+
+  get isFollowUp(): boolean {
+    return this.now?.view.followUp === true
+  }
   private cancelLogin: (() => void) | null = null
   /** True from the click on Send until Gmail has answered. */
   sending = false
@@ -180,32 +187,35 @@ export class MailService {
 
   /** Writes an email for a promise, or for the person the user named. Returns null when it is not clear what to write. */
   async write(key: string, promise: Commitment | null, said: string, still: () => boolean): Promise<MailView | null> {
+    const followUp = promise?.direction === 'waiting'
+    if (followUp && promise.status !== 'pending') return null
     const steps: Step[] = [{ label: 'Understanding what you want', state: 'now' }, { label: 'Finding the file', state: 'todo' }, { label: 'Writing the email', state: 'todo' }]
     const at = (n: number): void => {
       if (still()) this.show({ phase: 'working', text: '', title: 'Preparing your email', canCancel: true, steps: steps.map((s, i) => ({ ...s, state: i < n ? 'done' : i === n ? 'now' : 'todo' })) })
     }
-    at(0)
+    if (!followUp) at(0)
     const plainWish: MailRequest = { address: '', tone: 'normal', language: 'English', file: '', resume: false, person: '', note: '' }
-    const wish = said ? await mailRequest(key, said) : plainWish
+    const wish = said && !followUp ? await mailRequest(key, said) : plainWish
     // A name alone does not say what to write.
     if (!still() || (!promise && !wish.note && !wish.file && !wish.resume)) return null
 
-    at(1)
-    const query = wish.file || (promise ? fileWords(promise.action, promise.person) : '')
+    // A reminder asks the other person for their work. Never look through the user's files.
+    if (!followUp) at(1)
+    const query = followUp ? '' : wish.file || (promise ? fileWords(promise.action, promise.person) : '')
     const wantsResume = wish.resume || /\b(?:resume|cv)\b/i.test(query)
-    const files = await this.find(query, wantsResume)
+    const files = followUp ? [] : await this.find(query, wantsResume)
     const file = files[0] ?? null
     if (!still()) return null
 
-    at(2)
+    if (!followUp) at(2)
     const person = promise?.person || wish.person
     const facts: MailFacts = { promise, person, sender: this.sender(), attachment: file?.name ?? '', tone: wish.tone, language: wish.language, note: wish.note }
-    const text = await writeMail(key, facts)
+    const text = followUp ? followUpText(promise, facts.sender) : await writeMail(key, facts)
     if (!still()) return null
     this.now = {
       facts, files, file, draftId: null, promiseId: promise?.id ?? null, warned: false,
-      expects: wish.file || (wantsResume ? 'resume' : promise ? fileWords(promise.action, promise.person) : ''),
-      view: { rev: 1, to: wish.address || this.contact(person), person, ...text, file: null, choices: [], note: '', error: '', from: '', changed: '' }
+      expects: query || (wantsResume ? 'resume' : ''),
+      view: { rev: 0, followUp, to: wish.address || this.contact(person), person, ...text, file: null, choices: [], note: '', error: '', from: '', changed: '' }
     }
     this.describeFile(query || (wantsResume ? 'resume' : ''))
     return this.show_()
@@ -218,26 +228,30 @@ export class MailService {
   async open(c: Commitment, still: () => boolean): Promise<string | null> {
     const d = c.draft
     if (!d) return 'This promise has no draft.'
+    const followUp = c.direction === 'waiting'
     if (!this.gmail) return 'Connect Gmail in Connections first.'
     const there = await this.gmail.findDraft(d.id).catch((e: unknown) => { throw new Error(this.explain(e)) })
     if (!still()) return null
     if (!there) {
       this.store.setDraft(c.id, null)
       this.changed()
+      if (followUp) return 'This draft is no longer in Gmail. Check your Sent folder before writing another reminder.'
       return 'This draft is no longer in Gmail. If you sent it there, mark the promise as done. If not, write the email again.'
     }
     if (there.message !== d.message) {
       void shell.openExternal(`https://mail.google.com/mail/?authuser=${encodeURIComponent(this.info.address)}#drafts`)
+      if (followUp) return 'This reminder changed in Gmail. I opened it there for you. The promise stays open.'
       return 'You changed this draft in Gmail, so I opened Gmail. Please finish and send it there, then mark the promise as done.'
     }
-    const s = d.file ? await stat(d.file).catch(() => null) : null
+    const path = followUp ? '' : d.file
+    const s = path ? await stat(path).catch(() => null) : null
     if (!still()) return null
-    const file = s?.isFile() ? { path: d.file, name: basename(d.file), size: s.size, changed: s.mtimeMs } : null
-    const name = d.file ? basename(d.file) : ''
+    const file = s?.isFile() ? { path, name: basename(path), size: s.size, changed: s.mtimeMs } : null
+    const name = path ? basename(path) : ''
     this.now = {
       facts: { promise: c, person: c.person, sender: this.sender(), attachment: file?.name ?? '', tone: 'normal', language: 'English', note: '' },
-      files: file ? [file] : [], file, draftId: d.id, promiseId: c.id, warned: false, expects: name || fileWords(c.action, c.person),
-      view: { rev: 1, to: d.to, person: c.person, subject: d.subject, body: d.body, file: null, choices: [], note: '', error: '', from: '', changed: '' }
+      files: file ? [file] : [], file, draftId: d.id, promiseId: c.id, warned: false, expects: followUp ? '' : name || fileWords(c.action, c.person),
+      view: { rev: 0, followUp, to: d.to, person: c.person, subject: d.subject, body: d.body, file: null, choices: [], note: '', error: '', from: '', changed: '' }
     }
     this.describeFile('')
     if (name && !file) this.now.view.note = `${name} is no longer there. Please choose the file again.`
@@ -253,18 +267,82 @@ export class MailService {
     return findFiles(this.folders(), resume ? 'resume' : query)
   }
 
+  private checking?: { controller: AbortController; result: Promise<string> }
+
+  get checkDocuments(): boolean {
+    return this.store.setting('check.documents') === '1'
+  }
+
+  setCheckDocuments(on: boolean, rev?: number, visible = true): void {
+    if (rev !== undefined && this.now?.view.rev !== rev) return
+    this.store.setSetting('check.documents', on ? '1' : '0')
+    this.cancelCheck()
+    if (this.now?.file && !this.sending) {
+      this.describeFile('')
+      if (visible) this.show_()
+    }
+    this.changed()
+  }
+
+  private cancelCheck(): void {
+    this.checking?.controller.abort()
+    this.checking = undefined
+  }
+
+  private expected(m: Current): string {
+    return m.facts.promise?.action || m.expects
+  }
+
+  async checkAttachment(rev: number): Promise<string> {
+    const m = this.now
+    if (!m?.file || m.view.rev !== rev || this.sending || m.view.followUp) return ''
+    if (!this.checkDocuments || m.view.file?.content !== 'on') return m.view.file?.notice ?? ''
+    if (!this.checking) {
+      const controller = new AbortController()
+      const result = checkContent(this.expected(m), m.file, loadSecret('sarvam'), controller)
+      this.checking = { controller, result }
+    }
+    const job = this.checking
+    const notice = await job.result.catch(() => FAILED)
+    return this.checking === job && this.now === m && rev === m.view.rev ? notice : ''
+  }
+
+  async pickAttachment(rev: number): Promise<void> {
+    const m = this.now
+    if (!m || m.view.followUp || this.sending || m.view.rev !== rev) return
+    const result = await dialog.showOpenDialog({ title: 'Choose another file', properties: ['openFile'] })
+    const path = result.filePaths[0]
+    if (!path || result.canceled) return
+    const info = await stat(path).catch(() => null)
+    if (this.now !== m || this.sending || m.view.rev !== rev) return
+    if (!info?.isFile()) {
+      m.view.error = 'Could not open this file. Please choose another.'
+      this.show_()
+      return
+    }
+    m.files = [{ path, name: basename(path), size: info.size, changed: info.mtimeMs }]
+    m.view.error = ''
+    this.choose(0)
+  }
+
   private describeFile(looked: string): void {
     const m = this.now!
     m.view.choices = m.files.map((f, i) => ({ id: i, name: f.name, changed: f.changed }))
-    m.view.file = m.file ? { id: m.files.indexOf(m.file), name: m.file.name, size: m.file.size } : null
+    this.cancelCheck()
+    const pref = this.store.setting('check.documents')
+    m.view.file = m.file ? {
+      id: m.files.indexOf(m.file), name: m.file.name, size: m.file.size,
+      notice: localCheck(this.expected(m), m.file),
+      content: !supported(m.file) ? 'off' : pref === null ? 'ask' : this.checkDocuments ? 'on' : 'off'
+    } : null
     m.view.note = m.file
       ? m.file.size > MAX_FILE ? 'This file is too big for Gmail. Remove it or choose another one.' : m.files.length > 1 ? `${m.files.length} files match. Please check that this is the right one.` : ''
-      : !looked ? '' : this.folders().length ? `No file found for “${looked}”. You can say the file name, or send without a file.` : 'To attach files, choose a folder in Connections first.'
+      : !looked ? '' : this.folders().length ? `No file found for “${looked}”. You can say the file name, or send without a file.` : 'Choose a file here or add a search folder in Connections.'
   }
 
   private show_(): MailView {
     const m = this.now!
-    m.view = { ...m.view, rev: m.view.rev + 1, from: this.info.state === 'on' ? this.info.address : '' }
+    m.view = { ...m.view, rev: ++this.revision, from: this.info.state === 'on' ? this.info.address : '' }
     this.show({ phase: 'email', text: '', mail: m.view })
     return m.view
   }
@@ -273,7 +351,7 @@ export class MailService {
 
   /** Keeps what the user typed, so a spoken change builds on it. */
   edit(t: MailText): void {
-    if (this.now && !this.sending) this.now.view = { ...this.now.view, ...t }
+    if (this.now && !this.sending) this.now.view = { ...this.now.view, to: t.to, subject: t.subject, body: t.body }
   }
 
   /** Shows the email again after something else used the card. */
@@ -284,6 +362,7 @@ export class MailService {
   }
 
   discard(): void {
+    this.cancelCheck()
     if (!this.sending) this.now = null
   }
 
@@ -307,7 +386,7 @@ export class MailService {
   /** Attaches another file. The text is adjusted if it did not mention a file before. */
   async attach(key: string, query: string, resume: boolean, still: () => boolean): Promise<boolean> {
     const m = this.now
-    if (!m) return false
+    if (!m || m.view.followUp || this.sending) return false
     const files = await this.find(query, resume)
     if (!still() || this.now !== m || !files[0]) return false
     const first = !m.file
@@ -317,7 +396,7 @@ export class MailService {
     this.describeFile(query)
     m.view.changed = 'file'
     if (first) {
-      const text = await changeMail(key, m.view, `Mention that the file ${files[0].name} is attached.`, m.facts).catch(() => null)
+      const text = await changeMail(key, m.view, `Mention that a file is attached.`, m.facts).catch(() => null)
       if (text && still() && this.now === m) m.view = { ...m.view, ...text }
     }
     if (still() && this.now === m) this.show_()
@@ -326,7 +405,7 @@ export class MailService {
 
   choose(id: number | null): void {
     const m = this.now
-    if (!m || this.sending) return
+    if (!m || m.view.followUp || this.sending) return
     m.file = id === null ? null : (m.files[id] ?? null)
     m.facts.attachment = m.file?.name ?? ''
     this.describeFile('')
@@ -337,7 +416,7 @@ export class MailService {
   /** The email with its file, exactly as it is on screen. */
   private async email(m: Current): Promise<Email> {
     const email: Email = { to: m.view.to, subject: m.view.subject, body: m.view.body, attachment: null }
-    if (!m.file) return email
+    if (m.view.followUp || !m.file) return email
     const s = await stat(m.file.path).catch(() => null)
     if (!s) throw new Error(`${m.file.name} is no longer there. Please choose the file again.`)
     if (s.size !== m.file.size || s.mtimeMs !== m.file.changed) {
@@ -365,15 +444,16 @@ export class MailService {
     const m = this.now
     if (!m || this.sending) return false
     const t = shown ?? m.view
-    m.view = { ...m.view, to: t.to.trim(), subject: t.subject.trim(), body: t.body.trim(), error: '' }
     const stop = (error: string): false => {
       m.view.error = error
       this.show_()
       return false
     }
     if (t.rev !== m.view.rev) return stop('The email just changed. Please check it again.')
+    m.view = { ...m.view, to: t.to.trim(), subject: t.subject.trim(), body: t.body.trim(), error: '' }
     if (m.view.to && !ADDRESS.test(m.view.to)) return stop('That email address does not look right.')
     if (!this.gmail) return stop('Connect Gmail in Connections first. Your email stays here.')
+    this.cancelCheck()
     this.sending = true
     this.show({ phase: 'working', text: '', title: 'Saving your draft', canCancel: false, steps: [{ label: 'Saving a draft in Gmail', state: 'now' }] })
     try {
@@ -381,7 +461,7 @@ export class MailService {
       if (!(await this.gmail.findDraft(d.id))) throw new Error('Gmail does not show the draft. Please try again.')
       this.now = null
       this.show({
-        phase: 'drafted', text: '',
+        phase: 'drafted', followUp: m.view.followUp, text: '',
         checks: [
           { label: 'Found in your Gmail drafts', ok: true },
           { label: m.view.to ? `To ${m.view.to}` : 'No email address yet', ok: m.view.to !== '' },
@@ -402,24 +482,27 @@ export class MailService {
    * Sends exactly what the user saw when they clicked Send. `rev` is the version on their screen: if the
    * email or the file changed since, nothing is sent.
    */
-  async send(t: MailText & { rev: number }): Promise<{ ok: boolean; person: string } | null> {
+  async send(t: MailText & { rev: number }): Promise<{ ok: boolean; followUp: boolean; person: string } | null> {
     const m = this.now
     if (!m || this.sending) return null
-    m.view = { ...m.view, to: t.to.trim(), subject: t.subject.trim(), body: t.body.trim(), error: '' }
     const stop = (error: string): null => {
       m.view.error = error
       this.show_()
       return null
     }
-    if (t.rev !== m.view.rev) return stop('The email just changed. Please check it again.')
+    if (t.rev !== m.view.rev || t.to !== m.view.to || t.subject !== m.view.subject || t.body !== m.view.body) {
+      return stop('The email just changed. Please check it again.')
+    }
+    m.view = { ...m.view, to: t.to.trim(), error: '' }
     if (!ADDRESS.test(m.view.to)) return stop(m.view.to ? 'That email address does not look right.' : `Please type ${m.view.person ? `${m.view.person}’s` : 'the'} email address.`)
-    if (!m.view.subject || !m.view.body) return stop('The subject and the message cannot be empty.')
+    if (!m.view.subject.trim() || !m.view.body.trim()) return stop('The subject and the message cannot be empty.')
     if (m.expects && !m.file && !m.warned) {
       m.warned = true
       return stop(`No file is attached, but this email is about “${m.expects}”. Click Send again to send it without a file.`)
     }
     if (!this.gmail) return stop('Connect Gmail in Connections first. Your email stays here.')
 
+    this.cancelCheck()
     this.sending = true
     const labels = ['Saving a draft in Gmail', 'Sending the email', 'Checking your Sent folder']
     const at = (n: number): void => this.show({ phase: 'working', text: '', title: 'Sending your email', canCancel: false, steps: labels.map((label, i) => ({ label, state: i < n ? 'done' : i === n ? 'now' : 'todo' })) })
@@ -428,19 +511,32 @@ export class MailService {
       const email = await this.email(m)
       const { id: draft } = await this.keep(m, email)
       at(1)
-      const id = await this.gmail.sendDraft(draft, email)
-      // From here on the email is out. A problem while checking must never lead to sending it again.
+      const id = await this.gmail.sendDraft(draft, email, { requireSendId: m.view.followUp })
+      // From here on the email is out. A failed check must never cause another send.
+      const atSent = new Date().toISOString()
+      const { followUp, person } = m.view
       this.now = null
       at(2)
-      if (m.view.person) this.store.setSetting(`contact.${plain(m.view.person)}`, m.view.to)
+      if (person) this.store.setSetting(`contact.${plain(person)}`, email.to)
       const checks = await this.gmail.verify(id, email).catch(() => [{ label: 'Saathi could not check your Sent folder', ok: false }])
-      const ok = checks.every((c) => c.ok)
-      if (m.promiseId) this.store.setDraft(m.promiseId, null)
-      if (ok && m.promiseId) this.store.finish(m.promiseId, { to: m.view.to, subject: m.view.subject, file: m.file?.name ?? '', at: new Date().toISOString() })
+      const ok = checks.length > 0 && checks.every((c) => c.ok)
+      if (m.promiseId) {
+        if (!ok) this.store.setDraft(m.promiseId, null)
+        else if (followUp) this.store.recordReminder(m.promiseId, atSent)
+        else this.store.finish(m.promiseId, { to: email.to, subject: email.subject, file: m.file?.name ?? '', at: atSent })
+      }
       this.changed()
-      this.show({ phase: 'sent', text: '', ok, to: m.view.to, checks })
-      return { ok, person: m.view.person }
+      this.show({ phase: 'sent', followUp, text: '', ok, to: email.to, checks })
+      return { ok, followUp, person }
     } catch (e) {
+      if (e instanceof GmailError && e.kind === 'unconfirmed') {
+        // We cannot say that the draft is still in Gmail, or that it was sent.
+        this.now = null
+        if (m.promiseId) this.store.setDraft(m.promiseId, null)
+        this.changed()
+        this.show({ phase: 'error', text: '', message: e.message })
+        return null
+      }
       return stop(this.explain(e))
     } finally {
       this.sending = false

@@ -2,6 +2,8 @@ const RATE = 16_000
 const START_MS = 8_000
 const MAX_MS = 25_000
 const SILENCE_MS = 1_100
+/** Sarvam reads at most 30 seconds at once. */
+const FULL_MS = 28_000
 
 /** Builds a 16-bit mono WAV file. */
 export function toWav(chunks: Float32Array[], rate = RATE): Uint8Array {
@@ -101,8 +103,11 @@ export interface Over {
   /** They are still talking, so it is more than an "okay". */
   onSure(): void
 }
-/** Called when the user pauses, and again when they go on after all. */
+/** Gets the recording so far, for the words on screen. `begin` is a pause, and `over` means that the user went on. */
 export interface Pause {
+  during?(wav: Uint8Array): void
+  /** The recording is as long as it can be, and the microphone is off. */
+  full?(): void
   begin(wav: Uint8Array): void
   over(): void
 }
@@ -158,8 +163,9 @@ export interface Listening {
  * Opens the microphone for one sentence, and always closes it again. With `over`, it first waits for the user
  * to talk over Saathi. Until then nothing is kept but the last moment, and nothing leaves this computer.
  * `auto` means Saathi opened it by itself, so voices much quieter than the user's are ignored.
+ * `manual` means the user pressed a button: a pause does not end the sentence, only `finish` does.
  */
-export function listen(onLevel: (level: number) => void, { over, auto = false, pause }: { over?: Over; auto?: boolean; pause?: Pause } = {}): Listening {
+export function listen(onLevel: (level: number) => void, { over, auto = false, manual = false, pause }: { over?: Over; auto?: boolean; manual?: boolean; pause?: Pause } = {}): Listening {
   let open: () => void = () => undefined
   let fail: (e: unknown) => void = () => undefined
   const ready = new Promise<void>((yes, no) => ((open = yes), (fail = no)))
@@ -198,6 +204,7 @@ export function listen(onLevel: (level: number) => void, { over, auto = false, p
       const plainBarge = new BargeGate(usual ? usual * 0.45 : 0.02)
       let usePlain = false
       let sinceMs = 0
+      let shownMs = 0
       let sure = false
       let paused = false
       let nearMs = 0
@@ -213,8 +220,21 @@ export function listen(onLevel: (level: number) => void, { over, auto = false, p
       /** Decides when the user has finished, and whether it is more than an "okay". */
       const follow = (loudness: number, ms: number): void => {
         const next = gate.hear(loudness, ms)
-        if (next !== 'wait') return end(next)
+        if (next === 'silent' || (next === 'done' && !manual)) return end(next)
         sinceMs += ms
+        shownMs += ms
+        if (manual && sinceMs >= FULL_MS) {
+          // The microphone closes, but nothing is sent until the user presses the button.
+          readers.forEach((r) => (r.onaudioprocess = null))
+          for (const s of [stream, plain]) s?.getTracks().forEach((t) => t.stop())
+          pause?.full?.()
+          return pause?.begin(toWav(chunks))
+        }
+        // Longer recordings are read less often.
+        if (pause?.during && gate.spoke && gate.talking && shownMs >= 900 + sinceMs * 0.08) {
+          shownMs = 0
+          pause.during(toWav(chunks))
+        }
         if (pause && gate.spoke && !paused && gate.quiet >= PAUSE_MS) {
           paused = true
           pause.begin(toWav(chunks))
@@ -251,7 +271,7 @@ export function listen(onLevel: (level: number) => void, { over, auto = false, p
       open()
       const how = await ended
       readers.forEach((r) => (r.onaudioprocess = null))
-      return how === 'done' && gate.spoke ? toWav(over ? louder(usePlain ? plainChunks : chunks) : chunks) : null
+      return how === 'done' && (gate.spoke || manual) && chunks.length ? toWav(over ? louder(usePlain ? plainChunks : chunks) : chunks) : null
     } finally {
       closed = true
       for (const s of [stream, plain]) s?.getTracks().forEach((t) => t.stop())

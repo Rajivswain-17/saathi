@@ -98,7 +98,7 @@ export function Home() {
   )
 }
 
-function Row({ c }: { c: Commitment }) {
+export function Row({ c }: { c: Commitment }) {
   const when = due(c.dueAt)
   const place = madeIn(c)
   const [edit, setEdit] = useState<Edit | null>(null)
@@ -139,10 +139,12 @@ function Row({ c }: { c: Commitment }) {
       <div className="side">
         <strong className={when.late && c.status === 'pending' ? 'late' : ''}>{c.proof ? <span className="verified"><Icon name="check" />Verified in Gmail</span> : c.status === 'done' ? 'You marked it done' : when.late ? `Overdue · ${when.text}` : when.text}</strong>
         {c.proof && <small>Sent to {c.proof.to}{c.proof.file && ` with ${c.proof.file}`}</small>}
+        {c.direction === 'waiting' && c.reminderSentAt && <small>Reminder sent · <time dateTime={c.reminderSentAt}>{new Date(c.reminderSentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</time></small>}
         {c.draft && <small className="draft">In Gmail drafts, not sent yet</small>}
         <div className="links">
           {c.draft && <button className="status" onClick={() => void window.saathi.mailWrite(c.id)}>Open draft</button>}
           {c.status === 'pending' && c.direction === 'mine' && !c.draft && <button onClick={() => void window.saathi.mailWrite(c.id)}>Write email</button>}
+          {c.status === 'pending' && c.direction === 'waiting' && when.late && !c.draft && <button onClick={() => void window.saathi.mailWrite(c.id)}>Write reminder</button>}
           {c.status === 'pending'
             ? <button className={c.draft ? undefined : 'status'} onClick={() => void window.saathi.setStatus(c.id, 'done')}>Mark done</button>
             : <button className="status" onClick={() => void window.saathi.setStatus(c.id, 'pending')}>Reopen</button>}

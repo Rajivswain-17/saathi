@@ -27,6 +27,8 @@ export type Command =
   | { intent: 'done' | 'snooze_tomorrow' | 'about' | 'change' | 'set_time' | 'remove'; id: string }
   /** `id` is null for an email that is not about a saved promise. */
   | { intent: 'write_email'; id: string | null }
+  | { intent: 'write_reminder'; id: string }
+  | { intent: 'which_reminder'; ids: string[] }
   | { intent: 'set_person'; id: string; person: string }
   | { intent: 'snooze'; id: string; minutes: number }
   | { intent: 'remember' | 'list' | 'more' | 'next' | 'times' | 'ask' | 'undo' | 'repeat' | 'help' | 'brief' | 'close' | 'unclear' | 'nod' | 'stop' }
@@ -197,6 +199,20 @@ export function movedTo(said: string, model: string | null, old: string | null, 
   return localDateTime(at).slice(0, 16)
 }
 
+/** "Aaj shaam ko", "kal subah 8 baje": minutes until then. Null for "10 minute baad", which the model counts well. */
+export function minutesUntil(said: string, now = new Date()): number | null {
+  const text = ` ${plain(said)} `
+  if (/ (?:baad|after|minutes?|mins?|ghant[ae]|hours?) /.test(text)) return null
+  const part = / (?:subah|savere|morning) /.test(text) ? 9 : / (?:dopahar|dopaher|afternoon) /.test(text) ? 14 : / (?:shaam|sham|evening) /.test(text) ? 18 : / (?:raat|night|tonight) /.test(text) ? 21 : null
+  const spoken = clocks(said).at(-1)
+  if (part === null && !spoken) return null
+  const hour = !spoken ? part! : spoken.sure ? spoken.hour : spoken.hour < 7 ? spoken.hour + 12 : spoken.hour
+  const days = / parso | day after tomorrow /.test(text) ? 2 : / (?:kal|tomorrow) /.test(text) ? 1 : 0
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour, spoken?.minute ?? 0)
+  if (at <= now) at.setDate(at.getDate() + 1)
+  return Math.max(1, Math.round((at.getTime() - now.getTime()) / 60_000))
+}
+
 /** Puts right an hour that the model got wrong in a new task, when only one time was said. */
 function exact(due: string | null, said: string): string | null {
   const [only, ...more] = clocks(said)
@@ -269,12 +285,86 @@ export const asksForAll = (said: string): boolean => {
   return PROMISES.test(text) && (!saysMore(said) || (/ (?:mere|mera|meri|my|sab|saare|sabhi|all) /.test(text) && !/ (?:more|rest|others?|else|next) /.test(text)))
 }
 
+/** Words after or before a name that are not part of it. */
+const POLITE = new Set('bhai bhaiya ji sir maam madam mam didi please zara ek baar phir se fir dobara again'.split(' '))
+/** Times and pronouns that stand where a name could: "shaam ko yaad dilana", "remind this tomorrow". */
+const NOT_A_PERSON = /^(?:me|myself|mujhe|mujh|mere|mujhko|humko|hume|us|it|this|that|is|us|isko|usko|later|again|baad|tomorrow|today|tonight|kal|aaj|parso|subah|savere|dopahar|shaam|sham|raat|morning|afternoon|evening|night|noon|\d+|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvaar|mangalvaar|budhvaar|guruvaar|shukravaar|shanivaar|ravivaar|january|february|march|april|may|june|july|august|september|october|november|december)$/
+
+/** The people a spoken name can mean: "Rahul" or "Rahul bhai" for Rahul Das. */
+function peopleNamed(name: string, promises: Commitment[]): Commitment[] {
+  const words = name.split(' ').filter((w) => !POLITE.has(w))
+  if (!words.length || words.some((w) => NOT_A_PERSON.test(w))) return []
+  const exact = promises.filter((c) => plain(c.person) === words.join(' '))
+  return exact.length ? exact : promises.filter((c) => c.person && words.every((w) => plain(c.person).split(' ').some((p) => p === w || soundsLike(p, w))))
+}
+
+/** An instruction to remind someone else must name a person who owes something. Never infer them from the card
+ * on screen, a matching file, or a model's suggested promise number. Everything else is understood as before. */
+export function reminderCommand(said: string, promises: Commitment[], choices: string[] = []): Command | null {
+  const text = plain(said)
+  const request = text.replace(/^(?:(?:saathi|please|can you|could you|ok|okay|haan|achha|accha) )+/, '')
+  const personal = /^(?:mujhe|mujko|mujhko|mere ko|mujhe bhi) (?:yaad|yad) dila(?:o|na|na hai| dena) ki |^remind me to /.test(request)
+  if (personal) return { intent: 'remember' }
+  const name = /^remind (.+?)(?: (?:about|to|of|for|regarding|that)(?: |$)|$)/.exec(request)?.[1]
+    ?? /^(?:send|write|email|mail) (?:a |an |one |another )?(?:kind |polite |follow up )?(?:reminder|follow up)(?: mail| email)? to (.+?)(?: (?:about|to|of|for|regarding|that)(?: |$)|$)/.exec(request)?.[1]
+    ?? /^(.+?) ko (?:.{2,40}? (?:ke liye|ke baare mein|ke baare me|ka|ki) )?(?:(?:phir se|fir se|ek baar|dobara|please|zara) )*(?:yaad|yad) dila(?:o|na|do| do| dena| dijiye|iye|yie)(?: |$)/.exec(request)?.[1]
+    ?? /^(.+?) ko (?:(?:ek|phir se|dobara) )*(?:reminder|follow up)(?: mail| email)? (?:bhej|likh|send|kar)/.exec(request)?.[1]
+  const waiting = promises.filter((c) => c.direction === 'waiting' && c.status === 'pending')
+  if (name) {
+    const matches = peopleNamed(name, waiting)
+    if (!matches.length) {
+      // "Shaam ko yaad dilana" is about a time. But in "remind Priya about the file", somebody else's promise is never taken instead.
+      const aTime = name.split(' ').some((w) => NOT_A_PERSON.test(w))
+      const about = /^remind .+? (?:about|to|regarding|that) | dila\S*(?: do| dena)? ki |(?:reminder|follow up)/.test(request)
+      return !aTime && (about || peopleNamed(name, promises).length) ? { intent: 'which_reminder', ids: [] } : null
+    }
+    // A generic "file" can be an invoice, but "the budget sheet" cannot be an invoice.
+    const things = request.replace(name, '').split(' ').filter((w) => THINGS.has(w) && !['file', 'files', 'mail', 'email'].includes(w))
+    const fits = matches.filter((c) => things.every((w) => plain(c.action).split(' ').includes(w)))
+    if (!fits.length) return { intent: 'which_reminder', ids: [] }
+    // One promise is clear. With several, the question shows only those that fit.
+    return fits.length === 1 && (matches.length === 1 || things.length > 0) ? { intent: 'write_reminder', id: fits[0]!.id } : { intent: 'which_reminder', ids: fits.map((c) => c.id) }
+  }
+  // A short answer to the previous question can only select one of the offered items.
+  if (!choices.length || text.split(' ').length > 5 || / (?:done|delete|gaya|diya|mail|email|remind|yaad|cancel|bye) /.test(' ' + text + ' ')) return null
+  const offered = waiting.filter((c) => choices.includes(c.id))
+  const number = /^(?:number )?(\d+)$/.exec(text)?.[1]
+  const id = number ? choices[Number(number) - 1] : pointedAt(`${text} one`, choices) ?? mentioned(text, offered)
+  return id && offered.some((c) => c.id === id) ? { intent: 'write_reminder', id } : null
+}
+
+export function reminderQuestion(items: Commitment[]): string {
+  if (!items.length) return 'I could not find a matching open promise. Please check Waiting for.'
+  // "Rahul" may be two people.
+  const people = new Set(items.map((c) => plain(c.person)))
+  const choices = items.map((c, i) => {
+    const sameTask = items.some((other) => other.id !== c.id && plain(other.action) === plain(c.action) && plain(other.person) === plain(c.person))
+    return `${i + 1}. ${c.action}${people.size > 1 ? `, ${c.person}` : ''}${sameTask ? ', ' + due(c.dueAt).text : ''}`
+  })
+  return `${people.size > 1 ? 'Whom should I remind?' : `Which promise from ${items[0]!.person} should I follow up on?`} ${choices.join('. ')}?`
+}
+
+const ORDER_TO_SEND = / (?:(?:send|mail|email) (?:kar )?(?:do|dena|dijiye|karo|kardo)|bhej (?:do|dena|dijiye)|bhejo|bhejiye) |^ (?:please |saathi )*(?:send|mail|email) /
+const WAS_SENT = / (?:diya|diye|di|gaya|gayi|chuka|chuki|sent|done|complete|completed|already|liya) /
+
 export function parseCommand(content: string, said: string, promises: Commitment[], showing: string | null, near: string[] = []): Command {
+  const reminder = reminderCommand(said, promises)
+  if (reminder) return reminder
   const r = Reply.parse(JSON.parse(content))
+  // "Priya ko budget sheet send kar do" asks for the email. It does not say that it was sent.
+  if (r.intent === 'done' && ORDER_TO_SEND.test(` ${plain(said)} `) && !WAS_SENT.test(` ${plain(said)} `)) r.intent = 'write_email'
   // "It is not ratio, that is resume" corrects the task. A resume is nobody's name.
   if (r.intent === 'set_person' && isThing(r.person)) r.intent = 'change'
   // "In donon ko done kar do" is an order, even with "pending promises" in the same sentence.
   if (['list', 'more', 'ask', 'unclear'].includes(r.intent) && / (?:(?:done|complete|completed|finish) (?:mark )?(?:kar|karo|kardo)|mark .*(?:done|complete|completed)) /.test(` ${plain(said)} `) && !/ (?:kya|kaunsa|kaunse|kitne|what|which|how) /.test(` ${plain(said)} `)) r.intent = 'done'
+  // "Aaj shaam ko yaad dilana" is a time, and the model would only guess the minutes.
+  // "Kal subah" already is tomorrow at 9.
+  const usual = r.intent === 'snooze_tomorrow' && / (?:subah|morning) /.test(` ${plain(said)} `) && !clocks(said).length
+  const until = !usual && (r.intent === 'snooze' || r.intent === 'snooze_tomorrow') ? minutesUntil(said) : null
+  if (until !== null) {
+    r.intent = 'snooze'
+    r.minutes = until
+  }
   // "Okay, bye, done" ends the talk. It does not finish a promise, unless one is named.
   if (isGoodbye(said) && !mentioned(said, promises) && !(r.intent === 'done' && BOTH.test(` ${plain(said)} `))) return { intent: 'close' }
   // "Aur do kya hai?" is easily mistaken for a new list.
@@ -325,10 +415,12 @@ export function parseCommand(content: string, said: string, promises: Commitment
   if (r.intent !== 'set_person') id = mentioned(said, promises) ?? id
   // "Priya ma'am ke liye mail banao" may have nothing to do with a saved promise.
   if (r.intent === 'write_email') {
-    // But "Bapuni ke liye", right after talking about a promise to Bapuni, means that promise.
-    const now = promises.find((c) => c.id === showing)
+    // Ordinary mail fulfils my own promise. Only an explicit follow-up can pick a waiting item.
+    const mine = promises.filter((c) => c.direction === 'mine')
+    const now = mine.find((c) => c.id === showing)
     const other = named && ` ${plain(said)} `.includes(` ${words} `) && !(now && ` ${plain(`${now.person} ${now.action}`)} `.includes(` ${words} `))
-    return { intent: 'write_email', id: id ?? (other ? null : showing) }
+    const selected = mine.some((c) => c.id === id) ? id : null
+    return { intent: 'write_email', id: mentioned(said, mine) ?? selected ?? (other ? null : now?.id ?? null) }
   }
   // A question can still be answered by looking through all promises. An action needs one clear promise.
   if (!id) return { intent: r.intent === 'about' ? 'ask' : 'which' }
@@ -874,6 +966,10 @@ export function answerLine(found: Commitment[], now = new Date()): string {
 }
 
 /** Spoken minutes, such as `30 minutes` or `2 hours`. */
+/** "in 10 minutes", but "at 6:00 pm today" when it is hours away. */
+export const whenText = (minutes: number, now = new Date()): string =>
+  minutes < 90 || minutes % 60 === 0 && minutes <= 240 ? `in ${minutesText(minutes)}` : spokenDue(localDateTime(new Date(now.getTime() + minutes * 60_000)), now).replace(/^by /, 'at ')
+
 export function minutesText(minutes: number): string {
   if (minutes % 60 === 0) return minutes === 60 ? '1 hour' : `${minutes / 60} hours`
   return minutes === 1 ? '1 minute' : `${minutes} minutes`

@@ -75,8 +75,16 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - *"Kal Priya ko invoice aur Rahul ko resume bhejna hai."* It saves two promises. If it misheard a word, say *"change ratio to resume"*
 - *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
 
+**Follows up on what others promised**
+- In **Waiting for**, click **Write reminder** on an overdue promise. Or say *"Remind Bapuni about the file"* or *"Bapuni ko yaad dilao ki file bhejni hai"*. If Bapuni has two open promises, Saathi asks which one.
+- Check the short email, add an address if needed, and edit it or choose **Save draft**. Reopen it from **Waiting for**. Saathi uses the saved task and deadline, leaves the date out if there is none, and never attaches your files.
+- Only **Send** sends the email. Once Saathi checks the message in Gmail Sent, the row shows **Reminder sent** with the date. The promise stays open until you mark it done.
+- For a reminder to yourself, say *"Mujhe yaad dilao ki Bapuni ko file bhejni hai."*
+
 **Finishes the work**
 - Finds the file in folders you allow, and writes the email, formal or informal
+- Compares an attachment’s name, type and size with the promise on your computer. An unclear name gets a “Not sure” message. For a warning, click **Choose another file** or review the email and click **Send anyway**.
+- Optional content checks run in the background for up to 10 seconds. A failure shows **Could not check this file**. You can send or save a draft without waiting.
 - *"Thoda chhota karo."* It changes the email while you watch
 - *"Abhi draft mein daal do."* It keeps the email in your Gmail drafts, and the promise stays open until you send it
 - After you click Send, it reads the email back from Gmail and checks the address and the file. Only then is the promise **Verified in Gmail**
@@ -92,7 +100,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 144 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 189 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -155,8 +163,11 @@ tests         automatic tests, and checks with the real models
 ## Privacy
 
 - Your promises are stored on your computer.
-- These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes. File names go too, but never the files.
-- The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you, or somebody close to you, talks. You can turn interrupting off. Recordings are not saved.
+- These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes.
+- **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot take back a file already uploaded: Sarvam [keeps documents for 45 days](https://docs.sarvam.ai/doc-ai/resources/data-retention).
+- Gmail receives attachments when you choose **Save draft**, **Send** or **Send anyway**.
+- The microphone is off until you press **Talk** or your shortcut, and off again when you press **Send** or **Cancel**. While you speak, your words appear on the card, so the sound goes to Sarvam about once a second. Nothing is done with them before you press Send. Recordings are not saved.
+- **Hands-free** in Settings is off by default. With it on, Saathi also listens by itself after it speaks, and you can interrupt it. While it answers, the sound stays on your computer until you, or somebody close to you, talks.
 - Saathi looks for files only in folders you add, and reads back only the email it just sent.
 - Keys and logins are encrypted by Windows and are never in the code.
 - While its window is open, Saathi measures the connection to Sarvam for the signal bars. This sends no data of yours.
@@ -167,7 +178,7 @@ tests         automatic tests, and checks with the real models
 - It can miss a promise or misread a date, so look at the card before you click Remember.
 - It reads Slack channels and direct messages, but not replies inside threads.
 - Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.
-- People who talk right next to you can still make Saathi pause for a moment.
+- With Hands-free on, people who talk right next to you can make Saathi pause, and without earphones it can hear itself.
 - Interrupting works best with earphones. With loud speakers, the first word or two can get lost.
 - It needs the internet, and it runs only on Windows.
 
