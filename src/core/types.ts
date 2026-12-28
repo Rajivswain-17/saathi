@@ -2,7 +2,7 @@ export type Direction = 'mine' | 'waiting'
 export type Status = 'pending' | 'done' | 'rejected'
 export type AppChat = 'whatsapp' | 'instagram'
 export type AppChatInfo = { whatsapp: boolean; instagram: boolean; error: string }
-export type Source = 'shortcut' | 'typed' | 'slack' | AppChat
+export type Source = 'shortcut' | 'typed' | 'slack' | AppChat | 'gmail'
 
 /** A promise Sarvam found that the user has not accepted yet. */
 export interface Draft {
@@ -179,6 +179,8 @@ export interface Info {
   speed: Speed | null
   slack: SlackInfo
   mail: MailInfo
+  gmailPromises: boolean
+  gmailLoginExpired: boolean
   appChats: AppChatInfo
   checkDocuments: boolean
   slackPaused: boolean
@@ -279,6 +281,7 @@ export interface SaathiApi {
   mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */
   mailSend(text: MailText & { rev: number }): Promise<void>
+  setGmailPromises(on: boolean): Promise<void>
   mailConnect(ownFile?: boolean): Promise<void>
   mailDisconnect(): Promise<void>
   folderAdd(): Promise<void>

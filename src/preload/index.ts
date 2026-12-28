@@ -47,6 +47,7 @@ const api: SaathiApi = {
   checkDocuments: (on, rev) => ipcRenderer.invoke('check-documents', on, rev),
   mailDraft: (text) => ipcRenderer.invoke('mail-draft', text),
   mailSend: (text) => ipcRenderer.invoke('mail-send', text),
+  setGmailPromises: (on) => ipcRenderer.invoke('set-gmail-promises', on),
   mailConnect: (own) => ipcRenderer.invoke('mail-connect', own),
   mailDisconnect: () => ipcRenderer.invoke('mail-disconnect'),
   folderAdd: () => ipcRenderer.invoke('folder-add'),

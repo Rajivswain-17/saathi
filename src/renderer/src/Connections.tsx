@@ -10,9 +10,35 @@ export function Connections({ info, onSaved }: { info: Info; onSaved: () => Prom
       <AppChatSettings info={info} />
       <Slack slack={info.slack} paused={info.slackPaused} />
       <Gmail mail={info.mail} />
+      <SentSettings info={info} />
       <Files mail={info.mail} />
     </div>
   )
+}
+
+function SentSettings({ info }: { info: Info }) {
+  const [asking, ask] = useState(false)
+  const enabled = info.gmailPromises
+  const set = (on: boolean) => {
+    ask(false)
+    void window.saathi.setGmailPromises(on)
+  }
+  return <section className="chat-choice">
+    <div className="status-row">
+      <b>Find promises in emails I send</b>
+      <button className="power" role="switch" aria-label="Find promises in emails I send"
+        aria-checked={enabled} disabled={!enabled && info.mail.state !== 'on'}
+        onClick={() => enabled ? set(false) : ask(true)}>
+        <span aria-hidden="true" />{enabled ? 'On' : 'Off'}
+      </button>
+    </div>
+    {info.gmailLoginExpired && <p role="status">Connect Gmail again</p>}
+    {asking && !enabled && info.mail.state === 'on' && <>
+      <p>Saathi reads the emails you send from now on. Their text goes to Sarvam to find promises. Saathi does not read your inbox. Nothing is saved until you click Remember.</p>
+      <div className="acts"><button onClick={() => ask(false)}>Not now</button>
+        <button className="go" onClick={() => set(true)}>Turn on</button></div>
+    </>}
+  </section>
 }
 
 function AppChatSettings({ info }: { info: Info }) {
