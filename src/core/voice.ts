@@ -395,8 +395,8 @@ export function withoutCommand(said: string): string {
   return rest.split(' ').length >= 3 ? rest : said
 }
 
-/** "Send" or "Send to the villagers" does not say what to send, so it is not a task yet. */
-export const isBare = (t: Pick<SpokenTask, 'action'>): boolean => /^(?:send|share|give|submit|deliver|forward|bring|show|make|write|prepare|do|get|complete|finish)(?: (?:it|this|that|something))?(?: (?:to|for) .*)?$|^(?:bhej|kar|de|bana|likh)n[aie](?: h(?:ai|ain))?$/i.test(t.action.trim())
+/** "Send", "Send to the villagers" or "Send promises" does not say what to send, so it is not a task yet. */
+export const isBare = (t: Pick<SpokenTask, 'action'>): boolean => /^(?:send|share|give|submit|deliver|forward|bring|show|make|write|prepare|do|get|complete|finish|add|save|remember)(?: (?:it|this|that|something|(?:(?:a|an|the|my|one|more|new|another|some) )*(?:promises?|tasks?|reminders?|things?|work)))?(?: (?:to|for) .*)?$|^(?:bhej|kar|de|bana|likh)n[aie](?: h(?:ai|ain))?$/i.test(t.action.trim())
 
 /** Understands a new task the user asked Saathi to remember. */
 export async function newTask(apiKey: string, spoken: string, earlier: string[], now = new Date()): Promise<SpokenTask | null> {
