@@ -1,7 +1,7 @@
 export type Direction = 'mine' | 'waiting'
 export type Status = 'pending' | 'done' | 'rejected'
 export type AppChat = 'whatsapp' | 'instagram' | 'linkedin' | 'discord'
-export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; discord?: boolean; error: string }
+export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; discord?: boolean; discordName?: string; error: string }
 export type Source = 'shortcut' | 'typed' | 'slack' | AppChat
 
 /** A promise Sarvam found that the user has not accepted yet. */
@@ -268,6 +268,8 @@ export interface SaathiApi {
   tryVoice(): Promise<{ ok: boolean; message: string }>
   pauseSlack(on: boolean): Promise<void>
   setAppChat(app: AppChat, on: boolean): Promise<void>
+  /** The name next to the user's messages on Discord. */
+  setDiscordName(name: string): Promise<void>
   info(): Promise<Info>
   saveKey(key: string): Promise<{ ok: boolean; message: string }>
   /** Writes an email for a promise and shows it. Sends nothing. */

@@ -62,6 +62,28 @@ it('rejects drafts, disabled switches, scrolled snapshots and changed chat title
   expect(clock.read(frame(['Hi'], [body]), { ...enabled, linkedin: false })).toEqual([])
 })
 
+/** A row as the reader sends it. The name of the sender is a link, so it comes as a label. */
+const real = (id: string, message: string, who = '', ...before: string[]): Snapshot['rows'][number] => ({ id, role: 'ListItem', editable: false, parts: [
+  ...before.map((text) => ({ role: 'Text' as const, text, center: 0, lean: 0 })),
+  ...(who ? [{ role: 'Text' as const, text: `${who} sent the following message at 2:40 AM`, center: 0, lean: 0 }, { role: 'Group' as const, text: who, center: 0, lean: 0 },
+    { role: 'Text' as const, text: '(He/Him)', center: 0, lean: 0 }, { role: 'Text' as const, text: '2:40 AM', center: 0, lean: 0 }] : []),
+  { role: 'Text', text: message, center: 0, lean: 0 }] })
+const chat = (...rows: Snapshot['rows']): Snapshot => ({ ...frame(), chat: 'Priya Shah', rows })
+
+it('reads the name row of LinkedIn, with the day, pronouns and words for screen readers', () => {
+  const page = chat(real('1', 'Can you send it?', 'Priya Shah', 'Today'), real('2', 'Thanks in advance'), real('3', body, 'Nila Rao'), real('4', 'I will call you tomorrow'))
+  expect(messages(page, ['Nila Rao']).map((m) => [m.sender, m.person, m.text])).toEqual([
+    ['waiting', 'Priya Shah', 'Can you send it?'], ['waiting', 'Priya Shah', 'Thanks in advance'], ['mine', '', body], ['mine', '', 'I will call you tomorrow']])
+})
+
+it('knows the user by the first name in Settings, but never the person at the top of the chat', () => {
+  expect(messages(chat(real('1', body, 'Nila Rao')), ['Nila'])[0]?.sender).toBe('mine')
+  expect(messages({ ...chat(real('1', body, 'Nila Rao')), chat: 'Nila Rao' }, ['Nila'])[0]?.sender).toBe('waiting')
+  // Somebody else in a group, or the user with another spelling: the card asks.
+  expect(messages(chat(real('1', body, 'Nilay Sen')), ['Nila'])[0]?.sender).toBe('unknown')
+  expect(messages({ ...chat(real('1', body, 'Nila Rao')), chat: '' }, ['Nila'])[0]?.sender).toBe('unknown')
+})
+
 describe.runIf(process.platform === 'win32')('LinkedIn Windows UIA', () => {
   let data: Record<string, unknown>
   beforeAll(async () => {
@@ -89,7 +111,7 @@ describe.runIf(process.platform === 'win32')('LinkedIn Windows UIA', () => {
   })
   it('allows full messaging only on the messaging path', () => {
     expect(messages(Snapshot.parse(data.full), ['Ari'])).toMatchObject([
-      { sender: 'waiting', person: 'Nila' }, { sender: 'waiting', person: 'Nila' }
+      { sender: 'unknown', person: '' }, { sender: 'unknown', person: '' }
     ])
     expect(data.profile).toBeNull()
     expect(data.wrong).toBeNull()

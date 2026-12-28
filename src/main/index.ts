@@ -1304,6 +1304,10 @@ function registerIpc(): void {
   handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
+  handle('set-discord-name', (name) => {
+    store.setSetting('discord.name', z.string().trim().max(80).parse(name) || null)
+    changed()
+  })
   handle('set-app-chat', (value, on) => {
     const source = z.enum(['whatsapp', 'instagram', 'linkedin', 'discord']).parse(value)
     store.setSetting('appChat.' + source, z.boolean().parse(on) ? '1' : null)
@@ -1314,7 +1318,7 @@ function registerIpc(): void {
     }
     changed()
   })
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: appChats.status(), slack: slack.status(), mail: mail.status(), checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: { ...appChats.status(), discordName: store.setting('discord.name') ?? '' }, slack: slack.status(), mail: mail.status(), checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }

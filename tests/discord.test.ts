@@ -52,6 +52,19 @@ it('asks first and learns only from I did and Remember, with no transcript', () 
   } finally { db.close() }
 })
 
+it('reads the label as Discord writes it, also with emoji names, pieces and an edited mark', () => {
+  const part = (role: 'Group' | 'Text', text: string) => ({ role, text, center: 0, lean: 0 })
+  const real = (id: string, name: string, ...texts: string[]): Snapshot['rows'][number] => ({ id, role: 'ListItem', editable: false, discordHeader: true, discordButton: name,
+    parts: [part('Group', `${name} , ${texts.join(' ')} , 2:50 AM`), ...texts.map((s) => part('Text', s))] })
+  const after = (id: string, name: string, text: string): Snapshot['rows'][number] => ({ ...real(id, name, text), discordHeader: false, discordButton: '',
+    parts: [part('Group', `${name} , ${text} , 2:50 AM`), part('Text', '[2:50 AM]'), part('Text', 'Today at 2:50 AM'), part('Text', text)] })
+  const picture = { ...real('p', 'Raj ⚡ | dev', ''), parts: [] }
+  const page = frame(server, real('1', 'Raj ⚡ | dev', 'Kal', 'report', 'bhej dunga'), after('2', 'Raj ⚡ | dev', body), after('3', 'Priya', 'Thanks a lot for it'), picture, after('4', 'Raj ⚡ | dev', 'I will call you tomorrow'))
+  expect(messages(page, [], 'raj ⚡ | dev').map((m) => [m.sender, m.person, m.text])).toEqual([
+    ['mine', '', 'Kal report bhej dunga'], ['mine', '', body], ['waiting', 'Priya', 'Thanks a lot for it'], ['mine', '', 'I will call you tomorrow']])
+  expect(messages(frame(server, after('5', 'Priya', body), { ...real('6', 'Priya', body, '(edited)') }), [], 'Nila').map((m) => [m.person, m.text])).toEqual([['Priya', body], ['Priya', body]])
+})
+
 it('uses the header button as fallback, then carries it only across the same group', () => {
   const a = row('1', 'Nila', 'Hello', 'unrecognized')
   const b = { ...row('2', '', body, ''), discordHeader: false }

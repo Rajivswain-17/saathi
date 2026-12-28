@@ -337,3 +337,7 @@ nav .power + .toggle { margin-left: 4px; }
 .talk .off { flex: 1; }
 .talk .go { flex: none; min-width: 0; padding: 3px 14px; }
 .wave { overflow: hidden; }
+
+.discord-name { display: grid; gap: 6px; margin: 4px 0 12px; }
+.discord-name div { display: flex; gap: 8px; }
+.discord-name input { flex: 1; min-width: 0; }

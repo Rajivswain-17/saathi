@@ -58,16 +58,43 @@ const cleanName = (s: string) => s.normalize('NFKC').replace(/\s+/gu, ' ').trim(
 const personName = (s: string) => /^[\p{L}][\p{L}\p{M} .’'-]{0,78}$/u.test(s) &&
   !metadata.test(s) && !/^(?:linkedin|messaging|conversation|online|active now|you|unknown|member|linkedin member)$/i.test(s) ? s : ''
 
-// Only a distinct name followed by a timestamp can start a sender group.
-// Missing, clipped or conflicting headers break inheritance. Never use alignment.
-function linkedInRow(parts: string[], previous: string): { author: string; body: string } {
-  const clock = (s: string) => /^(?:[·•]\s*)?(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]\.?m\.?)?$/i.test(s)
-  if (parts.length === 1 && !metadata.test(parts[0]!) && !clock(parts[0]!))
-    return { author: previous, body: parts[0]! }
-  if ((parts.length === 2 || parts.length === 3) && clock(parts[1]!))
-    return { author: personName(parts[0]!), body: parts[2] ?? '' }
-  const last = parts.at(-1) ?? ''
-  return { author: '', body: parts.length > 1 && !clock(last) && !metadata.test(last) ? last : '' }
+const clock = (s: string): boolean => /^(?:[·•]\s*)?(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]\.?m\.?)?$/i.test(s)
+/** "(He/Him)", "Today", "Dec 28" and dots stand between the name and the message. */
+const aside = (s: string): boolean => !/[\p{L}\p{N}]/u.test(s) || metadata.test(s) || /^\([^)]*\)$/.test(s) ||
+  /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?)$/i.test(s)
+
+/** The first message of a group shows a name and a time, and the next ones show neither. LinkedIn may also say
+ * "Priya Shah sent the following message at 2:40 PM" for screen readers. Two different names, or a time without
+ * a name, mean that the sender is not known. */
+function linkedInRow(row: Snapshot['rows'][number], previous: string): { author: string; body: string } {
+  const names = new Set<string>()
+  let head = false
+  const words: string[] = []
+  const parts = row.parts.map((p) => ({ label: p.role === 'Group', text: cleanName(p.text) }))
+  const time = parts.findIndex((p) => clock(p.text))
+  for (const [i, p] of parts.entries()) {
+    const told = /^(.+?) sent the following messages? at\b/i.exec(p.text)?.[1]
+    if (told) {
+      head = true
+      if (personName(told)) names.add(personName(told))
+    } else if (clock(p.text)) head = true
+    else if (aside(p.text)) continue
+    // Above the time there is only the name. A link in the message itself is not a sender.
+    else if (time > i) names.add(personName(p.text) || '?')
+    else if (!p.label) words.push(p.text)
+  }
+  const author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  return { author, body: words.at(-1) ?? '' }
+}
+
+/** Saathi may know only "Rajiv", and LinkedIn may spell a name differently. The person at the top of the chat is
+ * never the user. Anybody else, as in a group, could be the user under another name, so then the card asks. */
+function whoIs(author: string, own: string[], chat: string): Message['sender'] {
+  const name = author.toLowerCase(), other = cleanName(chat).toLowerCase()
+  if (!name || !own.length) return 'unknown'
+  if (name === other) return 'waiting'
+  if (own.includes(name)) return 'mine'
+  return other && own.some((n) => n.length > 2 && n.split(' ').every((w) => name.split(' ').includes(w))) ? 'mine' : 'unknown'
 }
 
 function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
@@ -78,10 +105,12 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
   let author = ''
   for (const row of snapshot.rows) {
     if (row.editable || row.role !== 'ListItem') { author = ''; continue }
-    const parsed = linkedInRow(row.parts.map(p => cleanName(p.text)), author)
+    // An empty row was cut off or hidden, so the next one has no known sender.
+    if (!row.parts.length) { author = ''; continue }
+    const parsed = linkedInRow(row, author)
     author = parsed.author
     if (!parsed.body) continue
-    const sender = !author || !own.length ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine' : 'waiting'
+    const sender = whoIs(author, own, snapshot.chat)
     result.push({ id: row.id, text: parsed.body.slice(0, 1200), sender, person: sender === 'waiting' ? author : '' })
   }
   return result
@@ -90,25 +119,28 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
 const discordRoute = /^https:\/\/discord\.com\/channels\/(@me|\d{1,24})\/(\d{1,24})(?:\/\d{1,24})?\/?$/
 const discordClock = /(?:(?:today|yesterday|\w+day)\s+(?:at\s+)?|\d{1,4}[./-]\d{1,2}[./-]\d{1,4}[, ]+(?:at\s+)?)?\b\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?m\.?)?/i
 
-// The accessible label order varies. Only subtract exact body and time evidence.
-// A header button is distinct from reaction buttons. Never carry across a gap.
+const WORDS_OF_DISCORD = /^(?:reply|react|add reaction|edit|more|today|yesterday|edited|\(edited\)|unknown|message|forward|you|app|bot|new)$/i
+/** Discord names may have emoji and signs in them, such as "Raj ⚡ | dev". */
+const discordName = (s: string): string => (/[\p{L}\p{N}]/u.test(s) && s.length <= 80 && !WORDS_OF_DISCORD.test(s) && !/^\d+$/.test(s) ? s : '')
+/** What is left of a label without its time, such as "Nila" of "Nila Today at 10:30 AM". */
+const untimed = (s: string): string => s.replace(discordClock, ' ').replace(/[\s,[\]·—–-]+$|^[\s,[\]·—–-]+/gu, '').trim()
+const isTime = (s: string): boolean => !/[\p{L}\p{N}]/u.test(untimed(s)) ||
+  /^(?:(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at)?|(?:\d{1,2} )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: \d{1,2})?(?: \d{4})?(?: at)?|\d{4}(?: at)?)$/i.test(untimed(s))
+
+/** The button of the first message in a group is the name. The next ones have it only in the name of their group,
+ * which is "name , message , time". A name is never carried over a gap. */
 function discordAuthor(row: Snapshot['rows'][number], body: string, previous: string): string {
-  const label = cleanName(row.parts.find(p => p.role === 'Group')?.text ?? '')
-  const valid = (s: string) => /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_. '-]{0,39}$/u.test(s) &&
-    !/^(?:reply|react|add reaction|edit|more|today|yesterday|edited|unknown|message|forward|you)$/i.test(s) ? s : ''
-  const button = row.discordHeader ? valid(cleanName(row.discordButton ?? '')) : ''
-  const pieces = label.split(body)
-  let candidate = ''
-  if (pieces.length === 2) {
-    const rest = pieces.join(' ')
-    if (discordClock.test(rest)) {
-      const residue = rest.replace(discordClock, ' ').replace(/^[\s,:·—–-]+|[\s,:·—–-]+$/gu, '')
-      candidate = valid(residue)
-    }
-  }
-  if (candidate && button && candidate !== button) return ''
-  // A new, unreadable label cannot be assigned to a previously known author.
-  return candidate || button || (!row.discordHeader && !label ? previous : '')
+  const label = cleanName(row.parts.find((p) => p.role === 'Group')?.text ?? '')
+  const button = row.discordHeader ? discordName(cleanName(row.discordButton ?? '')) : ''
+  const at = label.indexOf(body)
+  // The words around the message are a name and a time, in either order.
+  const around = at < 0 ? [] : [label.slice(0, at), label.slice(at + body.length)].flatMap((s) => s.split(',')).map((s) => s.trim())
+  const names = [...new Set(around.filter((s) => s && !isTime(s)).map(untimed).filter(discordName))]
+  // The button is the name, unless the label clearly shows somebody else.
+  if (button) return !names.length || names.some((n) => n.includes(button) || button.includes(n)) ? button : ''
+  if (names.length === 1) return names[0]!
+  if (previous && !row.discordHeader && (!label || label.startsWith(previous) || names.includes(previous))) return previous
+  return ''
 }
 
 function discordMessages(snapshot: Snapshot, names: string[], learned: string): Message[] {
@@ -119,8 +151,14 @@ function discordMessages(snapshot: Snapshot, names: string[], learned: string): 
   for (const row of snapshot.rows) {
     if (row.editable || row.role !== 'ListItem') { author = ''; continue }
     const values = row.parts.filter(p => p.role === 'Text').map(p => cleanName(p.text)).filter(Boolean)
-    const body = values.pop()
-    if (!body || metadata.test(body) || values.some(v => v.replace(discordClock, '').trim())) { author = ''; continue }
+    // An emoji, a bold word or a mention cuts a message into pieces. Times and "(edited)" are not part of it.
+    const time = (v: string): boolean => discordClock.test(v) && isTime(v)
+    const body = values.filter((v, k) => !(time(v) && k < values.length - 1) && !/^\(edited\)$/i.test(v) && /[\p{L}\p{N}]/u.test(v)).join(' ')
+    if (!body || metadata.test(body) || time(body)) {
+      // A picture in between: the same person may go on after it.
+      if (!values.length) author = ''
+      continue
+    }
     author = discordAuthor(row, body, author)
     const sender = !author ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine' : learned ? 'waiting' : 'unknown'
     result.push({ id: row.id, text: body.slice(0, 1200), sender, author, person: sender === 'waiting' ? author : '' })

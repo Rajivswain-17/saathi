@@ -15,6 +15,22 @@ export function Connections({ info, onSaved }: { info: Info; onSaved: () => Prom
   )
 }
 
+/** In a server, only the user's own promises count, so Saathi has to know which messages are theirs. */
+function DiscordName({ name }: { name: string }) {
+  const [value, setValue] = useState(name)
+  const saved = value.trim() === name
+  return (
+    <form className="discord-name" onSubmit={(e) => { e.preventDefault(); void window.saathi.setDiscordName(value.trim()) }}>
+      <label htmlFor="discord-name">Your name on Discord, as it stands next to your messages</label>
+      <div>
+        <input id="discord-name" value={value} maxLength={80} placeholder="your_name" onChange={(e) => setValue(e.target.value)} />
+        <button disabled={saved}>{saved && name ? 'Saved' : 'Save'}</button>
+      </div>
+      {!name && <p>Without it, Saathi finds nothing in servers, and asks in private chats.</p>}
+    </form>
+  )
+}
+
 function AppChatSettings({ info }: { info: Info }) {
   const [asking, setAsking] = useState<AppChat | null>(null)
   const { appChats } = info
@@ -26,7 +42,7 @@ function AppChatSettings({ info }: { info: Info }) {
   return (
     <section>
       <h2 className={appChats.whatsapp || appChats.instagram || appChats.linkedin || appChats.discord ? 'on' : 'off'}>Find promises in other apps</h2>
-      <p>Only the open chat in the front window. No extra sign-in. Turn either app off at any time.</p>
+      <p>Only the open chat in the front window. No extra sign-in. Turn any app off at any time.</p>
       {(Object.keys(apps) as AppChat[]).map((source) => (
         <div key={source} className="chat-choice">
           <div className="status-row">
@@ -36,6 +52,7 @@ function AppChatSettings({ info }: { info: Info }) {
               <span aria-hidden="true" />{appChats[source] ? 'On' : 'Off'}
             </button>
           </div>
+          {source === 'discord' && appChats.discord && <DiscordName name={appChats.discordName ?? ''} />}
           {asking === source && (
             <fieldset className="chats">
               <legend>Turn on {apps[source]}?</legend>
