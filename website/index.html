@@ -273,6 +273,17 @@ const samples=['Kal 11 baje Priya ko invoice bhejna hai.','Send the report to Ar
 const field=$('#promise'),card=$('.paper'),save=$('#remember')
 function parse(){$("#continue").hidden=true;
  const s=field.value.trim(), t=s.replace(/[०-९୦-୯]/g,x=>(x.charCodeAt(0)-((x>'଀')?2918:2406)))
+ // In a completed action, “kal” can mean yesterday. Skip deadline extraction.
+ const completed=/\b(?:bhej\s*(?:diya|dia|di|diye|chuka|chuki)|(?:send|share|call)\s+kar\s+diya|sent|emailed|shared|called)\b|भेज\s*(?:दिया|दी|दिए|चुका|चुकी)/i.test(s)
+ if(completed){
+  $('#what').textContent='No new promise'
+  $('#who').textContent=$('#when').textContent='—'
+  $('#stamp').textContent='No match'
+  card.classList.remove('saved','arrive')
+  save.disabled=true
+  save.textContent='Remember'
+  return
+ }
  const person=s.match(/([a-z]+)\s+ko\b/i)?.[1]||s.match(/\b(?:to|for)\s+(?!(?:send|call|email|the|my)\b)([a-z]+)/i)?.[1]||s.match(/\b(?:send|call|email)\s+(?!the |a |my |me |on |tomorrow\b|invoice\b|report\b|budget\b)([a-z]+)/i)?.[1]||(/प्रिया|ପ୍ରିୟା/.test(s)?'Priya':null)
  const task=[[/\bbudget(?:\s+sheet)?\b/i,'Send budget sheet'],[/\b(?:spreadsheet|sheet)\b/i,'Send spreadsheet'],[/\b(?:slides?|presentation|ppt|deck)\b/i,'Share slides'],[/\bproposal\b/i,'Send proposal'],[/\b(?:documents?|files?|pdf)\b/i,'Send document'],[/invoice|इनवॉइस|ଇନଭଏସ୍/i,'Send invoice'],[/report|रिपोर्ट|ରିପୋର୍ଟ/i,'Send report'],[/photo/i,'Send photos'],[/r[eé]sum[eé]/i,'Share résumé'],[/\bcall\b/i,'Make a call']].find(a=>a[0].test(s))?.[1]
  const time=t.match(/(\d{1,2}(?::\d\d)?)\s*(am|pm|baje|बजे|ଟା)/i)
