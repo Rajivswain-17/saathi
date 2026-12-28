@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { press } from '../../core/shortcut'
 import { due } from '../../core/format'
 import type { Background, BriefInfo, Info, VoiceMode } from '../../core/types'
 
@@ -57,13 +58,66 @@ function Shortcuts({ info }: { info: Info }) {
   return (
     <section>
       <h2>Shortcuts</h2>
-      <dl className="keys">
-        <dt>{info.talkShortcut ? <kbd>{info.talkShortcut}</kbd> : 'Not available'}</dt>
-        <dd>{info.talkShortcut ? 'Talk to Saathi, in any app. The microphone is off the rest of the time.' : 'Other apps use every talk shortcut. Use the Talk button instead.'}</dd>
-        <dt><kbd>{info.shortcut}</kbd></dt>
-        <dd>{info.shortcutOk ? 'Save a promise: select a message in any app, then press this.' : 'Another app is already using this. Close that app and restart Saathi, or use “Add a promise”.'}</dd>
-      </dl>
+      <p>Click a shortcut, then press the keys you want.</p>
+      <Shortcut which="talk" title="Talk to Saathi" text="Works in any app. The microphone is off the rest of the time." keys={info.talkShortcut} own={info.ownShortcuts.talk} />
+      <Shortcut which="capture" title="Save a promise" text="Select a message in any app, then press it." keys={info.shortcutOk ? info.shortcut : ''} own={info.ownShortcuts.capture} />
     </section>
+  )
+}
+
+const Caps = ({ keys }: { keys: string[] }) => <>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</>
+
+/** Shows the keys, and records new ones after a click. */
+function Shortcut({ which, title, text, keys, own }: { which: 'talk' | 'capture'; title: string; text: string; keys: string; own: boolean }) {
+  const [held, setHeld] = useState<string[] | null>(null)
+  const [message, setMessage] = useState('')
+  const picking = held !== null
+  useEffect(() => {
+    if (!picking) return
+    void window.saathi.pickShortcut(true)
+    let saved = false
+    const stop = (): void => setHeld(null)
+    const down = (e: KeyboardEvent): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.repeat || saved) return
+      if (e.code === 'Escape') return stop()
+      const p = press(e)
+      setHeld(p.keys)
+      setMessage(p.problem)
+      if (!p.shortcut) return
+      saved = true
+      void window.saathi.setShortcut(which, p.shortcut).then((r) => {
+        setMessage(r.message)
+        stop()
+      })
+    }
+    const up = (e: KeyboardEvent): void => {
+      e.preventDefault()
+      if (!saved) setHeld(press({ ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, code: '' }).keys)
+    }
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    // Leaving the window ends it, so the old shortcuts work again.
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+      window.removeEventListener('blur', stop)
+      if (!saved) void window.saathi.pickShortcut(false)
+    }
+  }, [picking, which])
+  const reset = async (): Promise<void> => setMessage((await window.saathi.setShortcut(which, null)).message)
+  return (
+    <div className="shortcut">
+      <div><h3>{title}</h3><p>{text}</p></div>
+      <button className="keycaps" aria-label={`${title}: ${keys || 'not available'}. Click to change`} aria-pressed={picking} onClick={() => { setMessage(''); setHeld([]) }}>
+        {held === null ? keys ? <Caps keys={keys.split('+')} /> : 'Choose keys' : held.length ? <><Caps keys={held} /> …</> : 'Press your keys'}
+      </button>
+      {(picking || own || message) && (
+        <p className="note"><span role="status">{message || (picking ? 'Press Esc to cancel.' : '')}</span>{own && !picking && <button className="link" onClick={() => void reset()}>Use the usual one</button>}</p>
+      )}
+    </div>
   )
 }
 
