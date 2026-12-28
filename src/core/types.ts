@@ -81,7 +81,7 @@ export interface MailView extends MailText {
   rev: number
   followUp: boolean
   person: string
-  file: { id: number; name: string; size: number } | null
+  file: { id: number; name: string; size: number; notice: string; content: 'ask' | 'on' | 'off' } | null
   choices: { id: number; name: string; changed: number }[]
   note: string
   error: string
@@ -171,6 +171,7 @@ export interface Info {
   speed: Speed | null
   slack: SlackInfo
   mail: MailInfo
+  checkDocuments: boolean
   slackPaused: boolean
   voice: VoiceMode
   /** Open the microphone for a few seconds after a spoken reminder. */
@@ -259,6 +260,9 @@ export interface SaathiApi {
   mailWrite(id: string): Promise<void>
   mailEdit(text: MailText): Promise<void>
   mailFile(id: number | null): Promise<void>
+  pickAttachment(rev: number): Promise<void>
+  checkAttachment(rev: number): Promise<string>
+  checkDocuments(on: boolean, rev?: number): Promise<void>
   /** Keeps the email in Gmail's drafts. Sends nothing. */
   mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */

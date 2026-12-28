@@ -83,6 +83,8 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 
 **Finishes the work**
 - Finds the file in folders you allow, and writes the email, formal or informal
+- Compares an attachment’s name, type and size with the promise on your computer. An unclear name gets a “Not sure” message. For a warning, click **Choose another file** or review the email and click **Send anyway**.
+- Optional content checks run in the background for up to 10 seconds. A failure shows **Could not check this file**. You can send or save a draft without waiting.
 - *"Thoda chhota karo."* It changes the email while you watch
 - *"Abhi draft mein daal do."* It keeps the email in your Gmail drafts, and the promise stays open until you send it
 - After you click Send, it reads the email back from Gmail and checks the address and the file. Only then is the promise **Verified in Gmail**
@@ -98,7 +100,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 164 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 181 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -161,7 +163,9 @@ tests         automatic tests, and checks with the real models
 ## Privacy
 
 - Your promises are stored on your computer.
-- These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes. File names go too, but never the files.
+- These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes.
+- **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot retract a file already uploaded.
+- Gmail receives attachments when you choose **Save draft**, **Send** or **Send anyway**.
 - The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you, or somebody close to you, talks. You can turn interrupting off. Recordings are not saved.
 - Saathi looks for files only in folders you add, and reads back only the email it just sent.
 - Keys and logins are encrypted by Windows and are never in the code.

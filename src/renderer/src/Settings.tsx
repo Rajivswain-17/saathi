@@ -19,7 +19,7 @@ export function Settings({ info, section, onSection }: { info: Info; section: Se
         {section === 'Voice and reminders' && <Reminders info={info} />}
         {section === 'Your name' && <Names key={info.names} names={info.names} />}
         {section === 'Shortcuts' && <Shortcuts info={info} />}
-        {section === 'Privacy' && <Privacy />}
+        {section === 'Privacy' && <Privacy enabled={info.checkDocuments} />}
       </div>
     </div>
   )
@@ -141,11 +141,15 @@ function Shortcut({ which, title, text, keys, own }: { which: 'talk' | 'capture'
   )
 }
 
-function Privacy() {
+function Privacy({ enabled }: { enabled: boolean }) {
   return (
     <section>
       <h2>Privacy</h2>
-      <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Your files are not. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+      <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
+      <h2>Attachment checks</h2>
+      <p>Saathi checks file names, types and sizes on this computer. With content checks off, no attachment is uploaded to Sarvam. Saving a draft or sending shares the attachment with Gmail.</p>
+      <label><input type="checkbox" checked={enabled} onChange={(e) => void window.saathi.checkDocuments(e.target.checked)} /> Check contents with Sarvam Document AI</label>
+      <p>Off by default. When on, Saathi uploads the entire attached PDF, PNG, JPEG or TIFF to Sarvam as soon as you preview it, even if you never send the email. Turning this off stops future uploads.</p>
     </section>
   )
 }

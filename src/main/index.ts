@@ -1265,7 +1265,7 @@ function registerIpc(): void {
   handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -1282,6 +1282,9 @@ function registerIpc(): void {
   handle('mail-write', (id) => writeEmail(Id.parse(id)))
   handle('mail-edit', (t) => mail.edit(Text.parse(t)))
   handle('mail-file', (id) => mail.choose(z.number().int().min(0).nullable().parse(id)))
+  handle('pick-attachment', (rev) => mail.pickAttachment(z.number().int().parse(rev)))
+  handle('check-attachment', (rev) => mail.checkAttachment(z.number().int().parse(rev)))
+  handle('check-documents', (on, rev) => mail.setCheckDocuments(z.boolean().parse(on), z.number().int().optional().parse(rev), state.phase === 'email'))
   // The only way to send. It is reached by a click on Send, never by the model or by voice.
   handle('mail-send', (t) => sendEmail(Text.extend({ rev: z.number().int() }).parse(t)))
   handle('mail-draft', (t) => draftEmail(Text.extend({ rev: z.number().int() }).parse(t)))

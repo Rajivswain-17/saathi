@@ -162,7 +162,7 @@ Language: ${f.language}. Tone: ${f.tone === 'normal' ? 'polite and simple' : f.t
       task: f.promise?.action ?? '',
       to: f.person,
       sender: f.sender,
-      attachment: f.attachment,
+      attachment: Boolean(f.attachment),
       also_say: f.note,
       chat: f.promise ? { they_asked: f.promise.context, sender_promised: f.promise.quote } : {}
     },
@@ -177,7 +177,7 @@ export const changeMail = (apiKey: string, now: Written, wish: string, f: Pick<M
     `Change the user's email as they wish, and return the whole email. The wish is spoken in English, Hindi, Hinglish or another Indian language. Keep the language of the email unless they ask for another one. Keep everything they did not ask to change.
 
 ${rules(f.attachment)}`,
-    { wish, email: now, to: f.person, sender: f.sender, attachment: f.attachment },
+    { wish, email: { subject: now.subject, body: now.body }, to: f.person, sender: f.sender, attachment: Boolean(f.attachment) },
     mailSchema,
     (j) => parseMail(j, f.attachment !== '', f.attachment),
     900

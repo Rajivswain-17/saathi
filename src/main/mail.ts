@@ -8,6 +8,7 @@ import { changeMail, fileWords, followUpText, mailRequest, writeMail } from '../
 import type { MailFacts, MailRequest } from '../core/compose'
 import { friendlyError, plain } from '../core/extract'
 import { fileType, findFiles, MAX_FILE } from '../core/files'
+import { checkContent, FAILED, localCheck, supported } from '../core/checkFile'
 import type { FoundFile } from '../core/files'
 import { finishLogin, Gmail, GmailError, parseClient, startLogin } from '../core/gmail'
 import type { DraftId, Email } from '../core/gmail'
@@ -256,13 +257,77 @@ export class MailService {
     return findFiles(this.folders(), resume ? 'resume' : query)
   }
 
+  private checking?: { controller: AbortController; result: Promise<string> }
+
+  get checkDocuments(): boolean {
+    return this.store.setting('check.documents') === '1'
+  }
+
+  setCheckDocuments(on: boolean, rev?: number, visible = true): void {
+    if (rev !== undefined && this.now?.view.rev !== rev) return
+    this.store.setSetting('check.documents', on ? '1' : '0')
+    this.cancelCheck()
+    if (this.now?.file && !this.sending) {
+      this.describeFile('')
+      if (visible) this.show_()
+    }
+    this.changed()
+  }
+
+  private cancelCheck(): void {
+    this.checking?.controller.abort()
+    this.checking = undefined
+  }
+
+  private expected(m: Current): string {
+    return m.facts.promise?.action || m.expects
+  }
+
+  async checkAttachment(rev: number): Promise<string> {
+    const m = this.now
+    if (!m?.file || m.view.rev !== rev || this.sending || m.view.followUp) return ''
+    if (!this.checkDocuments || m.view.file?.content !== 'on') return m.view.file?.notice ?? ''
+    if (!this.checking) {
+      const controller = new AbortController()
+      const result = checkContent(this.expected(m), m.file, loadSecret('sarvam'), controller)
+      this.checking = { controller, result }
+    }
+    const job = this.checking
+    const notice = await job.result.catch(() => FAILED)
+    return this.checking === job && this.now === m && rev === m.view.rev ? notice : ''
+  }
+
+  async pickAttachment(rev: number): Promise<void> {
+    const m = this.now
+    if (!m || m.view.followUp || this.sending || m.view.rev !== rev) return
+    const result = await dialog.showOpenDialog({ title: 'Choose another file', properties: ['openFile'] })
+    const path = result.filePaths[0]
+    if (!path || result.canceled) return
+    const info = await stat(path).catch(() => null)
+    if (this.now !== m || this.sending || m.view.rev !== rev) return
+    if (!info?.isFile()) {
+      m.view.error = 'Could not open this file. Please choose another.'
+      this.show_()
+      return
+    }
+    m.files = [{ path, name: basename(path), size: info.size, changed: info.mtimeMs }]
+    m.view.error = ''
+    this.choose(0)
+  }
+
   private describeFile(looked: string): void {
     const m = this.now!
     m.view.choices = m.files.map((f, i) => ({ id: i, name: f.name, changed: f.changed }))
-    m.view.file = m.file ? { id: m.files.indexOf(m.file), name: m.file.name, size: m.file.size } : null
+    this.cancelCheck()
+    const pref = this.store.setting('check.documents')
+    m.view.file = m.file ? {
+      id: m.files.indexOf(m.file), name: m.file.name, size: m.file.size,
+      notice: localCheck(this.expected(m), m.file),
+      content: !supported(m.file) ? 'off' : pref === null ? 'ask' : this.checkDocuments ? 'on' : 'off'
+    } : null
     m.view.note = m.file
       ? m.file.size > MAX_FILE ? 'This file is too big for Gmail. Remove it or choose another one.' : m.files.length > 1 ? `${m.files.length} files match. Please check that this is the right one.` : ''
-      : !looked ? '' : this.folders().length ? `No file found for “${looked}”. You can say the file name, or send without a file.` : 'To attach files, choose a folder in Connections first.'
+      : !looked ? '' : this.folders().length ? `No file found for “${looked}”. You can say the file name, or send without a file.` : 'Choose a file here or add a search folder in Connections.'
   }
 
   private show_(): MailView {
@@ -287,6 +352,7 @@ export class MailService {
   }
 
   discard(): void {
+    this.cancelCheck()
     if (!this.sending) this.now = null
   }
 
@@ -320,7 +386,7 @@ export class MailService {
     this.describeFile(query)
     m.view.changed = 'file'
     if (first) {
-      const text = await changeMail(key, m.view, `Mention that the file ${files[0].name} is attached.`, m.facts).catch(() => null)
+      const text = await changeMail(key, m.view, `Mention that a file is attached.`, m.facts).catch(() => null)
       if (text && still() && this.now === m) m.view = { ...m.view, ...text }
     }
     if (still() && this.now === m) this.show_()
@@ -377,6 +443,7 @@ export class MailService {
     m.view = { ...m.view, to: t.to.trim(), subject: t.subject.trim(), body: t.body.trim(), error: '' }
     if (m.view.to && !ADDRESS.test(m.view.to)) return stop('That email address does not look right.')
     if (!this.gmail) return stop('Connect Gmail in Connections first. Your email stays here.')
+    this.cancelCheck()
     this.sending = true
     this.show({ phase: 'working', text: '', title: 'Saving your draft', canCancel: false, steps: [{ label: 'Saving a draft in Gmail', state: 'now' }] })
     try {
@@ -425,6 +492,7 @@ export class MailService {
     }
     if (!this.gmail) return stop('Connect Gmail in Connections first. Your email stays here.')
 
+    this.cancelCheck()
     this.sending = true
     const labels = ['Saving a draft in Gmail', 'Sending the email', 'Checking your Sent folder']
     const at = (n: number): void => this.show({ phase: 'working', text: '', title: 'Sending your email', canCancel: false, steps: labels.map((label, i) => ({ label, state: i < n ? 'done' : i === n ? 'now' : 'todo' })) })
