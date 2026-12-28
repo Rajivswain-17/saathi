@@ -4,3 +4,6 @@ dist
 .env*
 *.log
 *.sqlite*
+# Google sign-in files
+client_secret*.json
+google-client*.json

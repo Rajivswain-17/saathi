@@ -88,38 +88,48 @@ export function SentProof({ state }: { state: Of<'sent'> }) {
   )
 }
 
-export function MailSettings({ mail }: { mail: MailInfo }) {
+export function Gmail({ mail }: { mail: MailInfo }) {
   return (
-    <>
-      <section>
-        <h2 className={mail.state === 'on' ? 'on' : 'off'}>Gmail</h2>
-        {mail.state === 'on' ? (
-          <>
-            <p>Connected as <b>{mail.address}</b>. Saathi sends only after you click Send, then reads that one email back to check it.</p>
-            <div className="links">
-              <button onClick={() => void window.saathi.mailConnect()}>Connect again</button>
-              <button onClick={() => void window.saathi.mailDisconnect()}>Disconnect Gmail</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p>Not connected. Choose the JSON file you downloaded from Google, then sign in on Google’s page. The steps are in docs/gmail.md.</p>
-            <div className="acts"><button className="go" onClick={() => void window.saathi.mailConnect()}>{mail.state === 'connecting' ? 'Start again' : 'Connect Gmail'}</button></div>
-          </>
-        )}
-        <p role="status">{mail.message}</p>
-      </section>
-      <section className="files">
-        <h2>Files for your emails</h2>
-        <p>Saathi looks for attachments only in these folders. A file leaves this computer only when you send it.</p>
-        <ul className="folders">
-          {mail.folders.map((f) => <li key={f}><span>{f}</span><button aria-label={`Remove ${f}`} onClick={() => void window.saathi.folderRemove(f)}>Remove</button></li>)}
-        </ul>
-        <div className="links">
-          <button onClick={() => void window.saathi.folderAdd()}>Add a folder</button>
-          <button onClick={() => void window.saathi.resumePick()}>{mail.resume ? `My resume: ${mail.resume}` : 'Choose my resume'}</button>
-        </div>
-      </section>
-    </>
+    <section>
+      <h2 className={mail.state === 'on' ? 'on' : 'off'}>Gmail</h2>
+      {mail.state === 'on' ? (
+        <>
+          <p>Connected as <b>{mail.address}</b>. Saathi sends only after you click Send, then reads that one email back to check it.</p>
+          <div className="links">
+            <button onClick={() => void window.saathi.mailConnect()}>Connect again</button>
+            <button onClick={() => void window.saathi.mailDisconnect()}>Disconnect Gmail</button>
+          </div>
+        </>
+      ) : mail.oneClick ? (
+        <>
+          <p>Sends the emails you approve. Sign in to Google, tick both boxes and click Continue.</p>
+          <p>Google has not checked Saathi yet, so it may show a warning. Click <b>Advanced</b>, then <b>Go to Saathi</b>.</p>
+          <div className="acts"><button className="go" onClick={() => void window.saathi.mailConnect()}>{mail.state === 'connecting' ? 'Open Google again' : 'Connect Gmail'}</button><button onClick={() => void window.saathi.mailConnect(true)}>Use my own Google file</button></div>
+        </>
+      ) : (
+        <>
+          <p>Sends the emails you approve. First you make a small file at Google, once. It takes about 5 minutes, and the guide shows each click.</p>
+          <div className="acts"><button className="go" onClick={() => void window.saathi.mailConnect()}>{mail.state === 'connecting' ? 'Start again' : 'I have the file, connect'}</button><button onClick={() => void window.saathi.openHelp('gmail')}>Show me how</button></div>
+        </>
+      )}
+      <p role="status">{mail.message}</p>
+    </section>
+  )
+}
+
+/** Folders for attachments. */
+export function Files({ mail }: { mail: MailInfo }) {
+  return (
+    <section className="files">
+      <h2>Files for your emails</h2>
+      <p>Saathi looks for attachments only in these folders. A file leaves this computer only when you send it.</p>
+      <ul className="folders">
+        {mail.folders.map((f) => <li key={f}><span>{f}</span><button aria-label={`Remove ${f}`} onClick={() => void window.saathi.folderRemove(f)}>Remove</button></li>)}
+      </ul>
+      <div className="links">
+        <button onClick={() => void window.saathi.folderAdd()}>Add a folder</button>
+        <button onClick={() => void window.saathi.resumePick()}>{mail.resume ? `My resume: ${mail.resume}` : 'Choose my resume'}</button>
+      </div>
+    </section>
   )
 }

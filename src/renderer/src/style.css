@@ -296,3 +296,25 @@ nav .power + .toggle { margin-left: 4px; }
 .power span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transition: translate .15s; }
 .power[aria-checked="true"] span { background: #8fd3a5; }
 .power[aria-checked="true"] span::after { translate: 16px 0; }
+
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.step .choices button { min-height: 46px; margin: 0; }
+.step.apps { width: min(560px, 100%); }
+.app { border: 1px solid var(--line); border-radius: 16px; background: #fffbf2; }
+.app-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.app-row > div { flex: 1; }
+.app-row h2 { font-size: 17px; }
+.app-row .ready { background: #bfe6c8; }
+.logo { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border: 1px solid var(--ink); border-radius: 12px; font-weight: 700; font-size: 20px; background: var(--yellow); }
+.logo.gmail { background: var(--coral); }
+.app .settings { padding: 0 16px 16px; max-width: none; }
+.app .settings > :is(section, form) { padding: 14px 0 0; border: none; border-top: 1px solid var(--line); border-radius: 0; }
+.app .settings h2 { display: none; }
+.app .settings p, .app .settings li { text-align: left; }
+.how { margin: 10px 0 12px; padding-left: 20px; font-size: 14px; color: var(--soft); }
+.how li { margin-bottom: 5px; }
+
+.steps li { white-space: nowrap; line-height: 1; }
+.steps li::before { flex: none; }
+/* In a narrow window only the current step shows its name. */
+@media (max-width: 560px) { .steps { gap: 14px; } .steps li:not([aria-current]) { font-size: 0; } .steps li::before { font-size: 14px; margin-right: 0; } .steps li[aria-current]::before { margin-right: 8px; } }
