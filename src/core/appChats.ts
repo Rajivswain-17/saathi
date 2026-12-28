@@ -149,6 +149,7 @@ function discordAuthor(row: Snapshot['rows'][number], body: string, previous: st
 
 function discordMessages(snapshot: Snapshot, names: string[], learned: string): Message[] {
   if (!discordRoute.test(snapshot.address)) return []
+  const direct = discordRoute.exec(snapshot.address)![1] === '@me'
   const own = [...names, learned].map(n => cleanName(n).toLowerCase()).filter(Boolean)
   const result: Message[] = []
   let author = ''
@@ -164,7 +165,9 @@ function discordMessages(snapshot: Snapshot, names: string[], learned: string): 
       continue
     }
     author = discordAuthor(row, body, author)
-    const sender = !author ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine' : learned ? 'waiting' : 'unknown'
+    const sender = !author ? 'unknown' : own.includes(author.toLowerCase()) ? 'mine'
+      // In a private chat, the person at the top is never the user.
+      : learned || (direct && author.toLowerCase() === cleanName(snapshot.chat).toLowerCase()) ? 'waiting' : 'unknown'
     result.push({ id: row.id, text: body.slice(0, 1200), sender, author, person: sender === 'waiting' ? author : '' })
   }
   return result
@@ -289,7 +292,7 @@ export class ChatTimeline {
         ? new Set(contacts.filter(m => m.sender !== 'mine' && m.author && m.author !== message.author).map(m => m.author!))
         : new Set(shown.map((m) => m.person).filter(Boolean))
       if (route && contacts.some(m => !m.author)) others.clear()
-      fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '', chat: chatName(frame.chat) })
+      fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '', chat: route && route[1] !== '@me' && frame.chat ? '#' + chatName(frame.chat).replace(/^#/, '') : chatName(frame.chat) })
     }
     this.scope = scope
     this.last = keys
@@ -309,12 +312,14 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const text = ' ' + plain(message.text) + ' '
   if (ASKS.test(text) && !WILL.test(text)) return []
   const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? (app === 'linkedin' ? personName(candidate.chat) : candidate.partner) : message.person
+  /** A channel is a place and nobody's name. */
+  const channel = app === 'discord' && candidate.chat.startsWith('#')
   return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
     // Words of nobody explain nothing on the card.
     ...d, context: /^(?:Unknown|Other person):/.test(d.context) ? '' : d.context, source: app, app: appNames[app],
     // In a group, the person and the group have different names, and the card shows both.
-    place: person && candidate.chat && person !== candidate.chat ? `${appNames[app]} · ${candidate.chat}` : appNames[app],
-    person: app === 'linkedin' ? person : person || candidate.chat,
+    place: channel || (person && candidate.chat && person !== candidate.chat) ? `${appNames[app]} · ${candidate.chat}` : appNames[app],
+    person: app === 'linkedin' || channel ? person : person || candidate.chat,
     direction: message.sender === 'unknown' ? d.direction : message.sender,
     ...(app === 'discord' && message.sender === 'unknown' && message.author ? { discordAuthor: message.author } : {}),
     ...(message.sender === 'unknown' ? { needsDirection: true } : {})

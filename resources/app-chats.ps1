@@ -807,8 +807,9 @@ public static class SaathiReader
                 if (box.IsEmpty) continue;
                 foreach (Rect editor in Editors) {
                     double center = editor.Left + editor.Width / 2;
-                    if (center <= box.Left || center >= box.Right || editor.Top <= box.Top ||
-                        box.Bottom > editor.Top + 12 || editor.Top - box.Bottom > Page.Height * .20) continue;
+                    // The list goes on for a little behind the typing box.
+                    if (center <= box.Left || center >= box.Right || editor.Top <= box.Top + box.Height / 2 ||
+                        box.Bottom > editor.Bottom + 12 || editor.Top - box.Bottom > Page.Height * .20) continue;
                     if (selected >= 0) return "null";
                     selected = i;
                     pane = box;
@@ -837,8 +838,10 @@ public static class SaathiReader
             }
             if (!safe()) return "null";
             if (!any) return unread;
+            // The list is called "Messages in" and the name of the person or channel.
+            var title = Regex.Match((list.Current.Name ?? "").Trim(), @"^Messages in (.{1,90})$");
             return new JavaScriptSerializer().Serialize(new {
-                app = "discord", chat = "", address = channel, thread = Id(list), atEnd = true, rows
+                app = "discord", chat = title.Success ? title.Groups[1].Value.Trim() : "", address = channel, thread = Id(list), atEnd = true, rows
             });
         }
     }

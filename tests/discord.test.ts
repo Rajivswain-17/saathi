@@ -52,6 +52,20 @@ it('asks first and learns only from I did and Remember, with no transcript', () 
   } finally { db.close() }
 })
 
+it('shows the person of a private chat, and the channel of a server', () => {
+  const measured = (id: string, name: string, text: string): Snapshot['rows'][number] => ({ ...row(id, '', text, `${name} , ${text} , 03:52 AM`), discordButton: '' })
+  const find = (address: string, chat: string) => {
+    const t = new ChatTimeline()
+    const old = measured('1', 'Nila-17', 'Hello from me')
+    t.read({ ...frame(address, old), chat }, enabled, 1, [], 'Nila-17')
+    return appDrafts(t.read({ ...frame(address, old, measured('2', 'Nila-17', body)), chat }, enabled, 2, [], 'Nila-17')[0]!, [draft])[0]
+  }
+  expect(find(dm, 'Priya Shah')).toMatchObject({ direction: 'mine', person: 'Priya Shah', place: 'Discord' })
+  expect(find(server, 'general')).toMatchObject({ direction: 'mine', person: '', place: 'Discord · #general' })
+  // Without a saved name, the other person of a private chat is still known, and for the rest the card asks.
+  expect(messages({ ...frame(dm, measured('1', 'Priya Shah', body), measured('2', 'Nila-17', body)), chat: 'Priya Shah' }).map((m) => m.sender)).toEqual(['waiting', 'unknown'])
+})
+
 it('reads the label as Discord writes it, also with emoji names, pieces and an edited mark', () => {
   const part = (role: 'Group' | 'Text', text: string) => ({ role, text, center: 0, lean: 0 })
   const real = (id: string, name: string, ...texts: string[]): Snapshot['rows'][number] => ({ id, role: 'ListItem', editable: false, discordHeader: true, discordButton: name,
