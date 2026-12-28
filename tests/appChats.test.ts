@@ -16,12 +16,13 @@ const both = { whatsapp: true, instagram: true }
 const neither = { whatsapp: false, instagram: false }
 const text = 'I will send the design tomorrow'
 const reply = 'I will call you on Friday'
+const leaning = (center: number): number => (center >= .82 ? .8 : center <= .49 ? -.8 : .1)
 const row = (id: string, body: string, label = '', center = .93): Row => ({
   id, role: 'DataItem', editable: false,
   parts: [
-    ...(label ? [{ role: 'Group' as const, text: label, center: 0 }] : []),
-    { role: 'Text', text: body, center },
-    { role: 'Text', text: '10:05 pm', center }
+    ...(label ? [{ role: 'Group' as const, text: label, center: 0, lean: 0 }] : []),
+    { role: 'Text', text: body, center, lean: leaning(center) },
+    { role: 'Text', text: '10:05 pm', center, lean: leaning(center) }
   ]
 })
 const first = row('1', 'Can you send the design?', 'Ira:', .4)
@@ -142,9 +143,28 @@ describe('suggestions use the real message as evidence', () => {
     chat.read(frame(first), wa)
     const [one, two] = chat.read(frame(first, mine, theirs), wa)
     const found = appDrafts(one!, [draft('Can you send the design?'), draft(text)])
-    expect(found).toMatchObject([{ source: 'whatsapp', direction: 'mine', person: '' }])
+    expect(found).toMatchObject([{ source: 'whatsapp', direction: 'mine', person: 'Ira' }])
     expect(madeIn(found[0]!)).toBe('WhatsApp')
     expect(appDrafts(two!, [{ ...draft(reply), direction: 'mine' }])).toMatchObject([{ direction: 'waiting', person: 'Ira' }])
+  })
+
+  it('does not take a request as a promise, but does take the answer to it', () => {
+    const suggest = (body: string, who: string): Found[] => {
+      const chat = new ChatTimeline()
+      chat.read(frame(first), wa)
+      return appDrafts(chat.read(frame(first, row('n', body, who)), wa)[0]!, [draft(body)])
+    }
+    for (const s of ['Tum kal file bhej dena', 'Please send the design tomorrow', 'Can you send it tomorrow?', 'Bhai report bhej do na']) expect([s, suggest(s, 'Ira:')]).toEqual([s, []])
+    for (const s of ['Haan main kal bhej dunga', 'Ok kal bhej dena, main bhi bhej dungi', 'I will send the design tomorrow']) expect([s, suggest(s, 'Ira:').length]).toEqual([s, 1])
+  })
+
+  it('names the other person only when one person wrote just before', () => {
+    const chat = new ChatTimeline()
+    chat.read(frame(first), wa)
+    expect(chat.read(frame(first, mine), wa)[0]!.partner).toBe('Ira')
+    const group = new ChatTimeline()
+    group.read(frame(first, row('g', 'Me too please, thanks', 'Ravi:')), wa)
+    expect(group.read(frame(first, row('g', 'Me too please, thanks', 'Ravi:'), mine), wa)[0]!.partner).toBe('')
   })
 
   it('requires a choice for an unclear sender and leaves the name blank', () => {
@@ -317,6 +337,21 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.stop()
     await h.next()
     expect(h.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('says so when a chat is open for 20 seconds and nothing in it can be read', async () => {
+    const h = harness()
+    h.service.configure(both, true)
+    h.ready()
+    for (let i = 0; i < 9; i++) { h.emit('whatsapp-unread'); await h.next() }
+    expect(h.service.status().error).toBe('')
+    for (let i = 0; i < 3; i++) { h.emit('whatsapp-unread'); await h.next() }
+    expect(h.service.status().error).toBe('WhatsApp is open, but Saathi cannot read this chat')
+    h.emit(frame(first))
+    await h.next()
+    expect(h.service.status().error).toBe('')
+    expect(h.complete).not.toHaveBeenCalled()
+    h.service.stop()
   })
 
   it('restarts at most three times after a crash and gives a safe, app-specific error', async () => {

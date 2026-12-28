@@ -9,7 +9,9 @@ export const appNames = { whatsapp: 'WhatsApp', instagram: 'Instagram' } as cons
 const part = z.object({
   role: z.enum(['Group', 'Text']),
   text: z.string().max(1500),
-  center: z.number().min(0).max(1)
+  center: z.number().min(0).max(1),
+  /** Free space beside the message in the chat: 1 is far right, -1 is far left. */
+  lean: z.number().min(-1).max(1)
 })
 export const Snapshot = z.object({
   app: z.enum(['whatsapp', 'instagram']),
@@ -37,10 +39,12 @@ export interface Candidate {
   app: AppChat
   message: Message
   input: string
+  /** The one other person who wrote just before, from the app's own labels. Empty when there are more or none. */
+  partner: string
 }
 
 const direct = /^https:\/\/(?:www\.)?instagram\.com\/direct\/t\/([a-zA-Z0-9_-]+)\/?$/
-const metadata = /^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|sent|delivered|read|seen|edited|forwarded|today|yesterday|you sent|you:)$/i
+const metadata = /^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|sent|delivered|read|seen|edited|forwarded|(?:today|yesterday|mon|tue|wed|thu|fri|sat|sun)(?:\s(?:at\s)?\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?)?|you sent|you:)$/i
 
 /** Structural labels count as sender evidence. Words in a message never do. */
 export function messages(snapshot: Snapshot): Message[] {
@@ -67,7 +71,8 @@ export function messages(snapshot: Snapshot): Message[] {
       person = others[0]!.slice(0, -1).trim()
     }
     if (snapshot.app === 'instagram') {
-      const side = bubble.center >= 0.82 ? 'mine' : bubble.center <= 0.49 ? 'waiting' : 'unknown'
+      // A long message is not far to the right, but it still has more free space on its left.
+      const side = bubble.lean >= 0.25 ? 'mine' : bubble.lean <= -0.25 ? 'waiting' : 'unknown'
       if (!labels.length) sender = side
       else if (side !== 'unknown' && side !== sender) {
         sender = 'unknown'
@@ -121,19 +126,25 @@ export class ChatTimeline {
       this.seen.add(key)
       this.seenRows.add(id)
       if (repeated || !frame.atEnd || previous < 0 || i <= previous || !worthChecking(message.text)) continue
-      const input = rows.slice(Math.max(0, i - 3), i + 1).map(line).join('\n')
-      fresh.push({ app: frame.app, message, input })
+      const shown = rows.slice(Math.max(0, i - 3), i + 1)
+      const others = new Set(shown.map((m) => m.person).filter(Boolean))
+      fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '' })
     }
     return fresh
   }
 }
 
+/** "Tum kal file bhej dena" asks somebody else. Nobody has promised anything yet. */
+const ASKS = / (?:(?:bhej|kar|de|bata|likh|la|dila|dekh|send) ?(?:dena|dijiye|dijiyega|dijiega|do na|de na)|bhejna please|please send|can you|could you) /
+const WILL = / (?:\S*(?:unga|ungi|oonga|oongi|enge|engi)|i will|ill|i ll|we will|haan|ha|ok|okay|sure|yes) /
+
 /** A promise quoted from context is old. The model cannot supply a sender or a contact. */
 export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const { app, message } = candidate
   const text = ' ' + plain(message.text) + ' '
+  if (ASKS.test(text) && !WILL.test(text)) return []
   return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
-    ...d, source: app, app: appNames[app], place: appNames[app], person: message.person,
+    ...d, source: app, app: appNames[app], place: appNames[app], person: message.sender === 'mine' ? candidate.partner : message.person,
     direction: message.sender === 'unknown' ? d.direction : message.sender,
     ...(message.sender === 'unknown' ? { needsDirection: true } : {})
   }))

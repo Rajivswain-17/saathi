@@ -224,7 +224,7 @@ export async function extract(text: string, complete: Complete, now = new Date()
   const ask = async (): Promise<Draft[]> => {
     // A live reader has already consumed this message. Only the final line is new.
     if (onlyLatest) {
-      const prompt = systemPrompt(now) + '\nOnly return promises made in the LAST line. Use earlier lines solely as context. Quote only words in the last message, without the speaker label.'
+      const prompt = systemPrompt(now) + '\nLook only at the LAST line. Use earlier lines solely as context. Quote only words in the last message, without the speaker label. It is a promise only if its own speaker says they will do a task, or agrees to one. If it asks the other person to do something ("bhej dena", "please send"), use request_not_accepted. Greetings, plans to meet and small talk, such as "kal milte hain", are vague, even after a request.'
       return parseReply(await complete(prompt, JSON.stringify({ text: clean })), clean)
     }
     let reply = await complete(systemPrompt(now), JSON.stringify({ text: clean }))

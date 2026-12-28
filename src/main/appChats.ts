@@ -8,6 +8,8 @@ import type { AppChatInfo, Found } from '../core/types'
 const PERIOD = 2_000
 const READ_LIMIT = 5_000
 const RESTARTS = 3
+/** An open chat without one readable message for this long is a problem, not an empty moment. */
+const UNREAD_MS = 20_000
 
 export function launchReader(path: string): ChildProcessWithoutNullStreams {
   const exe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -28,6 +30,7 @@ export class AppChats {
   private timeline = new ChatTimeline()
   private retries = 0
   private error = ''
+  private unreadSince = 0
   private enabled: Switches = { whatsapp: false, instagram: false }
 
   constructor(
@@ -121,11 +124,17 @@ export class AppChats {
       reading = false
       try {
         const frame: unknown = JSON.parse(line)
-        if (frame === 'whatsapp' || frame === 'instagram') {
+        const unread = frame === 'whatsapp-unread' ? 'whatsapp' : frame === 'instagram-unread' ? 'instagram' : null
+        if (unread) {
+          this.timeline.leave()
+          this.unreadSince ||= Date.now()
+          if (this.enabled[unread] && Date.now() - this.unreadSince >= UNREAD_MS) this.report(appNames[unread] + ' is open, but Saathi cannot read this chat')
+        } else if (frame === 'whatsapp' || frame === 'instagram') {
           this.timeline.leave()
           if (this.enabled[frame]) this.report('Could not read ' + appNames[frame] + ' now')
         } else {
           const snapshot = frame === null ? null : Snapshot.parse(frame)
+          this.unreadSince = 0
           if (snapshot && this.enabled[snapshot.app]) this.report('')
           const fresh = this.timeline.read(snapshot, this.enabled)
           if (fresh.length && this.scope) void this.analyse(fresh, this.scope.signal)
