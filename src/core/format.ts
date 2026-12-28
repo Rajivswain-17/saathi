@@ -54,3 +54,6 @@ export function spokenLate(value: string, now = new Date()): string {
   const { day, time } = dayAndTime(value, now)
   return `It is late, the deadline was ${day} at ${time}.`
 }
+
+/** " on WhatsApp", for promises that were found in a chat app. */
+export const onApp = (c: { source?: string }): string => (({ slack: ' on Slack', whatsapp: ' on WhatsApp', instagram: ' on Instagram' }) as Record<string, string>)[c.source ?? ''] ?? ''

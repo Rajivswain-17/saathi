@@ -1,7 +1,7 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
 import { mostlySaid, plain } from './extract'
-import { due, spokenDue, spokenLate } from './format'
+import { due, spokenDue, spokenLate, onApp } from './format'
 import { calendar, localDateTime, parseDue } from './time'
 import type { Commitment } from './types'
 
@@ -526,6 +526,8 @@ ${calendar(now)}`
 const WHEN = /(?:^|\s)(?:aaj|kal|parso|today|tomorrow|tonight|subah|dopahar|shaam|sham|raat|morning|afternoon|evening|night|noon|baje|\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvaar|mangalvaar|budhvaar|guruvaar|shukravaar|shanivaar|ravivaar)(?:\s|$)/
 
 export interface SpokenTask {
+  /** Where it was found, when it is a saved promise. */
+  source?: string
   action: string
   person: string
   dueAt: string | null
@@ -717,7 +719,8 @@ async function readTask(apiKey: string, said: string, earlier: string[], needsNo
 /** One task as a spoken sentence, such as `You have to send invoice to Priya by 6:00 pm tomorrow.` */
 export function taskLine(c: SpokenTask, now = new Date()): string {
   const late = c.dueAt !== null && new Date(c.dueAt) < now
-  return `You have to ${taskFor(c)}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
+  const where = onApp(c)
+  return `${where ? `You promised${where} to` : 'You have to'} ${taskFor(c)}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
 }
 
 /** The task and its person, such as `send invoice to Priya`. */

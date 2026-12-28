@@ -338,6 +338,39 @@ public static class SaathiReader
         }
         static string Flat(string s) { return Regex.Replace(s ?? "", @"[\s\u200e\u200f]+", ""); }
 
+        // The name at the top of the open chat. Only words above the messages, never in the list on the left.
+        public string Title(AutomationElement tree)
+        {
+            double top = List == null || List.Cached.BoundingRectangle.IsEmpty ? 0 : List.Cached.BoundingRectangle.Top - Page.Top;
+            double end = Page.Top + (top > Page.Height * .04 && top < Page.Height * .25 ? top : Page.Height * .12);
+            var found = new List<AutomationElement>();
+            foreach (AutomationElement node in tree.CachedChildren) Heading(node, end, found, 0);
+            // From top to bottom, and from left to right within a line.
+            found.Sort(delegate(AutomationElement a, AutomationElement b) {
+                Rect x = a.Cached.BoundingRectangle, y = b.Cached.BoundingRectangle;
+                bool line = x.Top < y.Top + y.Height / 2 && y.Top < x.Top + x.Height / 2;
+                return line ? x.Left.CompareTo(y.Left) : x.Top.CompareTo(y.Top);
+            });
+            string initials = "";
+            foreach (var node in found) {
+                string name = Regex.Replace(node.Current.Name ?? "", @"[\s\u200e\u200f\u202a-\u202e]+", " ").Trim();
+                if (name.Length == 0 || name.Length > 100) continue;
+                // "MJ" in the round picture stands before the name "Meera Joshi".
+                if (name.Length <= 2 && initials.Length == 0) { initials = name; continue; }
+                return name;
+            }
+            return initials;
+        }
+
+        void Heading(AutomationElement node, double end, List<AutomationElement> found, int depth)
+        {
+            Rect box = node.Cached.BoundingRectangle;
+            if (depth > 120 || Excluded(node) || (IsList(node.Cached.ControlType) && SideList(box))) return;
+            if (node.Cached.ControlType == ControlType.Text && !node.Cached.IsOffscreen && !box.IsEmpty && box.Height > 0 &&
+                box.Top + box.Height / 2 < end && box.Left >= Pane.Left - 2 && box.Left < Pane.Left + Pane.Width * .5) { found.Add(node); return; }
+            foreach (AutomationElement child in node.CachedChildren) Heading(child, end, found, depth + 1);
+        }
+
         // Free space on both sides of the message: 1 is far right, -1 is far left.
         public double Lean(Rect box)
         {
@@ -394,9 +427,10 @@ public static class SaathiReader
             if (parts.Count > 0 && parts.Count <= 32)
                 rows.Add(new { id = Id(row.Element), role = row.Role, editable = false, parts });
         }
+        string chat = view.Title(tree);
         if (!Current(front, window, page, address)) return "null";
         return new JavaScriptSerializer().Serialize(new {
-            app = wa ? "whatsapp" : "instagram", address, thread = Id(page) + ":" + (view.List == null ? "" : Id(view.List)), atEnd = view.End, rows
+            app = wa ? "whatsapp" : "instagram", chat, address, thread = Id(page) + ":" + (view.List == null ? "" : Id(view.List)), atEnd = view.End, rows
         });
     }
 

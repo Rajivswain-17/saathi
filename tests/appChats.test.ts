@@ -28,7 +28,7 @@ const row = (id: string, body: string, label = '', center = .93): Row => ({
 const first = row('1', 'Can you send the design?', 'Ira:', .4)
 const mine = row('2', text, 'You:')
 const theirs = row('3', reply, 'Ira:', .4)
-const frame = (...rows: Row[]): Snapshot => ({ app: 'whatsapp', thread: 'grid-1', address: '', atEnd: true, rows })
+const frame = (...rows: Row[]): Snapshot => ({ app: 'whatsapp', chat: '', thread: 'grid-1', address: '', atEnd: true, rows })
 const direct = (...rows: Row[]): Snapshot => ({ ...frame(...rows), app: 'instagram', address: 'https://www.instagram.com/direct/t/123/' })
 const draft = (quote: string): Draft => ({
   quote, context: 'Earlier message', direction: 'waiting', action: 'Send the design', dueAt: null, person: 'Invented name'
@@ -189,6 +189,19 @@ describe('suggestions use the real message as evidence', () => {
     }
     for (const s of ['Tum kal file bhej dena', 'Please send the design tomorrow', 'Can you send it tomorrow?', 'Bhai report bhej do na']) expect([s, suggest(s, 'Ira:')]).toEqual([s, []])
     for (const s of ['Haan main kal bhej dunga', 'Ok kal bhej dena, main bhi bhej dungi', 'I will send the design tomorrow']) expect([s, suggest(s, 'Ira:').length]).toEqual([s, 1])
+  })
+
+  it('takes the name from the top of the chat when the messages show none', () => {
+    const suggest = (chat: string, ...before: Row[]): Found => {
+      const t = new ChatTimeline()
+      t.read({ ...frame(...before), chat }, wa)
+      return appDrafts(t.read({ ...frame(...before, mine), chat }, wa)[0]!, [draft(text)])[0]!
+    }
+    const old = row('0', 'Fine kete delu bhai', 'You:')
+    expect(suggest('Meera', old)).toMatchObject({ person: 'Meera', place: 'WhatsApp', direction: 'mine' })
+    expect(suggest('Ira', first)).toMatchObject({ person: 'Ira', place: 'WhatsApp' })
+    expect(suggest('Hostel Room 4', first)).toMatchObject({ person: 'Ira', place: 'WhatsApp · Hostel Room 4' })
+    for (const s of ['online', 'typing…', 'last seen today at 1:20 am', '']) expect([s, suggest(s, old).person]).toEqual([s, ''])
   })
 
   it('names the other person only when one person wrote just before', () => {

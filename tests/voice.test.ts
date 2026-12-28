@@ -59,7 +59,7 @@ describe('voice commands', () => {
     const now = new Date(2026, 11, 26, 10)
     const at = (id: string, dueAt: string | null): Commitment => ({ ...make(id, `Send ${id}`, 'Priya'), dueAt })
     const soon = at('soon', '2026-12-26T13:00'), later = at('later', '2026-12-28T09:00'), late = at('late', '2026-12-25T19:45'), none = at('none', null)
-    expect(nextLine([later, none, soon], now)).toMatchObject({ id: 'soon', text: expect.stringMatching(/^This one has the nearest deadline\. You have to send soon to Priya by 1:00.pm today\. You have about 3 hours left\.$/i) })
+    expect(nextLine([later, none, soon], now)).toMatchObject({ id: 'soon', text: expect.stringMatching(/^This one has the nearest deadline\. You promised on Slack to send soon to Priya by 1:00.pm today\. You have about 3 hours left\.$/i) })
     expect(nextLine([later, soon, late], now)).toMatchObject({ id: 'late', text: expect.stringMatching(/^Do this one first, because it is already late\. .*send late .*After that, .*send soon/) })
     expect(nextLine([none], now).id).toBe('none')
     expect(nextLine([], now).id).toBeNull()
@@ -79,19 +79,19 @@ describe('voice commands', () => {
   it('answers questions only from saved facts', () => {
     const now = new Date(2026, 11, 26, 10)
     expect(answerLine([], now)).toBe('I found no pending promise like that.')
-    expect(answerLine([A, { ...B, direction: 'waiting' }], now)).toMatch(/^I found 2\. You have to send invoice to Bapuni by .* Priya has to call Priya for you by /)
+    expect(answerLine([A, { ...B, direction: 'waiting' }], now)).toMatch(/^I found 2\. You promised on Slack to send invoice to Bapuni by .* Priya has to call Priya for you by /)
     expect(parseCommand(say('about'), 'which one should I finish', [A, B], null)).toEqual({ intent: 'ask' })
   })
   it('reads out what is pending', () => {
     const now = new Date(2026, 11, 26, 10)
     expect(pendingLine([], now)).toBe('You have no pending promises.')
     const all = [A, B, make('c', 'Send list', 'Amit'), make('d', 'Pay bill', ''), make('e', 'Book ticket', '')]
-    expect(pendingLine(all, now)).toMatch(/^You have 5 pending promises\. You have to send invoice to Bapuni by 6:00.pm today\. .*There are 2 more\. Do you want to hear them\?$/i)
-    expect(pendingLine(all, now, 3)).toMatch(/^Here are the next 2\. You have to pay bill .* You have to book ticket by 6:00.pm today\.$/i)
+    expect(pendingLine(all, now)).toMatch(/^You have 5 pending promises\. You promised on Slack to send invoice to Bapuni by 6:00.pm today\. .*There are 2 more\. Do you want to hear them\?$/i)
+    expect(pendingLine(all, now, 3)).toMatch(/^Here are the next 2\. You promised on Slack to pay bill .* You promised on Slack to book ticket by 6:00.pm today\.$/i)
     expect(parseCommand(say('list'), 'Aur do aur kya kya hai, thoda batayenge?', all, null)).toEqual({ intent: 'more' })
     expect(parseCommand(say('ask'), 'Aaj mera kya pending hai?', all, null)).toEqual({ intent: 'list' })
     expect(parseCommand(say('list'), 'Aaj mera kya pending hai?', all, null)).toEqual({ intent: 'list' })
-    expect(pendingLine([A], new Date(2026, 11, 27, 10))).toMatch(/^You have one pending promise\. You have to send invoice to Bapuni\. It is late, the deadline was yesterday at 6:00.pm\.$/i)
+    expect(pendingLine([A], new Date(2026, 11, 27, 10))).toMatch(/^You have one pending promise\. You promised on Slack to send invoice to Bapuni\. It is late, the deadline was yesterday at 6:00.pm\.$/i)
     expect([minutesText(1), minutesText(30), minutesText(60), minutesText(120)]).toEqual(['1 minute', '30 minutes', '1 hour', '2 hours'])
   })
 })
@@ -441,4 +441,11 @@ it('says a clock time when the reminder is hours away', () => {
 it('takes "send kar do" as a request for the email, never as done', () => {
   for (const said of ['Priya ko invoice send kar do', 'Tak Priya ko invoice send kar do.', 'Priya ko invoice bhej do', 'Invoice bhejo', 'Send the invoice to Priya', 'Please send the invoice']) expect([said, parseCommand(say('done', '', 1), said, [A], 'a').intent]).toEqual([said, 'write_email'])
   for (const said of ['Priya ko invoice send kar diya', 'Invoice bhej diya', 'Invoice send ho gaya', 'I sent the invoice', 'Invoice wala done kar do', 'Invoice sent']) expect([said, parseCommand(say('done', '', 1), said, [A], 'a').intent]).toEqual([said, 'done'])
+})
+
+it('says where a promise was made', () => {
+  const now = new Date(2026, 11, 29, 10, 0)
+  const c = { ...A, action: 'Send photos', person: 'Meera', dueAt: '2026-12-30T18:00', source: 'whatsapp' as const }
+  expect(pendingLine([c], now)).toContain('You promised on WhatsApp to send photos to Meera by 6:00 pm tomorrow.')
+  expect(pendingLine([{ ...c, source: 'typed' as const }], now)).toContain('You have to send photos to Meera')
 })

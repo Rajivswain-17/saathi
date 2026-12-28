@@ -17,6 +17,8 @@ export const Snapshot = z.object({
   app: z.enum(['whatsapp', 'instagram']),
   thread: z.string().min(1).max(256),
   address: z.string().max(512),
+  /** The name at the top of the open chat: a person or a group. It stays on this computer. */
+  chat: z.string().max(100),
   atEnd: z.boolean(),
   rows: z.array(z.object({
     id: z.string().min(1).max(256),
@@ -41,6 +43,8 @@ export interface Candidate {
   input: string
   /** The one other person who wrote just before, from the app's own labels. Empty when there are more or none. */
   partner: string
+  /** The name at the top of the chat. */
+  chat: string
 }
 
 const direct = /^https:\/\/(?:www\.)?instagram\.com\/direct\/t\/([a-zA-Z0-9_-]+)\/?$/
@@ -88,6 +92,9 @@ export function worthChecking(text: string): boolean {
   const words = text.split(/\s+/u).filter((w) => /[\p{L}\p{N}]/u.test(w))
   return words.length >= 3 && /\p{L}/u.test(text) && words.some((w) => !/^(?:ok|okay|k)$/.test(plain(w)))
 }
+
+/** Words that an app shows at the top when it has no name there. */
+const chatName = (s: string): string => (/^(?:online|typing.*|last seen.*|active.*|click here.*|tap here.*|instagram|whatsapp|messages?|chats?|search)$/i.test(s.trim()) ? '' : s.trim().slice(0, 80))
 
 const digest = (value: string): string => createHash('sha256').update(value).digest('base64url')
 const line = (m: Message): string => (m.sender === 'mine' ? 'You' : m.sender === 'unknown' ? 'Unknown' : m.person || 'Other person') + ': ' + m.text
@@ -149,7 +156,7 @@ export class ChatTimeline {
       if (i <= previous || this.seen.has(ids[i]!) || !worthChecking(message.text)) continue
       const shown = rows.slice(Math.max(0, i - 3), i + 1)
       const others = new Set(shown.map((m) => m.person).filter(Boolean))
-      fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '' })
+      fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '', chat: chatName(frame.chat) })
     }
     this.scope = scope
     this.last = keys
@@ -167,8 +174,12 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const { app, message } = candidate
   const text = ' ' + plain(message.text) + ' '
   if (ASKS.test(text) && !WILL.test(text)) return []
+  const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? candidate.partner : message.person
   return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
-    ...d, source: app, app: appNames[app], place: appNames[app], person: message.sender === 'mine' ? candidate.partner : message.person,
+    ...d, source: app, app: appNames[app],
+    // In a group, the person and the group have different names, and the card shows both.
+    place: person && candidate.chat && person !== candidate.chat ? `${appNames[app]} · ${candidate.chat}` : appNames[app],
+    person: person || candidate.chat,
     direction: message.sender === 'unknown' ? d.direction : message.sender,
     ...(message.sender === 'unknown' ? { needsDirection: true } : {})
   }))
