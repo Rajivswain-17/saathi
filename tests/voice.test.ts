@@ -340,8 +340,8 @@ describe('a time for a promise that was misheard', () => {
     expect([clockTime('At ten a.m.', now), clockTime('today 7:30 pm', now), clockTime('6 am', now), clockTime('kal', now)]).toEqual(['2026-12-28T10:00', '2026-12-28T19:30', '2026-12-29T06:00', null])
   })
   it('does not save a task without a thing', () => {
-    expect(['Send', 'Send to the villagers', 'Send it to Priya', 'Bhejna hai'].map((action) => isBare({ action }))).toEqual([true, true, true, true])
-    expect(['Send resume', 'Call Priya', 'Deliver PDF to Abdi villagers', 'Email Priya'].map((action) => isBare({ action }))).toEqual([false, false, false, false])
+    expect(['Send', 'Send to the villagers', 'Send it to Priya', 'Bhejna hai', 'Send promises', 'Add one more promise', 'Send promises to Virat'].map((action) => isBare({ action }))).toEqual([true, true, true, true, true, true, true])
+    expect(['Send resume', 'Call Priya', 'Deliver PDF to Abdi villagers', 'Email Priya', 'Send promise letter', 'Finish project work'].map((action) => isBare({ action }))).toEqual([false, false, false, false, false, false])
   })
   it('answers simple sentences when the model fails', () => {
     expect(['Now tell me what all are the promises.', 'Okay bye', 'Hmm what'].map((s) => withoutModel(s).intent)).toEqual(['list', 'close', 'unclear'])
