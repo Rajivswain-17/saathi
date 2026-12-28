@@ -1,3 +1,4 @@
+import { Welcome } from './Welcome'
 import { Companion, DeleteAction, Greeting, Icon, TaskIcon } from './Companions'
 import { useCallback, useEffect, useState } from 'react'
 import type { Background, Commitment, Edit, Info, SlackChat, SlackInfo, VoiceMode } from '../../core/types'
@@ -46,6 +47,7 @@ export function Home() {
     return words.every((w) => text.includes(w))
   })
 
+  if (info?.welcome) return <Welcome info={info} items={items} />
   return (
     <main className="home">
       <header><Companion role="listen" />Saathi<Signal /></header>
@@ -76,7 +78,10 @@ export function Home() {
       </div>
       <footer>
         <small>{info?.shortcutOk === false ? 'Shortcut unavailable' : `Ctrl + Shift + Space · Capture a promise${info?.talkShortcut ? `   |   ${info.talkShortcut.replaceAll('+', ' + ')} · Talk` : ''}`}</small>
-        <button className="go" onClick={() => void window.saathi.openCard()}>＋ Add a promise</button>
+        <div className="actions">
+          <button onClick={() => void window.saathi.openCard()}>＋ Add a promise</button>
+          <button className="go" disabled={!info?.background.on} onClick={() => void window.saathi.talk()}>Talk</button>
+        </div>
       </footer>
     </main>
   )
@@ -206,7 +211,7 @@ function Running({ info }: { info: Info }) {
         <label><input type="checkbox" disabled={b.login === null} checked={b.login === true} onChange={set('login')} />Start with Windows</label>
         {b.login === null && <p>Starting with Windows works after Saathi is installed.</p>}
       </fieldset>
-      <div className="links"><button onClick={() => void window.saathi.quit()}>Quit Saathi</button></div>
+      <div className="links"><button onClick={() => void window.saathi.setWelcome(true)}>Show welcome again</button><button onClick={() => void window.saathi.quit()}>Quit Saathi</button></div>
     </section>
   )
 }

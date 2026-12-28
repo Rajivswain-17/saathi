@@ -1,0 +1,27 @@
+appId: app.saathi.desktop
+productName: Saathi
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+  - '!node_modules/selection-hook/{src,docs,examples}/**'
+  - '!node_modules/selection-hook/prebuilds/{darwin,linux}-*/**'
+asarUnpack:
+  - '**/*.node'
+# The Windows helper for reading a selection ships ready made, so nothing is compiled.
+npmRebuild: false
+electronLanguages: [en-US]
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Saathi-Setup.exe
+  createDesktopShortcut: true
+  runAfterFinish: true
+publish: null

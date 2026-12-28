@@ -83,7 +83,7 @@
 
 ## Phase 5: Show (28-29 Dec)
 
-- ⬜ 5.1 Windows installer
+- 🟡 5.1 Windows installer, with a welcome screen for new users and a Talk button
 - ⬜ 5.2 Live page with a demo and a download button
 - ⬜ 5.3 Final README and diagram
 - ⬜ 5.4 Two-minute demo video

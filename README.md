@@ -126,6 +126,7 @@ Paste your key in **Settings**. Slack and Gmail are optional: see [docs/slack.md
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs with live reload |
+| `npm run installer` | On Windows, makes `dist/Saathi-Setup.exe` |
 | `npm test` | Runs the automatic tests |
 | `npm run typecheck` | Checks the types |
 | `npm run eval` | Runs the checks with the real models. Needs `SARVAM_API_KEY` and uses credits |
