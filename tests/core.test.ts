@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { extract, friendlyError, labelChat, MAX_TEXT, parseReply, speakerOf, systemPrompt } from '../src/core/extract'
 import { Store } from '../src/core/store'
-import { calendar, parseDue, parseLocal } from '../src/core/time'
+import { calendar, parseDue, parseLocal, onWeekday } from '../src/core/time'
 import type { Found } from '../src/core/types'
 
 const NOW = new Date(2026, 11, 25, 16, 3)
@@ -135,4 +135,20 @@ describe('store', () => {
     s.remove(s.list()[0]!.id)
     expect(s.list()).toHaveLength(2)
   })
+})
+
+it('takes the coming weekday, not the one after it', () => {
+  const tuesday = new Date(2026, 11, 29, 10)
+  const day = (words: string, model = '2027-01-08T18:00', now = tuesday): string | null => onWeekday(model, words, now)
+  for (const s of ['Friday shaam tak', 'by Friday evening', 'shukravaar tak', 'शुक्रवार तक', 'Sukrabara suddha', 'শুক্রবারের মধ্যে', 'வெள்ளிக்கிழமை', 'శుక్రవారం', 'ಶುಕ್ರವಾರ', 'വെള്ളിയാഴ്ച', 'શુક્રવાર સુધી', 'ଶୁକ୍ରବାର ସୁଦ୍ଧା']) expect([s, day(s)]).toEqual([s, '2027-01-01T18:00'])
+  expect(day('Somvaar ko', '2027-01-05T09:00')).toBe('2027-01-04T09:00')
+  expect(day('next Friday')).toBe('2027-01-08T18:00')
+  expect(day('agle Friday tak', '2027-01-01T18:00')).toBe('2027-01-08T18:00')
+  expect(day('next week Friday', '2027-01-01T18:00')).toBe('2027-01-08T18:00')
+  expect(day('next Monday', '2027-01-11T18:00')).toBe('2027-01-04T18:00')
+  // Something else decides the date, so the reading stays.
+  for (const s of ['kal shaam tak', 'Friday 8 January', 'Friday or Monday', '2 weeks, Friday', 'mon bhar ke', '']) expect([s, day(s)]).toEqual([s, '2027-01-08T18:00'])
+  // Said on a Friday.
+  expect(day('Friday tak', '2027-01-08T18:00', new Date(2027, 0, 1, 10))).toBe('2027-01-08T18:00')
+  expect(onWeekday(null, 'Friday', tuesday)).toBeNull()
 })

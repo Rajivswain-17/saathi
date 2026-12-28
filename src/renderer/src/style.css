@@ -290,7 +290,11 @@ article .reminder-buttons { margin-top: 10px; }
 .ideas button:not(.link):hover { background: var(--yellow); }
 .ideas .link { margin-left: auto; }
 
-nav .power { display: flex; align-items: center; gap: 8px; min-width: 112px; margin-left: auto; padding: 4px 12px 4px 7px; border: 1px solid var(--line); background: #fffbf2; }
+nav .power, .chat-choice .power { display: flex; align-items: center; gap: 8px; min-width: 112px; margin-left: auto; padding: 4px 12px 4px 7px; border: 1px solid var(--line); background: #fffbf2; }
+.chat-choice, .chat-choice .confirm { margin-top: 10px; }
+.chat-choice .status-row { margin-bottom: 0; }
+.chat-choice .power { min-width: 94px; }
+.found select { width: 100%; margin-block: 8px; padding: 8px 11px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 10px; }
 nav .power + .toggle { margin-left: 4px; }
 .power span { position: relative; width: 36px; height: 20px; border: 1px solid var(--ink); border-radius: 20px; background: #d9d4c7; }
 .power span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transition: translate .15s; }

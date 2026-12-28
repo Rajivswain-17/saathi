@@ -51,7 +51,7 @@ export function brief(all: Commitment[], name: string, now = new Date()): { text
     : late.length ? `You have nothing new ${when}, but ${count(late.length, 'promise')} ${late.length === 1 ? 'is' : 'are'} late.`
     : `You have no promises ${when}.`
   const more = coming.length + late.length - items.length
-  const next = !coming.length && !late.length && mine[0] ? ` The next one is ${taskLine(mine[0], now).replace(/^You have to /, 'to ')}` : ''
+  const next = !coming.length && !late.length && mine[0] ? ` The next one is ${taskLine(mine[0], now).replace(/^You (?:have|promised(?: on [A-Za-z]+)?) to /, 'to ')}` : ''
   return { text: `${hello} ${start}${items.map((c) => ` ${taskLine(c, now)}`).join('')}${more ? ` And ${more} more.` : ''}${next}`, items }
 }
 

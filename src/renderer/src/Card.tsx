@@ -128,13 +128,14 @@ function Body({ state, onSave }: { state: CardState; onSave: (d: FoundDraft[]) =
 /** Who the promise is with, and where it was made. */
 function Who({ of: c }: { of: FoundDraft }) {
   const place = madeIn(c)
+  if (c.needsDirection) return <>{place}</>
   return <>{c.direction === 'waiting' ? 'From' : 'For'} <b>{c.person || 'someone (not set)'}</b>{place && ` · ${place}`}</>
 }
 
 /** The two lines of chat that explain the promise. */
 function Talk({ of: c }: { of: FoundDraft }) {
   if (!c.quote) return null
-  return <blockquote>{c.context && <span>{c.context}</span>}{c.context && c.direction === 'mine' && <><mark>You</mark> · </>}{c.quote}</blockquote>
+  return <blockquote>{c.context && <span>{c.context}</span>}{c.context && !c.needsDirection && c.direction === 'mine' && <><mark>You</mark> · </>}{c.quote}</blockquote>
 }
 
 /** "Bhej diya" in a chat. The promise is closed only by a click. */
@@ -259,25 +260,33 @@ function Found({ drafts, onSave }: { drafts: FoundDraft[]; onSave: (d: FoundDraf
               </div>
             ) : (
               <>
-                <small className="stage"><Icon name="star" />{d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
+                <small className="stage"><Icon name="star" />{d.needsDirection ? 'Possible promise' : d.direction === 'mine' ? 'You promised' : 'You are waiting for'}</small>
                 <h1>{d.action}</h1>
                 <p><Who of={d} /></p>
                 <p className="deadline"><Icon name="clock" /><b>{due(d.dueAt).text}</b></p>
                 <Talk of={d} />
               </>
             )}
+            {d.needsDirection !== undefined && (
+              <select aria-label="Who made this promise?" value={d.needsDirection ? '' : d.direction}
+                onChange={(e) => change(i, { direction: e.target.value === 'mine' ? 'mine' : 'waiting', needsDirection: false })}>
+                <option value="" disabled>Who made this promise?</option>
+                <option value="mine">I did</option>
+                <option value="waiting">The other person did</option>
+              </select>
+            )}
             {editing !== i && asked.has(d.quote) && (
-              <input aria-label="Who is this for?" placeholder="Who is this for?" value={d.person} maxLength={80} onChange={(e) => change(i, { person: e.target.value })} />
+              <input aria-label={d.direction === 'waiting' && !d.needsDirection ? 'Who promised?' : 'Person'} placeholder={d.needsDirection ? 'Other person’s name' : d.direction === 'waiting' ? 'Who promised?' : 'Who is this for?'} value={d.person} maxLength={80} onChange={(e) => change(i, { person: e.target.value })} />
             )}
             <div className="links">
               <button disabled={editing === i && !d.action.trim()} onClick={() => setEditing(editing === i ? null : i)}>{editing === i ? 'Done editing' : 'Edit'}</button>
-              <button onClick={() => drop(i)}>Not a promise</button>
+              <button onClick={() => drop(i)}>{d.source === 'whatsapp' || d.source === 'instagram' ? 'Not now' : 'Not a promise'}</button>
             </div>
           </article>
         ))}
       </div>
       <div className="acts">
-        <button className="go" disabled={left.some((d) => !d.action.trim())} onClick={() => void onSave(left)}>
+        <button className="go" disabled={left.some((d) => d.needsDirection || !d.action.trim())} onClick={() => void onSave(left)}>
           {left.length > 1 ? `Remember all ${left.length}` : 'Remember'}
         </button>
       </div>

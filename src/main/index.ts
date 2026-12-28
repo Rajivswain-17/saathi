@@ -26,6 +26,7 @@ import { loadSecret, saveSecret } from './secrets'
 import { closeSelection, readSelection } from './selection'
 import { measure } from './signal'
 import { SlackService } from './slack'
+import { AppChats } from './appChats'
 
 const SHORTCUT = 'Control+Shift+Space'
 // Ctrl+Alt+Space belongs to the Claude app. The first one that no other app uses is taken.
@@ -33,10 +34,13 @@ const TALK_SHORTCUTS = ['Control+Alt+M', 'Control+Alt+J', 'Control+Shift+F9']
 
 let store: Store
 let slack: SlackService
+let appChats: AppChats
+let locked = false
+let suspended = false
 let mail: MailService
 /** True when an open email had to make room for something else. It comes back afterwards. */
 let mailWaits = false
-/** Slack finds that arrived while the card was busy. */
+/** Finds from Slack or an open desktop chat that arrived while the card was busy. */
 let waiting: Found[] = []
 /** Messages such as "bhej diya" that wait until the card is free. */
 let finished: DoneNote[] = []
@@ -155,13 +159,15 @@ function closeCard(): void {
   card?.hide()
 }
 
-/** Puts an unanswered Slack or reminder card back in the queue when something else needs the card. */
-function keepSlackCard(): void {
+const automatic = (d: Found): boolean => d.source === 'slack' || d.source === 'whatsapp' || d.source === 'instagram'
+
+/** Keep an unanswered chat or reminder card when something else needs the card. */
+function keepChatCard(): void {
   quiet()
   // An interrupted reminder comes back at the next check.
   if (state.phase === 'remind') for (const r of state.items) store.setSchedule(r.id, before.get(r.id) ?? { reminded: '', snoozedUntil: null })
   if (state.phase === 'finished') finished.unshift(finishedNow!)
-  if (state.phase === 'found') waiting.unshift(...state.drafts.filter((d) => d.source === 'slack'))
+  if (state.phase === 'found') waiting.unshift(...state.drafts.filter(automatic))
   if (state.phase === 'email') mailWaits = true
   state = { phase: 'input', reason: '', text: '' }
 }
@@ -169,8 +175,9 @@ function keepSlackCard(): void {
 function showWaiting(): void {
   run++
   quiet()
-  const drafts = waiting
-  waiting = []
+  // Each live app suggestion gets its own Remember / Not now decision.
+  const firstApp = waiting.findIndex((d) => d.source !== 'slack')
+  const drafts = waiting.splice(0, firstApp === 0 ? 1 : firstApp < 0 ? 20 : Math.min(firstApp, 20))
   setCard({ phase: 'found', text: '', drafts })
   placeCard(false)
 }
@@ -196,11 +203,18 @@ function showFinished(): boolean {
 }
 
 function onSlackFound({ drafts, done }: Reading, chat: SlackChat): void {
-  // It was turned off while this message was being read.
   if (!isOn()) return
   finished.push(...done)
+  queueFound(drafts.map((d) => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
+}
+
+function queueFound(drafts: Found[]): void {
+  if (!isOn()) return
   const known = store.list()
-  waiting.push(...drafts.filter((d) => !alreadySaved(d, known)).map((d): Found => ({ ...d, source: 'slack', app: 'Slack', place: chat.direct ? 'Slack' : `Slack ${chat.name}` })))
+  // The same promise sent twice in a chat needs one card.
+  const open = [...waiting, ...(state.phase === 'found' ? state.drafts : [])]
+  const shown = (d: Found): boolean => open.some((o) => o.source === d.source && o.direction === d.direction && o.action === d.action && o.person === d.person && o.dueAt === d.dueAt)
+  waiting.push(...drafts.filter((d) => !shown(d) && (d.needsDirection || !alreadySaved(d, known))))
   if (!cardFree()) return
   if (waiting.length) showWaiting()
   else showFinished()
@@ -340,7 +354,7 @@ function talk(): void {
     return openMic(false)
   }
   run++
-  keepSlackCard()
+  keepChatCard()
   setCard({ phase: 'voice', text: '' })
   placeCard(false)
   talking = true
@@ -461,7 +475,7 @@ async function writeEmail(id: string): Promise<void> {
   const c = store.list().find((x) => x.id === id && x.status === 'pending')
   if (!c) return
   run++
-  keepSlackCard()
+  keepChatCard()
   mailWaits = false
   const at = run
   setCard({ phase: 'working', text: '', title: c.draft ? 'Opening your draft' : 'Preparing your email', steps: [], canCancel: true })
@@ -927,7 +941,7 @@ function checkReminders(): void {
   }
   const more = state.phase === 'remind' && card?.isVisible() === true
   // A found promise that nobody is touching goes back in the queue. Typing and talking are never interrupted.
-  const untouched = state.phase === 'found' && !card?.isFocused() && state.drafts.every((d) => d.source === 'slack')
+  const untouched = state.phase === 'found' && !card?.isFocused() && state.drafts.every(automatic)
   if (talking || !(more || untouched || cardFree())) return
   const now = new Date()
   const items = store.list().flatMap((c): Reminder[] => {
@@ -936,7 +950,7 @@ function checkReminders(): void {
   })
   if (!items.length) return
   if (!more) {
-    if (untouched) keepSlackCard()
+    if (untouched) keepChatCard()
     run++
     quiet()
     before.clear()
@@ -972,7 +986,7 @@ function answered(id: string): void {
 function mute(on: boolean): void {
   store.setSetting('muted.on', on ? localDate(new Date()) : null)
   if (on && state.phase === 'remind') {
-    keepSlackCard()
+    keepChatCard()
     closeCard()
   }
   buildMenu()
@@ -980,6 +994,15 @@ function mute(on: boolean): void {
 }
 
 const isOn = (): boolean => store.setting('app.off') !== '1'
+
+function syncAppChats(): void {
+  const enabled = {
+    whatsapp: store.setting('appChat.whatsapp') === '1',
+    instagram: store.setting('appChat.instagram') === '1'
+  }
+  const active = process.platform === 'win32' && !quitting && !locked && !suspended && isOn()
+  appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram) && !!loadSecret('sarvam'))
+}
 /** Only an installed Saathi can be started by Windows. */
 const canLogin = (): boolean => app.isPackaged && process.platform === 'win32'
 const background = (): Background => ({
@@ -1036,6 +1059,7 @@ function setBackground(name: keyof Background, on: boolean): void {
   else if (name === 'tray') store.setSetting('tray.off', on ? null : '1')
   else {
     store.setSetting('app.off', on ? null : '1')
+    syncAppChats()
     if (on) slack.startFromNow()
     else {
       // Nothing may listen, speak or appear any more.
@@ -1115,7 +1139,7 @@ async function analyse(text: string): Promise<void> {
 function openInput(reason: string): void {
   if (mail.sending) return
   run++
-  keepSlackCard()
+  keepChatCard()
   origin = { source: 'typed', app: '', place: '' }
   setCard({ phase: 'input', reason, text: '' })
   placeCard(true)
@@ -1125,7 +1149,7 @@ function onShortcut(): void {
   if (mail.sending) return
   const picked = readSelection()
   if (!picked) return openInput('Saathi could not read a selection there. Paste the message here.')
-  keepSlackCard()
+  keepChatCard()
   origin = { source: 'shortcut', app: picked.app, place: '' }
   placeCard(false)
   void analyse(picked.text)
@@ -1137,7 +1161,8 @@ const DraftInput = z.object({
   person: z.string().trim().max(80),
   dueAt: z.string().nullable().refine((v) => v === null || parseLocal(v) !== null),
   quote: z.string().max(500),
-  source: z.enum(['shortcut', 'typed', 'slack']),
+  source: z.enum(['shortcut', 'typed', 'slack', 'whatsapp', 'instagram']),
+  needsDirection: z.boolean().optional(),
   app: z.string().max(260),
   place: z.string().max(220),
   context: z.string().max(300)
@@ -1277,13 +1302,24 @@ function registerIpc(): void {
   handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
+  handle('set-app-chat', (value, on) => {
+    const source = z.enum(['whatsapp', 'instagram']).parse(value)
+    store.setSetting('appChat.' + source, z.boolean().parse(on) ? '1' : null)
+    syncAppChats()
+    if (!on) {
+      waiting = waiting.filter((d) => d.source !== source)
+      if (state.phase === 'found' && state.drafts.some((d) => d.source === source)) closeCard()
+    }
+    changed()
+  })
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', appChats: appChats.status(), slack: slack.status(), mail: mail.status(), checkDocuments: mail.checkDocuments, slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
     try {
       await sarvamComplete(key.data)('Reply with an empty items list.', '{"text":"hello"}')
       saveSecret('sarvam', key.data)
+      syncAppChats()
       changed()
       return { ok: true, message: 'Key works and is saved.' }
     } catch (e) {
@@ -1336,7 +1372,10 @@ function registerIpc(): void {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', showHome)
-  app.on('before-quit', () => (quitting = true))
+  app.on('before-quit', () => {
+    quitting = true
+    appChats?.stop()
+  })
   app.on('window-all-closed', () => undefined)
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
@@ -1350,6 +1389,13 @@ else {
     // Somebody who already uses Saathi does not need the setup steps.
     if (!store.setting('welcome')) store.setSetting('welcome', loadSecret('sarvam') || store.list().length ? 'done' : 'show')
     slack = new SlackService(store, find, friendlyError, onSlackFound, changed)
+    const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
+    appChats = new AppChats(join(resources, 'app-chats.ps1'), (signal) => sarvamComplete(loadSecret('sarvam'), signal), queueFound, changed)
+    locked = powerMonitor.getSystemIdleState(1) === 'locked'
+    powerMonitor.on('lock-screen', () => { locked = true; syncAppChats() })
+    powerMonitor.on('unlock-screen', () => { locked = false; syncAppChats() })
+    powerMonitor.on('suspend', () => { suspended = true; syncAppChats() })
+    powerMonitor.on('resume', () => { suspended = false; syncAppChats() })
     mail = new MailService(store, (next) => setCard(next), () => myNames().find((n) => n.trim())?.trim() ?? '', changed)
     registerIpc()
     // Only the card may use the microphone. Every other permission is refused.
@@ -1371,6 +1417,7 @@ else {
       note.show()
     }
     void slack.start()
+    syncAppChats()
     setInterval(checkReminders, 5_000)
     // The mute ends at midnight, so keep the menu tick right.
     setInterval(buildMenu, 10 * 60_000)

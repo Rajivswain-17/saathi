@@ -36,6 +36,7 @@ const api: SaathiApi = {
   setNames: (names) => ipcRenderer.invoke('set-names', names),
   tryVoice: () => ipcRenderer.invoke('try-voice'),
   pauseSlack: (on) => ipcRenderer.invoke('pause-slack', on),
+  setAppChat: (app, on) => ipcRenderer.invoke('set-app-chat', app, on),
   info: () => ipcRenderer.invoke('info'),
   saveKey: (key) => ipcRenderer.invoke('save-key', key),
   mailWrite: (id) => ipcRenderer.invoke('mail-write', id),

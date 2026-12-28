@@ -1,5 +1,5 @@
 import { SarvamAIClient } from 'sarvamai'
-import { due, spokenDue, spokenLate } from './format'
+import { due, spokenDue, spokenLate, onApp } from './format'
 import { localDateTime } from './time'
 import type { Commitment } from './types'
 
@@ -43,7 +43,7 @@ export function englishLine(c: Commitment, now = new Date()): string {
   const verb = task.charAt(0).toLowerCase() + task.slice(1)
   // "Call Ravi" already says who.
   const named = c.person !== '' && task.toLowerCase().includes(c.person.toLowerCase())
-  const where = c.source === 'slack' ? ' on Slack' : ''
+  const where = onApp(c)
   const made = /^(Today|Yesterday),/.exec(due(localDateTime(new Date(c.createdAt)), now).text)?.[1]?.toLowerCase()
   const day = made ? ` ${made}` : ''
   const deadline = !c.dueAt ? '' : new Date(c.dueAt) < now ? ` ${spokenLate(c.dueAt, now)}` : ` ${c.direction === 'mine' ? 'Please finish it' : 'It should come'} ${spokenDue(c.dueAt, now)}.`

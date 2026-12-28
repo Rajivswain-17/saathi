@@ -76,7 +76,10 @@ export function Home() {
       {info && !info.hasKey && tab !== 'Connections' && (
         <p className="alert">Saathi needs your Sarvam API key to find promises. <button onClick={() => setTab('Connections')}>Add key</button></p>
       )}
-      {info && !info.background.on && <p className="alert">Saathi is off. It does not read Slack, listen or remind you. <button onClick={() => void window.saathi.setBackground('on', true)}>Turn on</button></p>}
+      {info && !info.background.on && <p className="alert">Saathi is off. It does not read chats, listen or remind you. <button onClick={() => void window.saathi.setBackground('on', true)}>Turn on</button></p>}
+      {info?.background.on && info.appChats.error && tab !== 'Connections' && (
+        <p className="alert">{info.appChats.error} <button onClick={() => setTab('Connections')}>Connections</button></p>
+      )}
       {info?.muted && <p className="alert">Reminders are muted until midnight. <button onClick={() => void window.saathi.mute(false)}>Turn on</button></p>}
       {isList(tab) && inTab.length > 0 && searchOpen && (
         <input autoFocus id="search" className="search" type="search" aria-label="Search promises" placeholder="Search by task, person or message" value={search} onChange={(e) => setSearch(e.target.value)} />

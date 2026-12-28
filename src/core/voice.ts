@@ -1,8 +1,8 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
 import { mostlySaid, plain } from './extract'
-import { due, spokenDue, spokenLate } from './format'
-import { calendar, localDateTime, parseDue } from './time'
+import { due, spokenDue, spokenLate, onApp } from './format'
+import { calendar, localDateTime, onWeekday, parseDue } from './time'
 import type { Commitment } from './types'
 
 const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'change', 'set_person', 'set_time', 'write_email', 'remove', 'undo', 'repeat', 'help', 'close', 'unclear'] as const
@@ -526,6 +526,8 @@ ${calendar(now)}`
 const WHEN = /(?:^|\s)(?:aaj|kal|parso|today|tomorrow|tonight|subah|dopahar|shaam|sham|raat|morning|afternoon|evening|night|noon|baje|\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvaar|mangalvaar|budhvaar|guruvaar|shukravaar|shanivaar|ravivaar)(?:\s|$)/
 
 export interface SpokenTask {
+  /** Where it was found, when it is a saved promise. */
+  source?: string
   action: string
   person: string
   dueAt: string | null
@@ -539,7 +541,7 @@ export const inEnglish = (action: string): string => {
   return m ? `${TASK_VERBS[m[2]!.toLowerCase()]} ${m[1]!.charAt(0).toLowerCase()}${m[1]!.slice(1)}` : action
 }
 
-export function parseTask(content: string, said: string, earlier: string[], needsNoTask = false): SpokenTask | null {
+export function parseTask(content: string, said: string, earlier: string[], needsNoTask = false, now = new Date()): SpokenTask | null {
   const t = Task.parse(JSON.parse(content))
   const all = [...earlier, said].join(' ')
   const action = inEnglish(t.action.trim()).slice(0, 200)
@@ -549,7 +551,7 @@ export function parseTask(content: string, said: string, earlier: string[], need
     action: action.charAt(0).toUpperCase() + action.slice(1),
     person: person && !isThing(person) && ` ${plain(all)} `.includes(` ${plain(person)} `) ? person : '',
     // A deadline counts only if the user said some time or day.
-    dueAt: mostlySaid(t.deadline_words, all) || WHEN.test(plain(all)) ? exact(parseDue(t.due_date, t.due_time), said) : null
+    dueAt: mostlySaid(t.deadline_words, all) || WHEN.test(plain(all)) ? exact(onWeekday(parseDue(t.due_date, t.due_time), WHEN.test(plain(said)) ? said : t.deadline_words, now), said) : null
   }
 }
 
@@ -706,7 +708,7 @@ async function readTask(apiKey: string, said: string, earlier: string[], needsNo
       { timeoutInSeconds: 15, maxRetries: 1 }
     )
     try {
-      return parseTask(res.choices[0]?.message.content ?? '', said, earlier, needsNoTask)
+      return parseTask(res.choices[0]?.message.content ?? '', said, earlier, needsNoTask, now)
     } catch {
       // Saathi then asks for the details again.
       if (attempt === 2) return null
@@ -717,7 +719,8 @@ async function readTask(apiKey: string, said: string, earlier: string[], needsNo
 /** One task as a spoken sentence, such as `You have to send invoice to Priya by 6:00 pm tomorrow.` */
 export function taskLine(c: SpokenTask, now = new Date()): string {
   const late = c.dueAt !== null && new Date(c.dueAt) < now
-  return `You have to ${taskFor(c)}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
+  const where = onApp(c)
+  return `${where ? `You promised${where} to` : 'You have to'} ${taskFor(c)}${c.dueAt && !late ? ` ${spokenDue(c.dueAt, now)}` : ''}.${late ? ` ${spokenLate(c.dueAt!, now)}` : ''}`
 }
 
 /** The task and its person, such as `send invoice to Priya`. */
@@ -940,7 +943,7 @@ export async function findPromises(apiKey: string, question: string, promises: C
       const today = / (?:aaj|today) /.test(asked)
       // "Kal" also means yesterday, but open promises are asked about for tomorrow.
       const tomorrow = / (?:kal|tomorrow) /.test(asked) && !/ (?:tha|thi|the|yesterday) /.test(asked)
-      const date = today || tomorrow ? localDateTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (today ? 0 : 1))).slice(0, 10) : parseDue(f.date, '12:00')?.slice(0, 10) ?? ''
+      const date = today || tomorrow ? localDateTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (today ? 0 : 1))).slice(0, 10) : onWeekday(parseDue(f.date, '12:00'), question, now)?.slice(0, 10) ?? ''
       // A person counts only if the user named them, or said "usko" after talking about them.
       const named = plain(f.person).split(' ').some((w) => w.length > 2 && asked.includes(` ${w} `))
       const pronoun = / (?:usko|uske|uska|uski|use|unko|unke|unka|isko|iske|him|her|his|them|their|he|she|they) /.test(asked)

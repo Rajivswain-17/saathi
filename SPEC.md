@@ -10,7 +10,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 
 | Part | What it does |
 |---|---|
-| Catch | Slack automatically, in chats the user picks. Any other app: select text and press Ctrl+Shift+Space, or paste. Or say it by voice |
+| Catch | Selected Slack chats automatically. Optional foreground detection in WhatsApp Desktop and Instagram Direct in Chrome. Use Ctrl+Shift+Space on a selection, paste a message or speak for any other app |
 | Understand | Task, person, deadline, and whether it is my promise or something I am waiting for. Unknown details stay blank |
 | Remember | Promises found in chats are saved only after the user clicks Remember. A task the user asks for by voice is saved at once and read back. Edit, snooze, search, delete |
 | Remind | Silent card first; voice only near the deadline. Snooze and mute |
@@ -19,7 +19,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 | Prove | Finds the message in Gmail's Sent folder and checks recipient and attachment |
 | Voice | Press to talk, press again to send, and see your words live. The mic never opens by itself unless Hands-free is on. No language setting |
 
-**If time remains:** Discord, then WhatsApp, automatically; promises found in Gmail.
+**If time remains** add Discord and find promises in Gmail.
 **Later:** Teams, Outlook, Calendar, more automatic apps, always-on wake word, phone app. LinkedIn stays on the shortcut because its rules forbid automated tools.
 
 ## Rules the code must keep
@@ -31,10 +31,16 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 5. "Verified" needs Gmail evidence. Otherwise the app says "You marked it done".
 6. Keys and tokens are encrypted by Windows and never committed.
 7. Saathi never logs typing and never watches the clipboard.
+8. In **Connections → Find promises in other apps**, WhatsApp and Instagram are separate and off by default. Before enabling either, explain which chat is read, what goes to Sarvam and when a promise is saved.
+9. Read only the foreground app on an unlocked laptop. Require the WhatsApp host and its visible WebView2 chat, or the active Chrome document's exact Instagram Direct thread address. Exclude editors and their descendants. Do not use screenshots, OCR, input simulation, focus changes or private chat APIs.
+10. Start with a baseline. Require an append after a known visible row. Skip repeats, acknowledgements, emoji and messages under three words. Only the latest message can make a new suggestion. Use up to three previous lines as context. Keep excerpts and fingerprints in memory only.
+11. Use the Slack queue and inactive card. Show the app name, **Remember** and **Not now**. Leave uncertain names empty and ask about unclear speakers. Never auto-save. Only approved task details may persist.
 
 ## Technology
 
 Electron, React and TypeScript in one package. Built-in SQLite. Sarvam 105B (thinking), Saaras v4 (listening, 23 languages), Bulbul v4 Flash (speaking, 11 languages). Slack and Gmail through their official APIs. Every source feeds the same promise engine, so a new app needs only a new reader.
+
+One hidden Windows PowerShell process reads UI Automation structures on request and returns JSON lines. Ship it with the installer through `extraResources`. Poll about every two seconds, terminate a stalled read at five seconds and allow at most three automatic restarts. Stop on disable, lock, suspend or quit. Re-establish a baseline on resume.
 
 ## Days
 

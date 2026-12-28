@@ -1,6 +1,6 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
-import { calendar, localDateTime, parseDue } from './time'
+import { calendar, localDateTime, onWeekday, parseDue } from './time'
 import type { Draft } from './types'
 
 export const MAX_TEXT = 6000
@@ -159,7 +159,7 @@ const actOf = (i: { act: (typeof ACTS)[number]; quote: string }): (typeof ACTS)[
 }
 
 /** Checks the model's reply and drops anything that is not a usable promise. */
-export function parseReply(content: string, text: string): Draft[] {
+export function parseReply(content: string, text: string, now = new Date()): Draft[] {
   const { items } = Reply.parse(JSON.parse(content))
   const source = ` ${plain(text)} `
   const said = (words: string): boolean => plain(words) !== '' && source.includes(` ${plain(words)} `)
@@ -184,7 +184,7 @@ export function parseReply(content: string, text: string): Draft[] {
         action: action.slice(0, 200),
         // A name that is not in the text was made up, so leave it blank for the user.
         person: said(person) && !ME.has(plain(person)) ? person.slice(0, 80) : '',
-        dueAt: mostlySaid(i.deadline_words, text) ? parseDue(i.due_date, i.due_time) : null,
+        dueAt: mostlySaid(i.deadline_words, text) ? onWeekday(parseDue(i.due_date, i.due_time), i.deadline_words, now) : null,
         quote: i.quote.trim().slice(0, 500),
         context
       }
@@ -194,7 +194,7 @@ export function parseReply(content: string, text: string): Draft[] {
 
 export type Complete = (system: string, user: string) => Promise<string>
 
-export function sarvamComplete(apiKey: string): Complete {
+export function sarvamComplete(apiKey: string, abortSignal?: AbortSignal): Complete {
   const client = new SarvamAIClient({ apiSubscriptionKey: apiKey })
   return async (system, user) => {
     const res = await client.chat.completionsV2(
@@ -209,7 +209,7 @@ export function sarvamComplete(apiKey: string): Complete {
         max_tokens: 1500,
         response_format: { type: 'json_schema', json_schema: { name: 'promises', strict: true, schema } }
       },
-      { timeoutInSeconds: 30, maxRetries: 1 }
+      { timeoutInSeconds: 30, maxRetries: abortSignal ? 0 : 1, abortSignal }
     )
     const content = res.choices[0]?.message.content
     if (typeof content !== 'string' || !content) throw new Error('Sarvam returned an empty answer. Please try again.')
@@ -217,20 +217,25 @@ export function sarvamComplete(apiKey: string): Complete {
   }
 }
 
-export async function extract(text: string, complete: Complete, now = new Date(), myNames: string[] = []): Promise<Draft[]> {
+export async function extract(text: string, complete: Complete, now = new Date(), myNames: string[] = [], onlyLatest = false): Promise<Draft[]> {
   const clean = labelChat(text, myNames)
   if (!clean) return []
   if (clean.length > MAX_TEXT) throw new Error(`That is too much text. Select up to ${MAX_TEXT} characters.`)
   const ask = async (): Promise<Draft[]> => {
+    // A live reader has already consumed this message. Only the final line is new.
+    if (onlyLatest) {
+      const prompt = systemPrompt(now) + '\nLook only at the LAST line. Use earlier lines solely as context. Quote only words in the last message, without the speaker label. It is a promise only if its own speaker says they will do a task, or agrees to one. If it asks the other person to do something ("bhej dena", "please send"), use request_not_accepted. Greetings, plans to meet and small talk, such as "kal milte hain", are vague, even after a request.'
+      return parseReply(await complete(prompt, JSON.stringify({ text: clean })), clean, now)
+    }
     let reply = await complete(systemPrompt(now), JSON.stringify({ text: clean }))
     // The model sometimes returns nothing for a clear "I will call them", so it is asked to look again.
     const { items } = Reply.parse(JSON.parse(reply))
     // A promise with a badly copied quote is dropped, and deserves another try too.
-    const lost = items.length === 0 || (items.some((i) => i.act === 'promise') && parseReply(reply, clean).length === 0)
+    const lost = items.length === 0 || (items.some((i) => i.act === 'promise') && parseReply(reply, clean, now).length === 0)
     if (lost && (FUTURE.test(` ${plain(clean)} `) || TIME_ANSWER.test(clean))) {
       reply = await complete(`${systemPrompt(now)}\n\nThe text has a sentence about something somebody will do, or a time as the answer to "when?". If it is a real task, return an item for it and choose the act that fits. For jokes, songs and small talk, return no items.`, JSON.stringify({ text: clean }))
     }
-    return parseReply(reply, clean)
+    return parseReply(reply, clean, now)
   }
   try {
     return await ask()

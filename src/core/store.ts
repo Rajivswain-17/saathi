@@ -68,6 +68,9 @@ export class Store {
 
   /** Returns false when the same promise is already pending. */
   add(d: Found): boolean {
+    // Desktop chat transcripts stay in memory, even after the user remembers the task.
+    if (d.needsDirection) return false
+    if (d.source === 'whatsapp' || d.source === 'instagram') d = { ...d, quote: '', context: '' }
     const r = this.db
       .prepare(`INSERT INTO commitments (id, dedupe, direction, action, person, due_at, quote, source, app, status, created_at, context, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT DO NOTHING`)
       .run(randomUUID(), key(d), d.direction, d.action, d.person, d.dueAt, d.quote, d.source, d.app, new Date().toISOString(), d.context, d.place)
