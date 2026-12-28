@@ -284,6 +284,33 @@ function harness() {
 describe('one hidden reader supervised by Saathi', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('waits for the reader to close before an update, including a reader already stopping', async () => {
+    const h = harness()
+    expect(await h.service.stopForUpdate()).toBe(true)
+    h.service.configure(wa, true)
+    const old = h.child()
+    h.service.configure(ig, true)
+    const stopped = vi.fn()
+    const result = h.service.stopForUpdate().then(stopped)
+    expect(h.child().kill).toHaveBeenCalledOnce()
+    h.child().emit('close')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(stopped).not.toHaveBeenCalled()
+    old.emit('close')
+    await result
+    expect(stopped).toHaveBeenCalledWith(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(h.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips installation instead of waiting forever on a stuck reader', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    const result = h.service.stopForUpdate()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await result).toBe(false)
+  })
+
   it('defaults to both switches off, sends only the enabled scope and stops when disabled or locked', () => {
     const h = harness()
     expect(h.service.status()).toEqual({ ...neither, error: '' })

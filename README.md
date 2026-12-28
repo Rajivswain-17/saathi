@@ -101,7 +101,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 283 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 299 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -138,10 +138,20 @@ Paste your key in **Connections**. Slack and Gmail are optional: see [docs/slack
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs with live reload |
-| `npm run installer` | On Windows, makes `dist/Saathi-Setup.exe` |
+| `npm run installer` | On Windows, builds the installer, blockmap and `latest.yml` locally. Nothing is published. |
 | `npm test` | Runs the automatic tests |
 | `npm run typecheck` | Checks the types |
 | `npm run eval` | Runs the checks with the real models. Needs `SARVAM_API_KEY` and uses credits |
+
+## Windows updates
+
+The installed Windows app checks [Saathi releases](https://github.com/Rajivswain-17/saathi/releases) 10 seconds after startup and every six hours until an update is ready. It downloads a newer stable version in the background. In **Settings → General**, you can see your version and choose **Check for updates**. If you are offline or there is no release yet, keep using Saathi and try again later. Development builds, tests and the unpacked folder skip these checks.
+
+When **New version ready** appears, choose **Restart now** or **Later**. Finish your conversation or email before restarting. A blocked restart needs another click. **Later** installs quietly when you choose **Quit Saathi** in Settings or **Quit** from the tray. Closing the window with × only hides it. After choosing Later, you can still restart from General.
+
+Saathi stops the chat reader and closes the database before installing. If the reader does not close in five seconds, Saathi skips the installation on that exit. It keeps your promises, settings, encrypted keys and logins in the same Windows user profile. You do not need to uninstall Saathi.
+
+**The installer is unsigned.** Windows may show a warning. `electron-updater` checks the download against the SHA-512 hash in `latest.yml`. This catches a damaged download. It cannot prove who published it if someone replaces both files. Use only the official release. See the [Windows release guide](docs/release.md).
 
 ## How it is built
 

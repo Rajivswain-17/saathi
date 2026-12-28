@@ -752,13 +752,13 @@ public static class SaathiReader
         // ListItem > named Group > Group > Text. The author is a button directly in the first Group.
         static object RowData(AutomationElement item, Rect pane, Func<bool> safe)
         {
-            if (item.Cached.ControlType != ControlType.ListItem || !Visible(item) ||
+            if (item.Cached.ControlType != ControlType.ListItem || Preview(item) || !Visible(item) ||
                 !pane.IntersectsWith(item.Cached.BoundingRectangle) || Typing(item)) return null;
             AutomationElement outer = null, button = null;
             var fields = new List<AutomationElement>();
             bool header = false;
             foreach (AutomationElement group in item.CachedChildren) {
-                if (group.Cached.ControlType != ControlType.Group || !Visible(group)) continue;
+                if (group.Cached.ControlType != ControlType.Group || Preview(group) || !Visible(group)) continue;
                 var found = new List<AutomationElement>();
                 foreach (AutomationElement inner in group.CachedChildren)
                     if (inner.Cached.ControlType == ControlType.Group && PictureButtons(inner) < 2) Words(inner, found, 0);

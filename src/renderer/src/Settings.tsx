@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { press, readable } from '../../core/shortcut'
 import { due } from '../../core/format'
+import { UpdateSettings } from './Updates'
 import type { Background, BriefInfo, Info, VoiceMode } from '../../core/types'
 
 /** Each name in the menu opens only its own few choices. */
@@ -183,6 +184,7 @@ function Running({ info }: { info: Info }) {
         <label><input type="checkbox" disabled={b.login === null} checked={b.login === true} onChange={set('login')} />Start with Windows</label>
         {b.login === null && <p>Starting with Windows works after Saathi is installed.</p>}
       </fieldset>
+      <UpdateSettings updates={info.updates} />
       <div className="links"><button onClick={() => void window.saathi.setWelcome(true)}>Show welcome again</button><button onClick={() => void window.saathi.quit()}>Quit Saathi</button></div>
     </section>
   )

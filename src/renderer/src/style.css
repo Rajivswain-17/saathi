@@ -73,6 +73,12 @@ nav .toggle { display: grid; place-items: center; margin-left: auto; }
 .scroll { overflow-y: auto; flex: 1; min-height: 0; }
 .alert { padding: 10px 22px; background: var(--yellow); }
 .alert button { margin-left: 8px; }
+.update-bar, .update-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.update-bar { flex: none; padding: 7px 20px; background: var(--yellow); border-block: 1px solid var(--line); font-size: 14px; }
+.update-bar strong, .update-settings > div { margin-right: auto; }
+.update-bar button, .update-settings button { font-size: 14px; min-height: 34px; padding: 4px 12px; }
+.update-bar span, .update-settings span { order: 1; flex-basis: 100%; font-size: 14px; }
+.update-settings { margin-block: 16px; padding-block: 14px; border-block: 1px solid var(--line); }
 .empty { padding: 38px 24px; font-size: 18px; max-width: 34em; color: var(--soft); }
 .search { width: calc(100% - 48px); margin: 16px 24px 6px; }
 .list { list-style: none; margin: 0; padding: 0 24px 12px; }

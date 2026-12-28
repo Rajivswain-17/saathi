@@ -78,6 +78,7 @@
 - ✅ 4.11 Connect Gmail with one click
 - 🟡 4.12 Warn about a mismatched attachment before sending. Check locally first, ask before enabling Sarvam Document AI and let the user send immediately.
 - ✅ 4.13 Press to talk, press again to send, with live words in Hinglish. The microphone never opens by itself.
+- 🟡 4.14 Windows updates from GitHub Releases. The installed app checks in the background and offers Restart now or Later. General shows the version and a manual check. The build creates all three release files locally. See [release steps](docs/release.md). A live upgrade between two published versions still needs a Windows check. The offline test accepted the built installer and rejected a corrupted copy. A shutdown simulation kept the test promise and settings.
 
 ## Phase 5: Show (28-29 Dec)
 

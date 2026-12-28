@@ -172,7 +172,14 @@ export interface BriefInfo {
 
 export type HelpPage = 'slack' | 'slack-app' | 'gmail'
 
+export interface UpdateStatus {
+  version: string
+  state: 'disabled' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error'
+  later: boolean
+}
+
 export interface Info {
+  updates: UpdateStatus
   brief: BriefInfo
   /** Show the setup steps for a new user. */
   welcome: boolean
@@ -241,6 +248,9 @@ export interface SaathiApi {
   setInterrupt(on: boolean): Promise<void>
   setBackground(name: keyof Background, on: boolean): Promise<void>
   quit(): Promise<void>
+  checkUpdates(): Promise<void>
+  restartUpdate(): Promise<boolean>
+  laterUpdate(): Promise<void>
   /** While the user presses new keys, the old shortcuts must not act. */
   pickShortcut(picking: boolean): Promise<void>
   /** Null goes back to the usual one. */
