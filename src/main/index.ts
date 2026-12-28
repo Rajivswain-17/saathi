@@ -15,7 +15,7 @@ import type { Language, SpokenPart } from '../core/speech'
 import { isShortcut, readable } from '../core/shortcut'
 import { newAppUrl } from '../core/slack'
 import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
-import { closing, correction, nameOnly, minutesText, movedTo, newTasks, pendingLine, reminderCommand, reminderQuestion, spokenTime, transcribe, understand } from '../core/voice'
+import { closing, correction, nameOnly, movedTo, whenText, newTasks, pendingLine, reminderCommand, reminderQuestion, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
 import { englishLine } from '../core/speech'
 import { answerLine, heardItem, HELP, nothingMore, pointedAt, isEcho, isNod, LIST_SIZE, mentioned, onlyStop, saysMore, saysYes, severalMeant, timesFor, timesLine, whichEmail, findPromises, nextLine, taskLine } from '../core/voice'
@@ -673,7 +673,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
       case 'snooze_tomorrow': {
         const until = command.intent === 'snooze' ? new Date(Date.now() + command.minutes * 60_000).toISOString() : snoozeTime('tomorrow', new Date())
         store.setSchedule(command.id, { ...store.schedule(command.id), snoozedUntil: until })
-        english = command.intent === 'snooze' ? `Okay. I will remind you in ${minutesText(command.minutes)}.` : 'Okay. I will remind you tomorrow at 9 in the morning.'
+        english = command.intent === 'snooze' ? `Okay. I will remind you ${whenText(command.minutes)}.` : 'Okay. I will remind you tomorrow at 9 in the morning.'
         dropReminder(command.id)
         break
       }
@@ -752,7 +752,7 @@ async function voiceCommand(wav: Uint8Array, cut: number | null, earlyId: number
         if (command.what === 'done') lastDone = items.map((c) => c.id)
         english = command.what === 'remove' ? `Okay, I have deleted ${all}. ${taskLeft()}`
           : command.what === 'done' ? `Great! I have marked ${items.length} promises as done: ${names}. ${taskLeft()}`
-          : `Okay. I will remind you of all ${items.length} ${command.what === 'snooze' ? `in ${minutesText(command.minutes)}` : 'tomorrow at 9 in the morning'}.`
+          : `Okay. I will remind you of all ${items.length} ${command.what === 'snooze' ? whenText(command.minutes) : 'tomorrow at 9 in the morning'}.`
         break
       }
       case 'undo': {

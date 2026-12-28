@@ -16,13 +16,23 @@ const kinds = {
 }
 type Kind = keyof typeof kinds
 const categories = Object.keys(kinds) as Kind[]
-function kind(text: string): Kind | undefined {
+const signs: [Kind, RegExp][] = [
+  ['resume', /\b(cv|resume|curriculum vitae|biodata)\b/],
+  ['budget', /\bbudgets?\b/],
+  ['invoice', /\b(invoices?|bills?)\b/],
+  ['slides', /\b(slides?|presentation|ppt|deck)\b/],
+  ['report', /\breports?\b/],
+  ['proposal', /\bproposals?\b/]
+]
+/** Every kind that a text mentions, the most telling first. */
+function kindsIn(text: string): Kind[] {
   const words = plain(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2'))
-  if (/\b(cv|resume|curriculum vitae|biodata)\b/.test(words)) return 'resume'
-  if (/\bbudgets?\b/.test(words)) return 'budget'
-  if (/\b(invoice|invoices|bill)\b/.test(words)) return 'invoice'
-  if (/\b(slides?|presentation|ppt)\b/.test(words)) return 'slides'
-  return categories.find((k) => words.split(' ').includes(k))
+  return signs.filter(([, sign]) => sign.test(words)).map(([k]) => k)
+}
+/** In "billing report" or "budget report", the last word says what the thing is. */
+function kind(text: string): Kind | undefined {
+  const found = kindsIn(text)
+  return found.length > 1 && found.includes('report') ? 'report' : found[0]
 }
 
 const mismatch = (want: Kind, got: Kind) => `This looks like ${kinds[got]}, not ${kinds[want]}.`
@@ -33,7 +43,9 @@ export function localCheck(task: string, file: FoundFile | null): string {
   if (!file.size) return 'This file is empty (0 bytes).'
   if (!task) return ''
   const want = kind(task)
-  const got = kind(file.name)
+  // "Project_Report_with_budget.pdf" is a fine report, although it also says budget.
+  const seen = kindsIn(file.name)
+  const got = want && seen.includes(want) ? want : seen[0]
   if (want && got && want !== got) return mismatch(want, got)
   const ext = extname(file.name).toLowerCase()
   if (want === 'resume' && /^\.(xlsx?|ods|csv|pptx?)$/.test(ext)) return 'This file type is unusual for a resume.'

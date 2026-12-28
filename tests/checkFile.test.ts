@@ -70,13 +70,13 @@ async function preview(name: string, data = 'test') {
 it('asks before uploading, persists off, and never contacts the network for a local check', async () => {
   await preview('Resume.pdf')
   expect(mail.checkDocuments).toBe(false)
-  expect(html()).toContain('Check contents with Sarvam?')
+  expect(html()).toContain('Check what is inside the file?')
   expect(html()).toContain('Choose another file')
   expect(html()).toContain('Send anyway')
   expect(await mail.checkAttachment(view.rev)).toContain('resume')
   mail.setCheckDocuments(false, view.rev)
   await preview('scan001.pdf')
-  expect(html()).not.toContain('Check contents with Sarvam?')
+  expect(html()).not.toContain('Check what is inside the file?')
   expect(await mail.checkAttachment(view.rev)).toContain('Not sure')
   expect(network).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
@@ -186,4 +186,16 @@ it('sends immediately during a stalled check and cancels the stale result', asyn
   expect((await mail.send(view))?.ok).toBe(true)
   expect(await result).toBe('')
   expect(send).toHaveBeenCalledOnce()
+})
+
+it('does not warn when the name also says the promised kind', () => {
+  const check = (task: string, name: string): string => localCheck(task, { name, size: 1000, changed: 0, path: '' })
+  for (const [task, name] of [['Send project report', 'Project_Report_with_budget.pdf'], ['Send report', 'invoice-report.pdf'], ['Send billing report', 'billing report.pdf'], ['Send budget report', 'Budget_Report_Dec.pdf'], ['Send presentation', 'Deck.pptx']] as const) expect([name, check(task, name)]).toEqual([name, ''])
+  expect(check('Send report', 'Asha_Resume.pdf')).toBe('This looks like a resume, not a report.')
+  expect(check('Send invoice', 'budget_final.xlsx')).toBe('This looks like a budget sheet, not an invoice.')
+})
+
+it('says how long Sarvam keeps an uploaded file before asking', async () => {
+  await preview('Resume.pdf')
+  expect(html()).toContain('45 days')
 })

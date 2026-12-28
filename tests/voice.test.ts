@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, closing, isEcho, isNod, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
+import { answerLine, minutesText, whenText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, closing, isEcho, isNod, minutesUntil, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -423,4 +423,17 @@ describe('a new time by voice', () => {
     expect([c('raat das baje'), c('subah saat baje'), c('shaam paanch baje'), c('paune gyarah baje subah'), c('7:30 pm'), c('teen baje'), c('dopahar barah baje'), c('isko done kar do')]).toEqual([['22:0'], ['7:0'], ['17:0'], ['10:45'], ['19:30'], ['3:0?'], ['12:0'], []])
     expect(c('das baje, chhah baje nahi')).toEqual(['10:0?'])
   })
+})
+
+it('works out "this evening" itself', () => {
+  const now = new Date(2026, 11, 28, 15, 0)
+  const hours = (s: string): number | null => { const m = minutesUntil(s, now); return m === null ? null : m / 60 }
+  expect(['Aaj shaam ko yaad dilana', 'Raat ko yaad dila dena', 'Subah ko yaad dilana', 'Isko kal subah yaad dilana', 'Aaj raat 10 baje yaad dilana', 'Kal 8 baje subah yaad dilana', 'Remind me tomorrow evening'].map(hours)).toEqual([3, 6, 18, 18, 7, 17, 27])
+  expect(['10 minute baad yaad dilana', 'Ek ghante baad', 'Remind later', 'Remind this tomorrow'].map(hours)).toEqual([null, null, null, null])
+  expect(parseCommand(say('snooze', '', 0, 10), 'Aaj shaam ko yaad dilana', [A], 'a')).toMatchObject({ intent: 'snooze', id: 'a' })
+})
+
+it('says a clock time when the reminder is hours away', () => {
+  const now = new Date(2026, 11, 28, 14, 53)
+  expect([whenText(10, now), whenText(120, now), whenText(187, now), whenText(1087, now)]).toEqual(['in 10 minutes', 'in 2 hours', 'at 6:00 pm today', 'at 9:00 am tomorrow'])
 })

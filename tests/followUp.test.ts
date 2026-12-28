@@ -269,6 +269,21 @@ describe('who needs reminding?', () => {
     expect(reminderCommand('Bapuni ko yaad dilao ki invoice bhejni hai', [c])).toEqual({ intent: 'write_reminder', id: c.id })
   })
 
+  it('leaves times and "later" to the ordinary reminders', () => {
+    for (const said of ['Aaj shaam ko yaad dilana', 'Raat ko yaad dila dena', 'Subah ko yaad dilana', 'Monday ko yaad dilana', 'Is ko yaad dila do 10 minute baad', 'Isko kal yaad dilana', 'Remind later', 'Remind this tomorrow', 'Remind again in 10 minutes', 'Remind it tomorrow morning', 'Kal subah ko yaad dilana ki bill bharna hai', 'Mujhe kal yaad dilana ki Bapuni ko file bhejni hai']) expect([said, reminderCommand(said, [item()])]).toEqual([said, null])
+    expect(parseCommand(fakeReply('snooze_tomorrow'), 'Remind this tomorrow', [item()], item().id)).toEqual({ intent: 'snooze_tomorrow', id: item().id })
+  })
+
+  it('knows a first name, "bhai", and other ways to ask', () => {
+    const c = item()
+    const rahul = { ...c, id: 'r', person: 'Rahul Das', action: 'Send budget sheet' }
+    for (const said of ['Bapuni bhai ko yaad dilao', 'Remind Bapuni that I need the file', 'Bapuni ko phir se yaad dilao', 'Send a reminder to Bapuni', 'Bapuni ko ek reminder bhejo', 'Saathi, please remind Bapuni']) expect([said, reminderCommand(said, [c, rahul])]).toEqual([said, { intent: 'write_reminder', id: c.id }])
+    for (const said of ['Rahul ko yaad dilao ki budget sheet bhejni hai', 'Remind Rahul about the budget sheet', 'Rahul Das ko yaad dila do', 'Rahul bhai ko budget sheet ke liye yaad dilao']) expect([said, reminderCommand(said, [c, rahul])]).toEqual([said, { intent: 'write_reminder', id: 'r' }])
+    const other = { ...rahul, id: 'v', person: 'Rahul Verma' }
+    expect(reminderCommand('Rahul ko yaad dilao', [rahul, other])).toEqual({ intent: 'which_reminder', ids: ['r', 'v'] })
+    expect(reminderQuestion([rahul, other])).toBe('Whom should I remind? 1. Send budget sheet, Rahul Das. 2. Send budget sheet, Rahul Verma?')
+  })
+
   it('never substitutes another person, a closed promise or my own task', () => {
     const c = item()
     expect(reminderCommand('Remind Priya about the file', [c])).toEqual({ intent: 'which_reminder', ids: [] })

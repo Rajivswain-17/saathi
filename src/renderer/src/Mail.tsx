@@ -62,14 +62,16 @@ export function Mail({ mail }: { mail: MailView }) {
         {notice && <p className="problem" role="status">{notice}</p>}
         {remote && checked === null && <small>Checking with Sarvam… You can send now.</small>}
         {!mail.followUp && <div className="links"><button onClick={() => void window.saathi.pickAttachment(mail.rev)}>{mail.file ? 'Choose another file' : 'Choose a file'}</button></div>}
-        {mail.file?.content === 'ask' && <fieldset>
-          <legend>Check contents with Sarvam?</legend>
-          <small>Off by default. Turning this on uploads this file and future supported attachments to Sarvam, even before Send. Change it in Settings → Privacy.</small>
-          <div className="links">
-            <button onClick={() => void window.saathi.checkDocuments(false, mail.rev)}>Keep off</button>
-            <button onClick={() => void window.saathi.checkDocuments(true, mail.rev)}>Turn on</button>
-          </div>
-        </fieldset>}
+        {mail.file?.content === 'ask' && (
+          <fieldset className="consent">
+            <legend>Check what is inside the file?</legend>
+            <small>Saathi would upload this file, and later attachments, to Sarvam before you send. Sarvam keeps uploaded files for 45 days. You can change this in Settings, Privacy.</small>
+            <div className="links">
+              <button onClick={() => void window.saathi.checkDocuments(false, mail.rev)}>No, keep files here</button>
+              <button onClick={() => void window.saathi.checkDocuments(true, mail.rev)}>Yes, check them</button>
+            </div>
+          </fieldset>
+        )}
         {mail.note && <p className="hint">{mail.note}</p>}
         {mail.error && <p className="problem" role="alert">{mail.error}</p>}
         <small>{mail.from ? `From ${mail.from}` : 'Gmail is not connected yet. Open Connections to connect it.'}</small>

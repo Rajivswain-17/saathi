@@ -146,10 +146,14 @@ function Privacy({ enabled }: { enabled: boolean }) {
     <section>
       <h2>Privacy</h2>
       <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Recordings are not saved. Saathi does not watch your typing or read anything else.</p>
-      <h2>Attachment checks</h2>
-      <p>Saathi checks file names, types and sizes on this computer. With content checks off, no attachment is uploaded to Sarvam. Saving a draft or sending shares the attachment with Gmail.</p>
-      <label><input type="checkbox" checked={enabled} onChange={(e) => void window.saathi.checkDocuments(e.target.checked)} /> Check contents with Sarvam Document AI</label>
-      <p>Off by default. When on, Saathi uploads the entire attached PDF, PNG, JPEG or TIFF to Sarvam as soon as you preview it, even if you never send the email. Turning this off stops future uploads.</p>
+      <fieldset className="chats">
+        <legend>Checking attachments</legend>
+        <p>Saathi compares the name, type and size of a file with your promise. That happens on this computer.</p>
+        <label><input type="checkbox" checked={enabled} onChange={(e) => void window.saathi.checkDocuments(e.target.checked)} />Also check what is inside, with Sarvam Document AI</label>
+        <p>{enabled
+          ? 'On: a PDF or picture is uploaded to Sarvam as soon as it is attached, even if you never send the email. Sarvam keeps uploaded files for 45 days.'
+          : 'Off: your files leave this computer only when you save a draft or send an email. If you turn it on, Sarvam keeps uploaded files for 45 days.'}</p>
+      </fieldset>
     </section>
   )
 }
