@@ -57,7 +57,7 @@
 ### 3.10 · Foreground chat detection
 
 - **Built** two opt-in switches in Connections, a hidden Windows UI Automation reader, and the shared Remember / Not now card. The installer includes the PowerShell helper. No extra login.
-- **Checked with made-up data** on Windows. Tests cover sender labels and position, ambiguous names, typing boxes, wrong pages, scrolling, switching chats, off and locked states, crashes, timeouts and cancellation. A synthetic accessibility tree also exercised the Windows row filters.
+- **Checked with made-up data** on Windows. Tests cover sender labels and position, ambiguous names, typing boxes, wrong pages, scrolling, switching chats, off and locked states, crashes, timeouts and cancellation. A synthetic accessibility tree also exercised the Windows row filters. The Windows tests now include list-free WhatsApp rows and nested Instagram groups, long messages and draft exclusion.
 - **Live check still needed** on both apps. With a permitted test chat in front, let the old rows settle, leave a test promise unsent, then send it. Expect a single card only after sending. Check both directions, switch chats, scroll, lock Windows and turn each switch off. Verify Not now leaves no saved task and Remember stores no chat excerpt.
 - **Limits** include short messages, identical wording, interrupted views, inaccessible layouts and ambiguous alignment. Use the selection shortcut when automatic detection misses something. Discord and Gmail inbox detection remain future work. LinkedIn stays on the shortcut.
 

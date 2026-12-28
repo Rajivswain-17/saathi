@@ -9,7 +9,9 @@ export const appNames = { whatsapp: 'WhatsApp', instagram: 'Instagram' } as cons
 const part = z.object({
   role: z.enum(['Group', 'Text']),
   text: z.string().max(1500),
-  center: z.number().min(0).max(1)
+  center: z.number().min(0).max(1),
+  // Empty space on each side of the bubble, as fractions of the visible chat pane.
+  space: z.object({ left: z.number().min(0).max(1), right: z.number().min(0).max(1) }).optional()
 })
 export const Snapshot = z.object({
   app: z.enum(['whatsapp', 'instagram']),
@@ -42,10 +44,20 @@ export interface Candidate {
 const direct = /^https:\/\/(?:www\.)?instagram\.com\/direct\/t\/([a-zA-Z0-9_-]+)\/?$/
 const metadata = /^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|sent|delivered|read|seen|edited|forwarded|today|yesterday|you sent|you:)$/i
 
+export function isChat(snapshot: Snapshot): boolean {
+  return snapshot.app === 'whatsapp' ? snapshot.address === '' : direct.test(snapshot.address)
+}
+
+function instagramSide(bubble: z.infer<typeof part>): Message['sender'] {
+  // Older row providers only supplied a point, so require a much clearer side there.
+  const { left, right } = bubble.space ?? { left: bubble.center - .30, right: 1 - bubble.center }
+  if (Math.abs(left - right) <= (bubble.space ? .05 : .30)) return 'unknown'
+  return left > right ? 'mine' : 'waiting'
+}
+
 /** Structural labels count as sender evidence. Words in a message never do. */
 export function messages(snapshot: Snapshot): Message[] {
-  if (snapshot.app === 'instagram' && !direct.test(snapshot.address)) return []
-  if (snapshot.app === 'whatsapp' && snapshot.address !== '') return []
+  if (!isChat(snapshot)) return []
   const out: Message[] = []
   for (const row of snapshot.rows) {
     if (row.editable || (row.role !== 'DataItem' && !(snapshot.app === 'instagram' && (row.role === 'ListItem' || row.role === 'Row')))) continue
@@ -67,9 +79,9 @@ export function messages(snapshot: Snapshot): Message[] {
       person = others[0]!.slice(0, -1).trim()
     }
     if (snapshot.app === 'instagram') {
-      const side = bubble.center >= 0.82 ? 'mine' : bubble.center <= 0.49 ? 'waiting' : 'unknown'
+      const side = instagramSide(bubble)
       if (!labels.length) sender = side
-      else if (side !== 'unknown' && side !== sender) {
+      else if (side === 'unknown' || side !== sender) {
         sender = 'unknown'
         person = ''
       }

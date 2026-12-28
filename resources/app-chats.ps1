@@ -153,108 +153,236 @@ public static class SaathiReader
 
     static string Id(AutomationElement e) { return String.Join(".", e.GetRuntimeId()); }
 
-    // A row containing even one editor (including an inline edit) is ineligible.
-    // Collect references first. Do not ask for any names until validation is complete.
-    static bool Parts(AutomationElement node, List<AutomationElement> parts, int depth)
+    // Build a structural view before asking for a single name. The same pass
+    // marks inline edits, fields wrapped by a Group, and overlapping overlays.
+    class Node
     {
-        if (depth > 48 || Excluded(node)) return false;
-        var type = node.Cached.ControlType;
-        if (type == ControlType.Button || type == ControlType.Hyperlink || type == ControlType.Menu) return true;
-        if (type == ControlType.Text || type == ControlType.Group) parts.Add(node);
-        foreach (AutomationElement child in node.CachedChildren)
-            if (!Parts(child, parts, depth + 1)) return false;
-        return true;
+        public AutomationElement Element;
+        public ControlType Kind;
+        public Rect Box;
+        public bool HasEditor;
+        public bool IsList;
+        public readonly List<Node> Children = new List<Node>();
+        public bool Scrolls {
+            get { return (bool)Element.GetCachedPropertyValue(AutomationElement.IsScrollPatternAvailableProperty); }
+        }
+        public bool AtEnd {
+            get {
+                if (!Scrolls) return true;
+                object value = Element.GetCachedPropertyValue(ScrollPattern.VerticalScrollPercentProperty, true);
+                return value is double && ((double)value < 0 || (double)value >= 99.9);
+            }
+        }
     }
 
     class Row
     {
-        public AutomationElement Element;
+        public Node Element;
+        public Node Area;
+        public Rect Viewport;
+        public bool End;
         public string Role;
-        public List<AutomationElement> Parts = new List<AutomationElement>();
+        public readonly List<Node> Parts = new List<Node>();
+        // Instagram without a row role. Only a matching Group can supply a row ID.
+        public Node Bubble;
+        public Node Inner;
     }
 
     class View
     {
-        public Rect Page;
+        public Node Page;
         public bool WhatsApp;
-        public AutomationElement List;
-        public List<Row> Rows = new List<Row>();
-        public bool End = true;
-        public bool Ambiguous;
+        public bool Open;
+        public readonly List<Row> Rows = new List<Row>();
+        public readonly List<Row> Bubbles = new List<Row>();
+        readonly List<Rect> editors = new List<Rect>();
+        double sidebarRight;
 
-        public void Find(AutomationElement node, AutomationElement list, bool end, int depth)
+        public View(AutomationElement tree, bool wa)
         {
-            if (depth > 64 || Ambiguous || Excluded(node)) return;
-            var kind = node.Cached.ControlType;
-            Rect box = node.Cached.BoundingRectangle;
-            if ((bool)node.GetCachedPropertyValue(AutomationElement.IsScrollPatternAvailableProperty)) {
-                object percent = node.GetCachedPropertyValue(ScrollPattern.VerticalScrollPercentProperty, true);
-                if (percent is double && (double)percent >= 0 && (double)percent < 99.9) end = false;
-            }
-            if (kind == ControlType.List || kind == ControlType.DataGrid || kind == ControlType.Table) {
-                // Exclude conversation pickers and navigation lists on the left.
-                if (box.IsEmpty || box.Right < Page.Left + Page.Width * .70 || !box.IntersectsWith(Page)) return;
-                list = node;
-            }
-            if (list != null && (kind == ControlType.DataItem || (!WhatsApp && kind == ControlType.ListItem))) {
-                var viewport = Rect.Intersect(list.Cached.BoundingRectangle, Page);
-                if (box.IsEmpty || box.Right < Page.Left + Page.Width * .30) return;
-                if (box.Top >= viewport.Bottom) { End = false; return; }
-                if (node.Cached.IsOffscreen || !box.IntersectsWith(viewport)) return;
-                var row = new Row { Element = node, Role = kind == ControlType.DataItem ? "DataItem" : "ListItem" };
-                if (!SaathiReader.Parts(node, row.Parts, 0) || row.Parts.Count == 0) return;
-                if (List != null && List != list) { Ambiguous = true; return; }
-                List = list;
-                End &= end;
-                Rows.Add(row);
-                return; // A nested grid cell is part of this same row.
-            }
-            foreach (AutomationElement child in node.CachedChildren) Find(child, list, end, depth + 1);
+            WhatsApp = wa;
+            Open = !wa; // Only reached for a verified Direct thread.
+            Page = new Node { Element = tree, Kind = ControlType.Document, Box = tree.Cached.BoundingRectangle };
+            sidebarRight = Page.Box.Left;
+            foreach (AutomationElement child in tree.CachedChildren) Inspect(child, Page, 0);
+            foreach (var child in Page.Children) Find(child, null, Page);
         }
-    }
 
-    static bool Current(IntPtr front, IntPtr window, AutomationElement page, string address)
-    {
-        return InFront(front) && IsWindowVisible(window) && !page.Current.IsOffscreen &&
-            (address.Length == 0 || Direct(page) == address);
+        void Inspect(AutomationElement e, Node parent, int depth)
+        {
+            var kind = e.Cached.ControlType;
+            if (kind == ControlType.Document) return;
+            var box = e.Cached.BoundingRectangle;
+            bool list = kind == ControlType.List || kind == ControlType.DataGrid || kind == ControlType.Table;
+            if (list && (box.IsEmpty || !box.IntersectsWith(Page.Box) || box.Right < Page.Box.Left + Page.Box.Width * .70)) {
+                // Drop the entire conversation picker, including any descendants
+                // which UI Automation happens to place outside the picker's bounds.
+                if (!box.IsEmpty && !e.Cached.IsOffscreen && box.Left < Page.Box.Left + Page.Box.Width * .30)
+                    sidebarRight = Math.Max(sidebarRight, box.Right);
+                return;
+            }
+            if (depth > 64 || Excluded(e)) {
+                parent.HasEditor = true;
+                if (!box.IsEmpty && !e.Cached.IsOffscreen && box.IntersectsWith(Page.Box)) {
+                    if (kind == ControlType.Edit && box.Right > Page.Box.Left + Page.Box.Width * .65) Open = true;
+                    box.Inflate(10, 10);
+                    editors.Add(box);
+                }
+                return;
+            }
+            var node = new Node { Element = e, Kind = kind, Box = box, IsList = list };
+            foreach (AutomationElement child in e.CachedChildren) Inspect(child, node, depth + 1);
+            parent.HasEditor |= node.HasEditor;
+            // Reject the whole composer, even siblings preceding a nested text box.
+            // A large shared chat pane can still contain independent message rows.
+            if (node.HasEditor && (kind == ControlType.DataItem || kind == ControlType.ListItem ||
+                (kind == ControlType.Group && (box.IsEmpty || box.Height <= Page.Box.Height * .40)))) return;
+            if (kind == ControlType.Button || kind == ControlType.Hyperlink || kind == ControlType.Menu) return;
+            parent.Children.Add(node);
+        }
+
+        bool NearEditor(Rect box)
+        {
+            foreach (var editor in editors) if (box.IntersectsWith(editor)) return true;
+            return false;
+        }
+
+        Rect Viewport(Node area)
+        {
+            var box = Rect.Intersect(Page.Box, area.Box);
+            if (box.IsEmpty || box.Right <= sidebarRight) return Rect.Empty;
+            var left = Math.Max(box.Left, sidebarRight);
+            return new Rect(left, box.Top, box.Right - left, box.Height);
+        }
+
+        bool Visible(Node node, Rect viewport)
+        {
+            var box = node.Box;
+            return !node.HasEditor && !node.Element.Cached.IsOffscreen && !box.IsEmpty && box.Width > 0 && box.Height > 0 &&
+                box.IntersectsWith(viewport) && !NearEditor(box) &&
+                box.Left + box.Width / 2 >= Page.Box.Left + Page.Box.Width * .30;
+        }
+
+        void Parts(Node node, Row row)
+        {
+            if (node.HasEditor) return;
+            if (node.Kind == ControlType.Text && Visible(node, row.Viewport)) row.Parts.Add(node);
+            // Sender labels like "You:" can be screen-reader-only siblings.
+            if (node.Kind == ControlType.Group && node.Children.Count == 0 && !NearEditor(node.Box)) row.Parts.Add(node);
+            foreach (var child in node.Children) Parts(child, row);
+        }
+
+        void Find(Node node, Node list, Node scroll)
+        {
+            if (node.IsList) list = node;
+            var area = list ?? scroll;
+            bool item = node.Kind == ControlType.DataItem || (!WhatsApp && node.Kind == ControlType.ListItem);
+            if (item) {
+                var viewport = Viewport(area);
+                if (!Visible(node, viewport)) return;
+                Open = true;
+                var row = new Row { Element = node, Area = area, Viewport = viewport, End = scroll.AtEnd,
+                    Role = node.Kind == ControlType.DataItem ? "DataItem" : "ListItem" };
+                Parts(node, row);
+                if (row.Parts.Exists(p => p.Kind == ControlType.Text)) Rows.Add(row);
+                return; // Never count nested grid cells separately.
+            }
+
+            // Direct can expose Text > Group > Group with no DataItem/ListItem.
+            // Check both wrappers structurally here. Equality is verified later,
+            // only when there are no explicit rows and after all editor checks.
+            if (!WhatsApp && node.Kind == ControlType.Group && node.Children.Count == 1) {
+                var inner = node.Children[0];
+                if (inner.Kind == ControlType.Group && inner.Children.Count == 1 && inner.Children[0].Kind == ControlType.Text) {
+                    var text = inner.Children[0];
+                    var viewport = Viewport(area);
+                    if (Visible(node, viewport) && Visible(inner, viewport) && Visible(text, viewport)) {
+                        var row = new Row { Element = node, Area = area, Viewport = viewport, End = scroll.AtEnd,
+                            Role = "Row", Bubble = node, Inner = inner };
+                        row.Parts.Add(text);
+                        Bubbles.Add(row);
+                    }
+                    return;
+                }
+            }
+            if (node.Scrolls) scroll = node;
+            foreach (var child in node.Children) Find(child, list, scroll);
+        }
     }
 
     static string Read(IntPtr front, IntPtr window, bool wa)
     {
-        if (window == IntPtr.Zero || !InFront(front)) return "null";
+        if (!InFront(front)) return "null";
+        if (window == IntPtr.Zero) return wa ? "\"whatsapp\"" : "null";
         Wake(window);
         var page = Page(window);
-        if (page == null || !InFront(front)) return "null";
+        if (page == null) return wa ? "\"whatsapp\"" : "null";
+        return ReadPage(page, wa, () => InFront(front) && IsWindowVisible(window));
+    }
+
+    // No bulk name lookup. Check the foreground and the committed thread again
+    // immediately before each name request and before returning any results.
+    static string Name(Node node, Func<bool> current)
+    {
+        if (!current() || node.HasEditor || node.Element.Current.ControlType != node.Kind)
+            throw new ElementNotAvailableException();
+        return (node.Element.Current.Name ?? "").Trim().Trim('\u200e', '\u200f');
+    }
+
+    internal static string ReadPage(AutomationElement page, bool wa, Func<bool> foreground)
+    {
+        if (!foreground() || page.Current.IsOffscreen) return "null";
         string address = wa ? "" : Direct(page);
         if (address == null) return "null";
-        var tree = Structure(page);
-        var view = new View { Page = tree.Cached.BoundingRectangle, WhatsApp = wa };
-        foreach (AutomationElement node in tree.CachedChildren) view.Find(node, null, true, 0);
-        if (view.List == null || view.Ambiguous || !view.End || view.Page.Width <= 0) return "null";
+        Func<bool> current = () => foreground() && !page.Current.IsOffscreen && (wa || Direct(page) == address);
+        var view = new View(Structure(page), wa);
+        if (!view.Open || view.Page.Box.Width <= 0 || !current()) return "null";
+        var source = view.Rows.Count > 0 ? view.Rows : view.Bubbles;
         var rows = new List<object>();
-        var viewport = Rect.Intersect(view.List.Cached.BoundingRectangle, view.Page);
-        for (int i = Math.Max(0, view.Rows.Count - 60); i < view.Rows.Count; i++) {
-            var row = view.Rows[i];
+        Node area = null;
+        bool atEnd = true;
+        for (int i = Math.Max(0, source.Count - 60); i < source.Count; i++) {
+            var row = source[i];
+            if (!row.End) { atEnd = false; break; }
             var parts = new List<object>();
+            bool readable = false;
             foreach (var part in row.Parts) {
-                bool group = part.Cached.ControlType == ControlType.Group;
-                var rect = part.Cached.BoundingRectangle;
-                if (!group && (rect.IsEmpty || part.Cached.IsOffscreen || !rect.IntersectsWith(viewport))) continue;
-                double center = (rect.Left + rect.Width / 2 - view.Page.Left) / view.Page.Width;
-                if (!group && (center < .30 || center > 1 || Double.IsNaN(center))) continue;
-                // The only text lookup. Restrict it to the validated row in the same foreground view.
-                if (!Current(front, window, page, address)) return "null";
-                var name = (part.Current.Name ?? "").Trim().Trim('\u200e', '\u200f');
+                bool group = part.Kind == ControlType.Group;
+                var name = Name(part, current);
                 if (name.Length == 0 || name.Length > 1500) continue;
-                if (group && !Regex.IsMatch(name, @"^(?:You sent:?|[\p{L}][\p{L}\p{M} .'-]{0,78}:)$", RegexOptions.IgnoreCase)) continue;
-                parts.Add(new { role = group ? "Group" : "Text", text = name, center = group ? 0 : center });
+                if (group) {
+                    if (Regex.IsMatch(name, @"^(?:You sent:?|[\p{L}][\p{L}\p{M} .'-]{0,78}:)$", RegexOptions.IgnoreCase))
+                        parts.Add(new { role = "Group", text = name, center = 0 });
+                    continue;
+                }
+                var box = part.Box;
+                if (row.Bubble != null) {
+                    // A group name alone could be a heading or a button. Both
+                    // the wrapper and its visible Text must say the same thing.
+                    if (Name(row.Bubble, current) == name) box = row.Bubble.Box;
+                    else if (Name(row.Inner, current) == name) {
+                        box = row.Inner.Box;
+                        row.Element = row.Inner;
+                    } else continue;
+                }
+                var pane = row.Viewport;
+                if (pane.Width <= 0) continue;
+                double center = (box.Left + box.Width / 2 - view.Page.Box.Left) / view.Page.Box.Width;
+                if (center < .30 || center > 1 || Double.IsNaN(center)) continue;
+                double left = Math.Max(0, box.Left - pane.Left) / pane.Width;
+                double right = Math.Max(0, pane.Right - box.Right) / pane.Width;
+                parts.Add(new { role = "Text", text = name, center, space = new { left, right } });
+                readable = true;
             }
-            if (parts.Count > 0 && parts.Count <= 32)
-                rows.Add(new { id = Id(row.Element), role = row.Role, editable = false, parts });
+            if (!readable || parts.Count > 32) continue;
+            if (area != null && area != row.Area) { rows.Clear(); area = null; break; }
+            area = row.Area;
+            rows.Add(new { id = Id(row.Element.Element), role = row.Role, editable = false, parts });
         }
-        if (!Current(front, window, page, address)) return "null";
+        if (!current()) return "null";
+        if (!atEnd) rows.Clear();
         return new JavaScriptSerializer().Serialize(new {
-            app = wa ? "whatsapp" : "instagram", address, thread = Id(page) + ":" + Id(view.List), atEnd = view.End, rows
+            app = wa ? "whatsapp" : "instagram", address, thread = Id(page) + ":" + Id((area ?? view.Page).Element), atEnd, rows
         });
     }
 

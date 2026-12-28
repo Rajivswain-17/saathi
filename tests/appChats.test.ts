@@ -60,6 +60,16 @@ describe('turning UI Automation parts into messages', () => {
     expect(messages(frame(row('1', reply, 'Reply:')))[0]).toMatchObject({ sender: 'unknown', person: '' })
   })
 
+  it('uses the bubble margins in the message pane even when the text is far from an edge', () => {
+    function spaced(id: string, center: number, left: number, right: number, label = ''): Row {
+      const r = row(id, text, label, center)
+      return { ...r, parts: r.parts.map(p => p.role === 'Text' ? { ...p, space: { left, right } } : p) }
+    }
+    const bubbles = direct(spaced('1', .71, .20, .02), spaced('2', .59, .02, .20), spaced('3', .65, .11, .10),
+      spaced('4', .65, .11, .10, 'You:'), spaced('5', .87, .03, .22, 'You:'))
+    expect(messages(Snapshot.parse(bubbles)).map(m => m.sender)).toEqual(['mine', 'waiting', 'unknown', 'unknown', 'unknown'])
+  })
+
   it('refuses other sites, misleading hosts, non-chat pages, and missing addresses', () => {
     for (const address of ['', 'https://example.com/direct/t/42/', 'https://instagram.com.example.com/direct/t/42/',
       'https://instagram.com@example.com/direct/t/42/', 'https://www.instagram.com/', 'http://instagram.com/direct/t/42/',
@@ -217,6 +227,72 @@ function harness() {
 
 describe('one hidden reader supervised by Saathi', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('reports an open unreadable chat after 20 seconds and leaves the warning visible in Connections', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    h.ready()
+    for (let i = 0; i < 10; i++) {
+      h.emit(frame())
+      expect(h.service.status().error).toBe('')
+      await h.next()
+    }
+    h.emit(frame())
+    expect(h.service.status().error).toBe('WhatsApp is open, but Saathi cannot read this chat')
+    await h.next()
+    h.emit(null) // switching to Connections
+    expect(h.service.status().error).toBe('WhatsApp is open, but Saathi cannot read this chat')
+    await h.next()
+    h.emit(frame(row('1', 'ok')))
+    expect(h.service.status().error).toBe('')
+    expect(h.complete).not.toHaveBeenCalled()
+    h.service.stop()
+  })
+
+  it('starts a fresh interval on a chat change, losing focus, scrolling or locking', async () => {
+    const h = harness()
+    h.service.configure(both, true)
+    h.ready()
+    for (const end of [null, { ...direct(), atEnd: false }, { ...direct(), address: 'https://instagram.com/direct/t/88/' }, frame()]) {
+      for (let i = 0; i < 9; i++) {
+        h.emit(direct())
+        await h.next()
+      }
+      h.emit(end)
+      expect(h.service.status().error).toBe('')
+      await h.next()
+    }
+    h.service.configure(both, false)
+    await vi.advanceTimersByTimeAsync(30_000)
+    h.service.configure(both, true)
+    h.ready()
+    for (let i = 0; i < 10; i++) {
+      h.emit(direct({ ...mine, editable: true }))
+      expect(h.service.status().error).toBe('')
+      await h.next()
+    }
+    h.emit(direct())
+    expect(h.service.status().error).toBe('Instagram is open, but Saathi cannot read this chat')
+    h.service.configure(wa, true)
+    expect(h.service.status().error).toBe('')
+    expect(h.complete).not.toHaveBeenCalled()
+    h.service.stop()
+  })
+
+  it('does not count an invalid website or a disabled reader toward the 20 seconds', async () => {
+    const h = harness()
+    h.service.configure(ig, true)
+    h.ready()
+    for (const frameIn of [frame(), { ...direct(mine), address: 'https://example.com/' }, null]) {
+      for (let i = 0; i < 12; i++) {
+        h.emit(frameIn)
+        await h.next()
+      }
+      expect(h.service.status().error).toBe('')
+    }
+    expect(h.complete).not.toHaveBeenCalled()
+    h.service.stop()
+  })
 
   it('defaults to both switches off, sends only the enabled scope and stops when disabled or locked', () => {
     const h = harness()

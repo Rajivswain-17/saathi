@@ -1,12 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { appDrafts, appNames, ChatTimeline, Snapshot, type Candidate, type Switches } from '../core/appChats'
+import { appDrafts, appNames, ChatTimeline, isChat, messages, Snapshot, type Candidate, type Switches } from '../core/appChats'
 import { extract, type Complete } from '../core/extract'
-import type { AppChatInfo, Found } from '../core/types'
+import type { AppChat, AppChatInfo, Found } from '../core/types'
 
 const PERIOD = 2_000
 const READ_LIMIT = 5_000
+const UNREADABLE_AFTER = 20_000
 const RESTARTS = 3
 
 export function launchReader(path: string): ChildProcessWithoutNullStreams {
@@ -28,6 +29,8 @@ export class AppChats {
   private timeline = new ChatTimeline()
   private retries = 0
   private error = ''
+  private emptyChat?: { id: string; since: number }
+  private unreadable = new Set<AppChat>()
   private enabled: Switches = { whatsapp: false, instagram: false }
 
   constructor(
@@ -39,7 +42,8 @@ export class AppChats {
   ) {}
 
   status(): AppChatInfo {
-    return { ...this.enabled, error: this.error }
+    const warning = [...this.unreadable].map((app) => appNames[app] + ' is open, but Saathi cannot read this chat')
+    return { ...this.enabled, error: this.error || warning.join('. ') }
   }
 
   configure(enabled: Switches, active: boolean): void {
@@ -47,6 +51,7 @@ export class AppChats {
     this.stop()
     this.enabled = enabled
     if (switched) {
+      for (const app of this.unreadable) if (!enabled[app]) this.unreadable.delete(app)
       this.retries = 0
       this.report('')
     }
@@ -61,8 +66,32 @@ export class AppChats {
     this.changed()
   }
 
+  // Count only consecutive reads of the same eligible chat. Keep a raised warning
+  // when focus moves to Connections, until the app reads a row or the user turns it off.
+  private observe(frame: Snapshot | null): void {
+    if (!frame || !this.enabled[frame.app] || !isChat(frame) || !frame.atEnd) {
+      this.emptyChat = undefined
+      return
+    }
+    const { app, address, thread } = frame
+    if (messages(frame).length) {
+      this.emptyChat = undefined
+      if (this.unreadable.delete(app)) this.changed()
+      this.report('')
+      return
+    }
+    const id = [app, address, thread].join('|')
+    if (this.emptyChat?.id !== id) this.emptyChat = { id, since: Date.now() }
+    if (Date.now() - this.emptyChat.since >= UNREADABLE_AFTER && !this.unreadable.has(app)) {
+      this.unreadable.add(app)
+      this.report('')
+      this.changed()
+    }
+  }
+
   private closeChild(): void {
     clearTimeout(this.timer)
+    this.emptyChat = undefined
     this.timeline.leave()
     const child = this.child
     this.child = undefined
@@ -123,10 +152,11 @@ export class AppChats {
         const frame: unknown = JSON.parse(line)
         if (frame === 'whatsapp' || frame === 'instagram') {
           this.timeline.leave()
+          this.emptyChat = undefined
           if (this.enabled[frame]) this.report('Could not read ' + appNames[frame] + ' now')
         } else {
           const snapshot = frame === null ? null : Snapshot.parse(frame)
-          if (snapshot && this.enabled[snapshot.app]) this.report('')
+          this.observe(snapshot)
           const fresh = this.timeline.read(snapshot, this.enabled)
           if (fresh.length && this.scope) void this.analyse(fresh, this.scope.signal)
         }

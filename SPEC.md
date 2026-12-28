@@ -35,6 +35,7 @@ Catch → Remember → Remind → Prepare → You approve → Send → Prove
 9. Read only the foreground app on an unlocked laptop. Require the WhatsApp host and its visible WebView2 chat, or the active Chrome document's exact Instagram Direct thread address. Exclude editors and their descendants. Do not use screenshots, OCR, input simulation, focus changes or private chat APIs.
 10. Start with a baseline. Require an append after a known visible row. Skip repeats, acknowledgements, emoji and messages under three words. Only the latest message can make a new suggestion. Use up to three previous lines as context. Keep excerpts and fingerprints in memory only.
 11. Use the Slack queue and inactive card. Show the app name, **Remember** and **Not now**. Leave uncertain names empty and ask about unclear speakers. Never auto-save. Only approved task details may persist.
+12. Accept message-side WhatsApp DataItems and matching Instagram bubble groups without a list. Reject the sidebar and editor area before reading names. Warn in Connections after 20 seconds without a readable message.
 
 ## Technology
 
