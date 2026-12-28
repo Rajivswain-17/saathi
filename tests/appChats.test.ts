@@ -93,8 +93,8 @@ describe('from now, once per message', () => {
     expect(chat.read(frame(first, mine), wa)).toHaveLength(1)
     expect(chat.read(frame(row('0', 'Something from yesterday'), first, mine), wa)).toEqual([])
     expect(chat.read({ ...frame(first, theirs), atEnd: false }, wa)).toEqual([])
+    expect(chat.read(frame(first, mine, theirs), wa)).toHaveLength(1)
     expect(chat.read(frame(first, mine, theirs), wa)).toEqual([])
-    expect(chat.read(frame(first, mine, theirs, { ...mine, id: 'other-id' }), wa)).toEqual([])
     expect(chat.read(frame(row('new-view', 'This is another page')), wa)).toEqual([])
   })
 
@@ -114,9 +114,42 @@ describe('from now, once per message', () => {
     expect(chat.read({ ...direct(first, theirs), address: 'https://instagram.com/direct/t/456/' }, both)).toEqual([])
     expect(chat.read({ ...direct(first, mine), address: 'https://example.com/' }, both)).toEqual([])
     expect(chat.read(direct(first, mine), both)).toEqual([])
-    expect(chat.read(null, both)).toEqual([])
-    expect(chat.read(direct(first, mine, theirs), both)).toEqual([])
+    expect(chat.read(null, both, 1_000)).toEqual([])
+    expect(chat.read(direct(first, mine, theirs), both, 62_000)).toEqual([])
     expect(chat.read(direct(theirs, row('9', 'I will send the invoice')), both)).toHaveLength(1)
+  })
+
+  it('finds the same sentence again when the user really sends it again', () => {
+    const chat = new ChatTimeline()
+    chat.read(frame(first), wa)
+    expect(chat.read(frame(first, mine), wa)).toHaveLength(1)
+    expect(chat.read(frame(first, mine), wa)).toEqual([])
+    expect(chat.read(frame(first, mine, { ...mine, id: 'second' }), wa)).toHaveLength(1)
+    expect(chat.read(frame(first, mine, { ...mine, id: 'second' }), wa)).toEqual([])
+  })
+
+  it('keeps its place when WhatsApp gives a sent message a new ID', () => {
+    const chat = new ChatTimeline()
+    chat.read(frame(first), wa)
+    expect(chat.read(frame(first, { ...mine, id: 'sending' }), wa)).toHaveLength(1)
+    expect(chat.read(frame(first, { ...mine, id: 'sent' }), wa)).toEqual([])
+    expect(chat.read(frame(first, { ...mine, id: 'delivered' }, theirs), wa)).toMatchObject([{ message: { text: reply } }])
+  })
+
+  it('keeps its place for a click on the popup, but not for a longer absence', () => {
+    const chat = new ChatTimeline()
+    chat.read(frame(first), wa, 0)
+    chat.read(null, wa, 2_000)
+    chat.read(null, wa, 20_000)
+    expect(chat.read(frame(first, mine), wa, 22_000)).toHaveLength(1)
+    chat.read(null, wa, 24_000)
+    expect(chat.read(frame(first, mine, theirs), wa, 90_000)).toEqual([])
+  })
+
+  it('never takes old messages of another chat as new, even with the same last word', () => {
+    const chat = new ChatTimeline()
+    chat.read(frame(first, row('5', 'ok', 'Ira:')), wa)
+    expect(chat.read(frame(row('6', 'ok', 'Ravi:'), row('7', text, 'You:')), wa)).toEqual([])
   })
 
   it('does not check the other app or replay a message on re-enable', () => {
@@ -302,7 +335,7 @@ describe('one hidden reader supervised by Saathi', () => {
     expect(h.start).toHaveBeenCalledOnce()
   })
 
-  it('does not retry extraction on a malformed model reply', async () => {
+  it('asks once more after a malformed model reply, and never twice', async () => {
     const h = harness()
     h.complete.mockResolvedValue('malformed')
     h.service.configure(wa, true)
@@ -313,7 +346,7 @@ describe('one hidden reader supervised by Saathi', () => {
     await h.next()
     h.emit(frame(first, mine))
     await h.next()
-    expect(h.complete).toHaveBeenCalledOnce()
+    expect(h.complete).toHaveBeenCalledTimes(2)
     expect(h.found).not.toHaveBeenCalled()
     h.service.stop()
   })
@@ -337,6 +370,20 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.stop()
     await h.next()
     expect(h.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('finds a message that was sent while the chat was still scrolling', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    h.ready()
+    h.emit(frame(first))
+    await h.next()
+    h.emit('scrolled')
+    await h.next()
+    h.emit(frame(first, mine))
+    await h.next()
+    expect(h.found).toHaveBeenCalledOnce()
+    h.service.stop()
   })
 
   it('says so when a chat is open for 20 seconds and nothing in it can be read', async () => {

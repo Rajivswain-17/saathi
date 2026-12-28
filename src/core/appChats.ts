@@ -44,7 +44,7 @@ export interface Candidate {
 }
 
 const direct = /^https:\/\/(?:www\.)?instagram\.com\/direct\/t\/([a-zA-Z0-9_-]+)\/?$/
-const metadata = /^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|sent|delivered|read|seen|edited|forwarded|(?:today|yesterday|mon|tue|wed|thu|fri|sat|sun)(?:\s(?:at\s)?\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?)?|you sent|you:)$/i
+const metadata = /^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|sent|delivered|read|seen|edited|forwarded|(?:today|yesterday|mon|tue|wed|thu|fri|sat|sun)(?:\s(?:at\s)?\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?)?|you sent|you:|\d+ unread messages?)$/i
 
 /** Structural labels count as sender evidence. Words in a message never do. */
 export function messages(snapshot: Snapshot): Message[] {
@@ -92,44 +92,68 @@ export function worthChecking(text: string): boolean {
 const digest = (value: string): string => createHash('sha256').update(value).digest('base64url')
 const line = (m: Message): string => (m.sender === 'mine' ? 'You' : m.sender === 'unknown' ? 'Unknown' : m.person || 'Other person') + ': ' + m.text
 
-/** Only a continuous view with a known previous tail is evidence of an append.
- * Keep fingerprints, not chat histories. Changing views establishes a new baseline.
- * A virtualized row may get a new runtime ID, so deduplication also checks its text. */
-export class ChatTimeline {
-  private seen = new Set<string>()
-  private seenRows = new Set<string>()
-  private tail = ''
+/** A click on the popup, or a quick look at another window, does not start the chat again. */
+const AWAY_MS = 60_000
 
+/** Finds new messages by comparing the chat with how it looked before. Only fingerprints are kept, never the chat.
+ * The order of the words on screen decides, because apps give a message a new ID after it is sent.
+ * Without a clear match, everything on screen counts as old. */
+export class ChatTimeline {
+  private scope = ''
+  private last: string[] = []
+  private seen = new Set<string>()
+  private awaySince = 0
+
+  /** Forgets the chat. What is on screen next is old. */
   leave(): void {
-    this.tail = ''
+    this.scope = ''
+    this.last = []
+    this.seen.clear()
+    this.awaySince = 0
   }
 
-  read(frame: Snapshot | null, enabled: Switches): Candidate[] {
-    if (!frame || !enabled[frame.app]) {
+  /** Where the known messages end in the new view, or -1. */
+  private known(keys: string[], ids: string[]): number {
+    const old = this.last
+    for (let end = keys.length - 1; end >= 0; end--) {
+      const depth = Math.min(old.length, end + 1, 4)
+      // One short word can be in any chat, so alone it must also be the very same message.
+      if (depth < 2 && old.length > 1 && !this.seen.has(ids[end]!)) break
+      let same = 0
+      while (same < depth && keys[end - same] === old[old.length - 1 - same]) same++
+      if (depth > 0 && same === depth) return end
+    }
+    return -1
+  }
+
+  read(frame: Snapshot | null, enabled: Switches, now = Date.now()): Candidate[] {
+    if (!frame) {
+      this.awaySince ||= now
+      return []
+    }
+    if (!enabled[frame.app]) {
       this.leave()
       return []
     }
+    if (!frame.atEnd) return []
     const rows = messages(frame)
-    // WhatsApp exposes no stable conversation ID. Err on the side of skipping
-    // identical text across its chats instead of uploading the same row twice.
-    const scope = frame.app + '|' + (direct.exec(frame.address)?.[1] ?? '')
-    const keys = rows.map((m) => digest(scope + '|' + m.text.normalize('NFKC')))
-    const ids = rows.map((m) => digest(scope + '|' + frame.thread + '|' + m.id))
-    const anchors = ids.map((id, i) => id + keys[i])
-    const previous = anchors.lastIndexOf(this.tail)
-    this.tail = frame.atEnd ? anchors.at(-1) ?? '' : ''
+    const scope = digest(frame.app + '|' + (direct.exec(frame.address)?.[1] ?? '') + '|' + frame.thread)
+    if (scope !== this.scope || (this.awaySince && now - this.awaySince > AWAY_MS)) this.leave()
+    this.awaySince = 0
+    const keys = rows.map((m) => digest(m.text.normalize('NFKC')))
+    const ids = rows.map((m) => digest(m.id))
+    const previous = this.known(keys, ids)
     const fresh: Candidate[] = []
-    for (const [i, message] of rows.entries()) {
-      const key = keys[i]!
-      const id = ids[i]!
-      const repeated = this.seen.has(key) || this.seenRows.has(id)
-      this.seen.add(key)
-      this.seenRows.add(id)
-      if (repeated || !frame.atEnd || previous < 0 || i <= previous || !worthChecking(message.text)) continue
+    if (previous >= 0) for (const [i, message] of rows.entries()) {
+      // A message that was edited keeps its ID, and is not new.
+      if (i <= previous || this.seen.has(ids[i]!) || !worthChecking(message.text)) continue
       const shown = rows.slice(Math.max(0, i - 3), i + 1)
       const others = new Set(shown.map((m) => m.person).filter(Boolean))
       fresh.push({ app: frame.app, message, input: shown.map(line).join('\n'), partner: others.size === 1 ? [...others][0]! : '' })
     }
+    this.scope = scope
+    this.last = keys
+    for (const id of ids) this.seen.add(id)
     return fresh
   }
 }

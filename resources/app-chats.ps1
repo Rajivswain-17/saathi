@@ -373,7 +373,9 @@ public static class SaathiReader
         var tree = Structure(page);
         var view = new View { WhatsApp = wa };
         view.Start(tree);
-        if (view.Ambiguous || !view.End) return "null";
+        if (view.Ambiguous) return "null";
+        // The user scrolled up, or the chat is still moving after a new message.
+        if (!view.End) return "\"scrolled\"";
         // A chat is open, because there is a box to type in, but no message could be read.
         if (view.Rows.Count == 0) return view.Composer.IsEmpty || !Current(front, window, page, address) ? "null" : wa ? "\"whatsapp-unread\"" : "\"instagram-unread\"";
         var rows = new List<object>();

@@ -211,7 +211,10 @@ function onSlackFound({ drafts, done }: Reading, chat: SlackChat): void {
 function queueFound(drafts: Found[]): void {
   if (!isOn()) return
   const known = store.list()
-  waiting.push(...drafts.filter((d) => d.needsDirection || !alreadySaved(d, known)))
+  // The same promise sent twice in a chat needs one card.
+  const open = [...waiting, ...(state.phase === 'found' ? state.drafts : [])]
+  const shown = (d: Found): boolean => open.some((o) => o.source === d.source && o.direction === d.direction && o.action === d.action && o.person === d.person && o.dueAt === d.dueAt)
+  waiting.push(...drafts.filter((d) => !shown(d) && (d.needsDirection || !alreadySaved(d, known))))
   if (!cardFree()) return
   if (waiting.length) showWaiting()
   else showFinished()

@@ -129,6 +129,9 @@ export class AppChats {
           this.timeline.leave()
           this.unreadSince ||= Date.now()
           if (this.enabled[unread] && Date.now() - this.unreadSince >= UNREAD_MS) this.report(appNames[unread] + ' is open, but Saathi cannot read this chat')
+        } else if (frame === 'scrolled') {
+          // The place in the chat is kept. Messages below it are found when the chat is at its end again.
+          this.unreadSince = 0
         } else if (frame === 'whatsapp' || frame === 'instagram') {
           this.timeline.leave()
           if (this.enabled[frame]) this.report('Could not read ' + appNames[frame] + ' now')

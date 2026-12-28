@@ -241,7 +241,7 @@ export async function extract(text: string, complete: Complete, now = new Date()
     return await ask()
   } catch (e) {
     // Now and then a reply is cut off or malformed. One more try usually fixes it.
-    if (!onlyLatest && (e instanceof SyntaxError || e instanceof z.ZodError)) return ask()
+    if (e instanceof SyntaxError || e instanceof z.ZodError) return ask()
     throw e
   }
 }

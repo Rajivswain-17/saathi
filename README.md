@@ -101,7 +101,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 215 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 220 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -183,7 +183,7 @@ tests         automatic tests, and checks with the real models
 - It can miss a promise or misread a date, so look at the card before you click Remember.
 - It reads Slack channels and direct messages, but not replies inside threads.
 - Automatic capture in the two extra apps is experimental. It needs Windows PowerShell 5.1 and accessible message rows. Only a foreground WhatsApp Desktop chat or a Chrome page at `https://www.instagram.com/direct/t/…` qualifies. Other browsers, WhatsApp Web, unopened chats and background windows are outside its scope.
-- When you open or switch chats, scroll back or return to a window, visible messages can become the new starting point. A gap in the visible history, repeated wording (even in another WhatsApp chat), a changed layout, short replies or a missed two-second poll can all cause misses. Instagram uses bubble position, so check the speaker. Use **Ctrl+Shift+Space** for a missed promise.
+- When you open or switch chats, or come back after more than a minute, the messages on screen are the new starting point. A changed layout or short replies can also cause misses. A promise that is already in your list gets no second card. Instagram uses bubble position, so check the speaker. Use **Ctrl+Shift+Space** for a missed promise.
 - A read times out after five seconds. After three automatic restarts the reader reports an error. Switch the affected app off and back on to retry.
 - Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.
 - With Hands-free on, people who talk right next to you can make Saathi pause, and without earphones it can hear itself.
