@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, isEcho, isNod, onlyStop, saysMore, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, inEnglish, isEcho, isNod, onlyStop, saysMore, saysYes, severalMeant, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -268,5 +268,52 @@ describe('asking for the list again', () => {
   it('knows which words really ask for more', () => {
     expect(['Aur kya hai?', 'Baaki do batao', 'What else?', 'The rest please'].map(saysMore)).toEqual([true, true, true, true])
     expect(['Kya hai thoda bataoge mujhe?', 'Are kya hai vo to batao pehle.', 'Kya baaki hai?'].map(saysMore)).toEqual([false, false, false])
+  })
+})
+
+describe('several promises at once', () => {
+  const P = make('p', 'Send photo', 'Bapuni')
+  const S = make('s', 'Send resume', 'Bapuni')
+  const all = [A, B, P, S]
+  const ids = (said: string, near: string[] = [], list = all): string | null => severalMeant(said, list, near)?.map((c) => c.id).join('') ?? null
+  it('finds the promises that are meant', () => {
+    expect(ids('Okay, ye donon pending promises completed hai, so in donon ko done kar do.', ['a', 'p'])).toBe('ap')
+    expect(ids('Dono ho gaye', [], [A, P])).toBe('ap')
+    expect(ids('Sab completed hain mere promises.')).toBe('abps')
+    expect(ids('Ye sab ho gaye', ['a', 'b', 'p'])).toBe('abp')
+    expect(ids('Photo aur invoice ho gaye')).toBe('pa')
+    expect(ids('Pehla aur teesra wala ho gaya', ['a', 'b', 'p'])).toBe('ap')
+    expect(ids('Bapuni ke sab ho gaye')).toBe('aps')
+    expect(ids('Invoice chhod ke sab ho gaya')).toBe('bps')
+    expect(ids('Sab ho gaya, bas resume baaki hai')).toBe('abp')
+    expect(ids('Bapuni ko chhod ke sab ho gaye')).toBe('b')
+  })
+  it('asks instead of guessing', () => {
+    expect([ids('Dono ho gaye'), ids('Dono nahi hue', ['a', 'p']), ids('Invoice ho gaya aur photo kal bhejunga'), ids('Sab nahi hua')]).toEqual(['', '', '', ''])
+  })
+  it('leaves sentences about one promise alone', () => {
+    expect([ids('Invoice ho gaya'), ids('Bapuni ko invoice bhej diya'), ids('Photo sab bhej diye'), ids('Sabse pehle wala ho gaya'), ids('Ho gaya')]).toEqual([null, null, null, null, null])
+  })
+  it('makes one command of it', () => {
+    expect(parseCommand(say('done'), 'Dono ho gaye', [A, P], 'a')).toEqual({ intent: 'many', what: 'done', ids: ['a', 'p'], minutes: 10 })
+    expect(parseCommand(say('done'), 'Dono ho gaye, bye', [A, P], 'a')).toMatchObject({ intent: 'many' })
+    expect(parseCommand(say('done'), 'Dono ho gaye', all, 'a')).toEqual({ intent: 'which' })
+  })
+  it('knows a yes from a no', () => {
+    expect(['Haan', 'Haan, delete kar do', 'Yes, all of them'.replace(' of', ''), 'Ok kar do'].map(saysYes)).toEqual([true, true, true, true])
+    expect(['Na', 'Nahi', 'Haan par sirf invoice delete karo', 'Ruko'].map(saysYes)).toEqual([false, false, false, false])
+  })
+  it('hears "aur mere kya kya promises hain" as the whole list', () => {
+    for (const i of ['list', 'more']) expect(parseCommand(say(i), 'Aur mere kya kya promises hain abhi?', all, null)).toEqual({ intent: 'list' })
+    expect(parseCommand(say('more'), 'Aur kya kya promises hain abhi?', all, null)).toEqual({ intent: 'more' })
+  })
+})
+
+describe('answers of the model that drift', () => {
+  it('are put right', () => {
+    expect(['Resume bhejna', 'Budget sheet bhejni hai', 'Send invoice', 'Call Priya'].map(inEnglish)).toEqual(['send resume', 'send budget sheet', 'Send invoice', 'Call Priya'])
+    expect(parseCommand(say('times'), 'Invoice kab tak bhejna hai?', [A, B], null)).toEqual({ intent: 'about', id: 'a' })
+    expect(parseCommand(say('times'), 'Monday ko kya karna hai?', [A, B], null)).toEqual({ intent: 'ask' })
+    expect(parseCommand(say('times'), 'Sabka time batao', [A, B], null)).toEqual({ intent: 'times' })
   })
 })
