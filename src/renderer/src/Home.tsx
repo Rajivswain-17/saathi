@@ -14,7 +14,7 @@ type ListTab = Exclude<Tab, 'Connections' | 'Settings'>
 const isList = (t: Tab): t is ListTab => t !== 'Connections' && t !== 'Settings'
 
 const EMPTY: Record<ListTab, string> = {
-  'My promises': 'No promises yet. Select a message in any app and press Ctrl+Shift+Space.',
+  'My promises': 'No promises yet. Select a message in any app and press the shortcut below, or click Talk and say it.',
   'Waiting for': 'Nobody owes you anything right now.',
   Done: 'Finished promises will appear here.'
 }
@@ -84,7 +84,7 @@ export function Home() {
       )}
       </div>
       <footer>
-        <small>{info?.shortcutOk === false ? 'Shortcut unavailable' : `Ctrl + Shift + Space · Capture a promise${info?.talkShortcut ? `   |   ${info.talkShortcut.replaceAll('+', ' + ')} · Talk` : ''}`}</small>
+        <small>{info?.shortcutOk === false ? 'Shortcut unavailable' : `${(info?.shortcut ?? 'Ctrl+Shift+Space').replaceAll('+', ' + ')} · Capture a promise${info?.talkShortcut ? `   |   ${info.talkShortcut.replaceAll('+', ' + ')} · Talk` : ''}`}</small>
         <div className="actions">
           <button onClick={() => void window.saathi.openCard()}>＋ Add a promise</button>
           <button className="go" disabled={!info?.background.on} onClick={() => void window.saathi.talk()}>Talk</button>

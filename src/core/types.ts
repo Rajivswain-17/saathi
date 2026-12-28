@@ -183,6 +183,8 @@ export interface Info {
   hasKey: boolean
   shortcut: string
   shortcutOk: boolean
+  /** True where the user chose their own keys. */
+  ownShortcuts: { talk: boolean; capture: boolean }
 }
 
 /** One question and its answer. The same id comes again when more of it is known. */
@@ -221,6 +223,10 @@ export interface SaathiApi {
   setInterrupt(on: boolean): Promise<void>
   setBackground(name: keyof Background, on: boolean): Promise<void>
   quit(): Promise<void>
+  /** While the user presses new keys, the old shortcuts must not act. */
+  pickShortcut(picking: boolean): Promise<void>
+  /** Null goes back to the usual one. */
+  setShortcut(which: 'talk' | 'capture', shortcut: string | null): Promise<{ ok: boolean; message: string }>
   setBrief(change: Partial<Omit<BriefInfo, 'next'>>): Promise<void>
   /** Gives the brief at once. */
   hearBrief(): Promise<void>

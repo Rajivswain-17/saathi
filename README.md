@@ -65,6 +65,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - Snooze, mute for today, or answer by voice
 - A morning brief at the time you choose: *"Good morning! Aaj aapke 3 promises hain…"* It comes by itself, once a day
 - Works in the background without a taskbar button. Turn it off and on with one button in Settings
+- Choose your own shortcuts: click one in Settings and press the keys you want
 
 **Talks with you**
 - *"Sabse pehle kya karna chahiye?"* It checks what is late and which deadline is nearest.
@@ -90,7 +91,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 128 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 132 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|

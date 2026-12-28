@@ -12,6 +12,7 @@ import { Store } from '../core/store'
 import { dueStage, snoozeTime } from '../core/reminders'
 import { prepare, replyLanguage, sayReminder, sayReply } from '../core/speech'
 import type { Language, SpokenPart } from '../core/speech'
+import { isShortcut, readable } from '../core/shortcut'
 import { asksBrief, brief, briefDue, nextBrief, passedToday, type BriefSettings } from '../core/brief'
 import { minutesText, newTask, pendingLine, spokenTime, transcribe, understand } from '../core/voice'
 import type { Command, Turn } from '../core/voice'
@@ -42,7 +43,7 @@ let tray: Tray | null = null
 let home: BrowserWindow | null = null
 let card: BrowserWindow | null = null
 let quitting = false
-let shortcutOk = false
+let captureShortcut = ''
 let talkShortcut = ''
 /** True while a spoken reminder should be followed by listening. */
 let listenNext = false
@@ -69,6 +70,8 @@ function showHome(): void {
       width: Math.max(minWidth, Math.min(920, area.width - 32)),
       height: Math.max(minHeight, Math.min(680, area.height - 32)),
       minWidth, minHeight, backgroundColor: '#f7f3ea', title: 'Saathi', icon, show: false, autoHideMenuBar: true, webPreferences })
+    // Alt would open the hidden menu and take the keys away while the user chooses a shortcut.
+    home.removeMenu()
     home.once('ready-to-show', () => home?.show())
     home.on('close', (e) => {
       if (quitting) return
@@ -920,8 +923,29 @@ const background = (): Background => ({
 function setShortcuts(): void {
   globalShortcut.unregisterAll()
   if (!isOn()) return
-  shortcutOk = globalShortcut.register(SHORTCUT, onShortcut)
-  talkShortcut = TALK_SHORTCUTS.find((s) => globalShortcut.register(s, talk)) ?? ''
+  // The user's own choice comes first. If another app has taken it, the usual one still works.
+  const first = (wanted: string | null, usual: string[], act: () => void): string =>
+    [...(wanted ? [wanted] : []), ...usual].find((s) => !globalShortcut.isRegistered(s) && globalShortcut.register(s, act)) ?? ''
+  captureShortcut = first(store.setting('key.capture'), [SHORTCUT], onShortcut)
+  talkShortcut = first(store.setting('key.talk'), TALK_SHORTCUTS, talk)
+}
+
+/** Tries the new shortcut at once, and keeps the old one if it cannot be used. */
+function setShortcut(which: 'talk' | 'capture', wanted: string | null): { ok: boolean; message: string } {
+  const name = `key.${which}`
+  const old = store.setting(name)
+  if (wanted && !isShortcut(wanted)) return { ok: false, message: 'That one cannot be used. Try another.' }
+  if (wanted && isOn() && wanted === (which === 'talk' ? captureShortcut : talkShortcut)) return { ok: false, message: 'Saathi already uses that one for something else.' }
+  store.setSetting(name, wanted)
+  setShortcuts()
+  const now = which === 'talk' ? talkShortcut : captureShortcut
+  const ok = !isOn() || (wanted ? now === wanted : now !== '')
+  if (!ok) {
+    store.setSetting(name, old)
+    setShortcuts()
+  }
+  changed()
+  return ok ? { ok, message: wanted ? `Saved. Press ${readable(wanted)} in any app.` : `Back to ${readable(now)}.` } : { ok, message: 'Another app is already using that one. Try another.' }
 }
 
 function setTray(): void {
@@ -1173,9 +1197,11 @@ function registerIpc(): void {
   handle('hear-brief', () => {
     if (isOn() && !mail.sending) void giveBrief().catch((e: unknown) => console.error('Brief failed:', friendlyError(e)))
   })
+  handle('pick-shortcut', (on) => (z.boolean().parse(on) ? globalShortcut.unregisterAll() : setShortcuts()))
+  handle('set-shortcut', (which, shortcut) => setShortcut(z.enum(['talk', 'capture']).parse(which), z.string().max(40).nullable().parse(shortcut)))
   handle('quit', () => app.quit())
   handle('pause-slack', (on) => pauseSlack(z.boolean().parse(on)))
-  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: talkShortcut.replace('Control', 'Ctrl'), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: 'Ctrl+Shift+Space', shortcutOk }))
+  handle('info', (): Info => ({ brief: briefInfo(), welcome: store.setting('welcome') === 'show', background: background(), signal, speed: speed.heard ? speed : null, hasKey: loadSecret('sarvam') !== '', slack: slack.status(), mail: mail.status(), slackPaused: slack.paused(), voice: voice(), autoListen: autoListen(), interrupt: store.setting('listen.over') !== '0', talkShortcut: readable(talkShortcut), names: store.setting('names') ?? store.setting('slack.name') ?? '', muted: muted(), shortcut: readable(captureShortcut || SHORTCUT), shortcutOk: captureShortcut !== '' || !isOn(), ownShortcuts: { talk: store.setting('key.talk') !== null, capture: store.setting('key.capture') !== null } }))
   handle('save-key', async (value) => {
     const key = z.string().trim().min(8).max(300).safeParse(value)
     if (!key.success) return { ok: false, message: 'That does not look like an API key.' }
@@ -1261,7 +1287,7 @@ else {
     const byWindows = process.argv.includes('--hidden')
     if (loadSecret('sarvam') === '' || !(byWindows || background().quiet)) showHome()
     else if (!byWindows && Notification.isSupported()) {
-      const note = new Notification({ title: isOn() ? 'Saathi is running' : 'Saathi is off', body: isOn() && talkShortcut ? `Press ${talkShortcut.replace('Control', 'Ctrl')} to talk.` : 'Click here to open it.', icon, silent: true })
+      const note = new Notification({ title: isOn() ? 'Saathi is running' : 'Saathi is off', body: isOn() && talkShortcut ? `Press ${readable(talkShortcut)} to talk.` : 'Click here to open it.', icon, silent: true })
       note.on('click', showHome)
       note.show()
     }
