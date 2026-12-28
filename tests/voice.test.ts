@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, isEcho, isNod, onlyStop, saysMore, saysYes, severalMeant, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
+import { answerLine, minutesText, nextLine, parseCommand, parseTask, pendingLine, search, heardItem, clockTime, givesTime, inEnglish, isBare, clocks, isEcho, isNod, movedTo, nameOnly, parseChange, parseParts, onlyStop, saysMore, saysYes, severalMeant, swapWord, whichEmail, nothingMore, pointedAt, timesFor, timesLine, withoutCommand, withoutModel } from '../src/core/voice'
 import { BargeGate, SpeechGate, toWav } from '../src/renderer/src/mic'
 import { levelOf } from '../src/main/signal'
 import type { Commitment } from '../src/core/types'
@@ -314,6 +314,8 @@ describe('answers of the model that drift', () => {
     expect(['Resume bhejna', 'Budget sheet bhejni hai', 'Send invoice', 'Call Priya'].map(inEnglish)).toEqual(['send resume', 'send budget sheet', 'Send invoice', 'Call Priya'])
     expect(parseCommand(say('times'), 'Invoice kab tak bhejna hai?', [A, B], null)).toEqual({ intent: 'about', id: 'a' })
     expect(parseCommand(say('times'), 'Monday ko kya karna hai?', [A, B], null)).toEqual({ intent: 'ask' })
+    expect(parseCommand(say('times'), 'Kal ke liye kya hai?', [A, B], null)).toEqual({ intent: 'ask' })
+    expect(parseCommand(say('times'), 'Inki deadline kya hai?', [A, B], null)).toEqual({ intent: 'times' })
     expect(parseCommand(say('unclear'), 'Kitna time bacha hai?', [A, B], null)).toEqual({ intent: 'times' })
     expect(parseCommand(say('times'), 'Sabka time batao', [A, B], null)).toEqual({ intent: 'times' })
   })
@@ -345,5 +347,73 @@ describe('a time for a promise that was misheard', () => {
   })
   it('answers simple sentences when the model fails', () => {
     expect(['Now tell me what all are the promises.', 'Okay bye', 'Hmm what'].map((s) => withoutModel(s).intent)).toEqual(['list', 'close', 'unclear'])
+  })
+})
+
+describe('corrections by voice', () => {
+  const R = make('r', 'Send invoice and ratio', 'resume')
+  const J = make('j', 'Send promises', 'Virat Kohli')
+  const all = [R, J]
+  it('hears a correction, and not a person called resume', () => {
+    const said = 'Change that ratio to resume, that not ratio, that is resume.'
+    expect(parseCommand(say('change'), said, all, null)).toEqual({ intent: 'change', id: 'r' })
+    expect(parseCommand(say('set_person', '', 0, 0, 'resume'), said, all, null)).toEqual({ intent: 'change', id: 'r' })
+  })
+  it('changes only what the user said', () => {
+    const fix = (task: string, person: string, said: string): unknown => parseChange(JSON.stringify({ task, person }), said, R)
+    expect(fix('Send invoice and resume', 'resume', 'Change ratio to resume')).toEqual({ action: 'Send invoice and resume', person: '' })
+    expect(fix('Send invoice and resume', 'Priya', 'Ratio nahi, resume, Priya ko')).toEqual({ action: 'Send invoice and resume', person: 'Priya' })
+    expect([fix('Send invoice and contract', '', 'Change ratio to resume'), fix('Send', '', 'Change it')]).toEqual([null, null])
+    expect(parseChange(JSON.stringify({ task: 'Send report', person: '' }), 'Invoice nahi, report', A)).toEqual({ action: 'Send report', person: 'Bapuni' })
+    expect(parseChange(JSON.stringify({ task: 'Send invoice', person: 'Bapuni' }), 'Theek hai', A)).toBe(null)
+  })
+  it('swaps a word without the model', () => {
+    const swap = (said: string): string | null => swapWord(said, 'Send invoice and ratio')
+    expect(['Change that ratio to resume, that not ratio, that is resume.', 'Usme ratio ki jagah resume likho.', 'Ratio nahi, resume hai.', "It's not ratio, it's resume"].map(swap)).toEqual(Array(4).fill('Send invoice and resume'))
+    expect(['Change the time to 5', 'Ratio nahi hai', 'Change Priya to Rahul', 'Theek hai'].map(swap)).toEqual([null, null, null, null])
+  })
+  it('answers "kisko bhejna hai" from the promise', () => {
+    for (const i of ['ask', 'set_person', 'unclear']) expect(parseCommand(say(i), 'To whom I can send invoice and resume, kisko bhejna hai resume aur invoice?', all, null)).toEqual({ intent: 'about', id: 'r' })
+    expect(parseCommand(say('ask'), 'To whom to send, kisko bhejna hai?', all, 'r')).toEqual({ intent: 'about', id: 'r' })
+    expect(parseCommand(say('ask'), 'Kisko bhejna hai?', all, null)).toEqual({ intent: 'list' })
+  })
+  it('knows a name from anything else', () => {
+    expect(['Priya', 'Rahul ko', "It's for Virat Kohli.", 'Priya ke liye hai'].map(nameOnly)).toEqual(['Priya', 'Rahul', 'Virat Kohli', 'Priya'])
+    expect(['Resume', 'Pata nahi', 'Okay', 'Kisko?', 'Sab done kar do', 'Mere kya kya promises hain'].map(nameOnly)).toEqual([null, null, null, null, null, null])
+  })
+  it('does not take the word promises for a name of one', () => {
+    expect(parseCommand(say('done'), 'Okay, saare promises clear ho gaye hain, sabko done kar do.', all, 'r')).toMatchObject({ intent: 'many', what: 'done', ids: ['r', 'j'] })
+    expect(parseCommand(say('done'), 'Are maine bola na sabko done kar do.', all, null)).toMatchObject({ intent: 'many', ids: ['r', 'j'] })
+  })
+  it('splits a sentence only into words that were said', () => {
+    const said = 'Kal Priya ko invoice aur Rahul ko resume bhejna hai'
+    const two = ['Kal Priya ko invoice bhejna hai', 'Kal Rahul ko resume bhejna hai']
+    expect(parseParts(JSON.stringify({ tasks: two }), said)).toEqual(two)
+    expect(parseParts(JSON.stringify({ tasks: ['Kal Priya ko invoice bhejna hai', 'Kal Amit ko photo bhejna hai'] }), said)).toEqual([said])
+    expect(parseParts(JSON.stringify({ tasks: [said] }), said)).toEqual([said])
+  })
+})
+
+it('does not take "the last one" or "mun pathai deichi" for a name', () => {
+  for (const [said, named] of [['The last one is done.', 'The last one'], ['Hoigala, mun pathai deichi.', 'mun pathai deichi']] as const) expect(parseCommand(say('done', named), said, [A], 'a')).toEqual({ intent: 'done', id: 'a' })
+})
+
+describe('a new time by voice', () => {
+  const now = new Date(2026, 11, 28, 16, 0)
+  const old = '2026-12-29T18:00'
+  it('reads the hour the user said, and keeps the day', () => {
+    // The model answered 9 pm today for this one.
+    expect(movedTo('Isko chhah baje mein das baje ka kar do raat ka.', '2026-12-28T21:00', old, now)).toBe('2026-12-29T22:00')
+    expect(movedTo('Isko 8 baje kar do', null, old, now)).toBe('2026-12-29T20:00')
+    expect(movedTo('Kal subah saadhe nau baje', '2026-12-29T09:00', old, now)).toBe('2026-12-29T09:30')
+    expect(movedTo('Make it today at 7 pm', '2026-12-28T19:00', old, now)).toBe('2026-12-28T19:00')
+    expect(movedTo('At ten a.m.', null, null, now)).toBe('2026-12-29T10:00')
+    expect(movedTo('Friday tak', '2027-01-01T18:00', old, now)).toBe('2027-01-01T18:00')
+    expect(movedTo('Do ghante baad', '2026-12-28T18:00', old, now)).toBe('2026-12-28T18:00')
+  })
+  it('knows spoken clock times', () => {
+    const c = (s: string): string[] => clocks(s).map((x) => `${x.hour}:${x.minute}${x.sure ? '' : '?'}`)
+    expect([c('raat das baje'), c('subah saat baje'), c('shaam paanch baje'), c('paune gyarah baje subah'), c('7:30 pm'), c('teen baje'), c('dopahar barah baje'), c('isko done kar do')]).toEqual([['22:0'], ['7:0'], ['17:0'], ['10:45'], ['19:30'], ['3:0?'], ['12:0'], []])
+    expect(c('das baje, chhah baje nahi')).toEqual(['10:0?'])
   })
 })

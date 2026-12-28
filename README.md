@@ -72,6 +72,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - Talk over it at any time. *"Ruko"* or a real request stops it, and *"ye wala"* means the promise it was reading out. *"Okay, okay"* does not stop it, and it ignores voices much quieter than yours
 - *"Ye kisko bhejna hai?"* It remembers what you were talking about.
 - *"Dono ho gaye."* *"Invoice chhod ke sab ho gaya."* It marks several promises at once, and *"nahi, abhi nahi hua"* opens them all again.
+- *"Kal Priya ko invoice aur Rahul ko resume bhejna hai."* It saves two promises. If it misheard a word, say *"change ratio to resume"*
 - *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
 
 **Finishes the work**
@@ -91,7 +92,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 132 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 142 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
