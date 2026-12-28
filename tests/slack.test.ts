@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { checkChat as readNew, cleanText, safeName } from '../src/core/slack'
+import { checkChat as readNew, cleanText, MANIFEST, newAppUrl, safeName } from '../src/core/slack'
 import type { Cursors, Message, SlackApi } from '../src/core/slack'
 import type { Draft, SlackChat } from '../src/core/types'
 
@@ -68,4 +69,12 @@ describe('checking a Slack chat', () => {
   it('turns Slack markup into plain text', async () => {
     expect(await cleanText('<@U2> see <https://x.co|the deck> &amp; <https://y.co>', async () => 'Bapuni')).toBe('@Bapuni see the deck & https://y.co')
   })
+})
+
+it('offers the same Slack app as the guide, and it can only read', () => {
+  const guide = JSON.parse(/```json\n([\s\S]*?)```/.exec(readFileSync('docs/slack.md', 'utf8'))![1]!)
+  expect(MANIFEST).toEqual(guide)
+  expect(MANIFEST.oauth_config.scopes.user.every((s) => /:(?:read|history)$/.test(s))).toBe(true)
+  const url = new URL(newAppUrl())
+  expect([url.host, JSON.parse(url.searchParams.get('manifest_json')!)]).toEqual(['api.slack.com', guide])
 })

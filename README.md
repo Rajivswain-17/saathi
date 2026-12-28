@@ -100,7 +100,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 181 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 188 automatic tests. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -164,7 +164,7 @@ tests         automatic tests, and checks with the real models
 
 - Your promises are stored on your computer.
 - These go to Sarvam: text you select, new messages in the Slack chats you tick with a few before them, what you say while the card shows **Listening** or when you interrupt Saathi, and the text of emails it writes.
-- **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot retract a file already uploaded.
+- **Settings → Privacy → Check contents with Sarvam Document AI** is off by default. With it off, attachment checks stay local. With it on, previewing a supported attachment (PDF, PNG, JPEG or TIFF within the app’s size limit) uploads the entire document to Sarvam for classification, even before you save or send. Turning it off cancels active checks and prevents further uploads. It cannot take back a file already uploaded: Sarvam [keeps documents for 45 days](https://docs.sarvam.ai/doc-ai/resources/data-retention).
 - Gmail receives attachments when you choose **Save draft**, **Send** or **Send anyway**.
 - The microphone is on only while the card shows **Listening**, or while Saathi answers, so that you can interrupt. While it answers, the sound stays on your computer until you, or somebody close to you, talks. You can turn interrupting off. Recordings are not saved.
 - Saathi looks for files only in folders you add, and reads back only the email it just sent.

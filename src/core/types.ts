@@ -91,6 +91,8 @@ export interface MailView extends MailText {
 }
 
 export interface MailInfo {
+  /** True when the user only has to sign in, without a Google file of their own. */
+  oneClick: boolean
   state: 'off' | 'connecting' | 'on' | 'error'
   address: string
   message: string
@@ -161,6 +163,8 @@ export interface BriefInfo {
   /** Local date and time of the next one. */
   next: string
 }
+
+export type HelpPage = 'slack' | 'slack-app' | 'gmail'
 
 export interface Info {
   brief: BriefInfo
@@ -237,6 +241,8 @@ export interface SaathiApi {
   setWelcome(on: boolean): Promise<void>
   /** Opens Sarvam's page for API keys in the browser. */
   getKey(): Promise<void>
+  /** Opens the steps for an app, or Slack's page for a new app, in the browser. */
+  openHelp(page: HelpPage): Promise<void>
   /** Sends one recorded sentence. Returns null when the card already shows the answer. */
   /** `cut` is how far Saathi had spoken, from 0 to 1, when the user interrupted it. `resume` means nobody spoke. */
   voiceCommand(wav: Uint8Array, cut?: number, early?: number): Promise<VoiceAnswer | null>
@@ -267,7 +273,7 @@ export interface SaathiApi {
   mailDraft(text: MailText & { rev: number }): Promise<void>
   /** Called only by the Send button. */
   mailSend(text: MailText & { rev: number }): Promise<void>
-  mailConnect(): Promise<void>
+  mailConnect(ownFile?: boolean): Promise<void>
   mailDisconnect(): Promise<void>
   folderAdd(): Promise<void>
   folderRemove(folder: string): Promise<void>

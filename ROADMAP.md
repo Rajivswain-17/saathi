@@ -10,8 +10,8 @@
 |---|---|---|---|
 | 1. Catch | 25 Dec | Saathi finds and saves promises | 6 of 6, complete |
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
-| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 10 of 12, 1 awaiting a live check |
-| 4. Polish | 28 Dec | Reliable and good-looking | 5 of 11, 1 awaiting a live check |
+| 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 10 of 12 |
+| 4. Polish | 28 Dec | Reliable and good-looking | 7 of 13 |
 | 5. Show | 28-29 Dec | Installer, live page, README, video | 1 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
 
@@ -85,7 +85,9 @@
 - ✅ 4.7 Connections tab, and a Settings menu with clear names
 - ✅ 4.8 Morning brief at the time the user chooses
 - ✅ 4.9 Choose your own shortcuts
-- 🟡 4.10 Warn about a mismatched attachment before sending. Check locally first, ask before enabling Sarvam Document AI and let the user send immediately.
+- ✅ 4.10 Connect Sarvam, Slack and Gmail in the welcome screen, or maybe later
+- ✅ 4.11 Connect Gmail with one click
+- 🟡 4.12 Warn about a mismatched attachment before sending. Check locally first, ask before enabling Sarvam Document AI and let the user send immediately.
 
 ## Phase 5: Show (28-29 Dec)
 
