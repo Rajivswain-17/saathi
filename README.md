@@ -162,7 +162,7 @@ Read [exactly what goes where](docs/privacy.md).
 ## Limits
 
 - It can miss a promise or misread a date, so look at the card before you click **Remember**.
-- Reading WhatsApp, Discord, Instagram and LinkedIn is experimental. It sees only the open chat in the front window.
+- Reading WhatsApp, Discord, Instagram and LinkedIn is experimental. It sees only the open chat in the front window. On LinkedIn, use the small chat box at the bottom of the page, not the full Messaging page.
 - Slack needs a small setup in your own workspace: see [docs/slack.md](docs/slack.md). Gmail connects with one click in the installed app, but Google has not reviewed Saathi yet. It shows a warning first, and up to 100 people can connect. From the code, Gmail needs [your own Google project](docs/gmail.md).
 - The installer is unsigned, so Windows may show a warning. See [updates and safety](docs/updates.md).
 - It needs the internet, and it runs only on Windows.

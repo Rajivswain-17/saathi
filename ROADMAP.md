@@ -49,7 +49,7 @@
 - ✅ 3.10 Offer promises from WhatsApp Desktop and Instagram Direct in Chrome through the same queue and card as Slack
 - ✅ 3.11 Auto-done in Slack: after a message like "bhej diya", Saathi asks "Is this done?"
 - ✅ 3.12 Write a kind reminder from Waiting for or by voice. Check the email before sending. Only a verified send adds a date, and the promise stays open. The database upgrade preserves older promises.
-- ✅ 3.13 LinkedIn in Chrome, tested in the small chat box
+- ✅ 3.13 LinkedIn in Chrome, tested in the small chat box. The full Messaging page does not work yet and is planned for 1.0.1
 - 🟡 3.14 Discord Desktop. The last fix still needs a look in the real app
 - ✅ 3.15 Promises in emails the user sends from Gmail
 
