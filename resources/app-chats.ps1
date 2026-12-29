@@ -423,6 +423,7 @@ public static class SaathiReader
         public List<AutomationElement> Headings = new List<AutomationElement>();
         // On the full page, the name of the person can stand just outside the part with the messages.
         public List<AutomationElement> Above = new List<AutomationElement>();
+        public int Levels;
         public List<AutomationElement> Items = new List<AutomationElement>();
 
         static bool Visible(AutomationElement n)
@@ -564,7 +565,7 @@ public static class SaathiReader
         void LookAbove(AutomationElement n, AutomationElement skip, int depth)
         {
             var kind = n.Cached.ControlType;
-            if (n == skip || depth > 24 || IsList(kind) || Clickable(kind) || Other(n) || Composer(n) || Excluded(n) || kind == ControlType.Window) return;
+            if (n == skip || depth > 40 || IsList(kind) || Clickable(kind) || Other(n) || Composer(n) || Excluded(n) || kind == ControlType.Window) return;
             if (kind == ControlType.Text) {
                 Rect r = n.Cached.BoundingRectangle;
                 if (Visible(n) && r.Bottom <= Pane.Top + 1 && Pane.Top - r.Top <= Math.Max(120, Pane.Height * .35) &&
@@ -600,8 +601,10 @@ public static class SaathiReader
                     if (area.Messages == null && !(window >= 0 && Regex.IsMatch(Classes(root), "msg-overlay-conversation"))) continue;
                     foreach (AutomationElement child in root.CachedChildren) FocusIn(child, area);
                     // The nearest part around the chat that has a line above it holds the name.
-                    for (int up = i - 1; !area.Window && area.Messages != null && up >= Math.Max(0, i - 6) && area.Above.Count == 0; up--)
+                    for (int up = i - 1; !area.Window && area.Messages != null && up >= 0 && area.Above.Count == 0; up--) {
+                        area.Levels++;
                         foreach (AutomationElement child in path[up].CachedChildren) area.LookAbove(child, path[up + 1], 0);
+                    }
                     areas.Add(area);
                     return;
                 }
@@ -732,7 +735,8 @@ public static class SaathiReader
             return new JavaScriptSerializer().Serialize(new {
                 app = "linkedin", chat, region = Window ? "window" : "messaging",
                 address = Window ? "https://www.linkedin.com/" : "https://www.linkedin.com/messaging/",
-                thread = Id(Root) + ":" + Id(Messages), atEnd = true, rows
+                thread = Id(Root) + ":" + Id(Messages), atEnd = true,
+                look = "in " + Headings.Count + " above " + Above.Count + " up " + Levels, rows
             });
         }
     }

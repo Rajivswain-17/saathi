@@ -504,6 +504,22 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.stop()
   })
 
+  it('asks once more about the new message alone when only older ones were answered', async () => {
+    const h = harness()
+    const answer = (quote: string) => JSON.stringify({ items: [{ quote, speaker: 'user', act: 'promise', action: 'Call', person: '', deadline_words: '', due_date: '', due_time: '' }] })
+    h.complete.mockResolvedValueOnce(answer(text)).mockResolvedValueOnce(answer(reply))
+    h.service.configure(wa, true)
+    h.ready()
+    h.emit(frame(first, mine))
+    await h.next()
+    h.emit(frame(first, mine, row('3', reply, 'You:')))
+    await h.next()
+    expect(h.complete).toHaveBeenCalledTimes(2)
+    expect(h.complete.mock.calls[1]![1]).not.toContain(text)
+    expect(h.found).toHaveBeenCalledOnce()
+    h.service.stop()
+  })
+
   it('finds a message that was sent while the page was unreadable for a moment', async () => {
     const h = harness()
     h.service.configure(wa, true)
@@ -536,6 +552,15 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.configure(neither, true)
     expect(h.service.status().error).toBe('')
   })
+})
+
+it('keeps a promise when the app lost a space, and still drops one from an older line', () => {
+  const message = { id: '1', text: 'I willsend you the passport copy tomorrow', sender: 'mine' as const, person: '' }
+  const draft = (quote: string): Draft => ({ direction: 'mine', action: 'Send passport copy', person: '', dueAt: null, quote, context: '' })
+  const candidate = { app: 'linkedin' as const, message, input: 'You: ' + message.text, partner: '', chat: 'Priya' }
+  expect(appDrafts(candidate, [draft('I will send you the passport copy tomorrow')])).toHaveLength(1)
+  expect(appDrafts(candidate, [draft('I will send you the certificate')])).toEqual([])
+  expect(appDrafts({ ...candidate, message: { ...message, text: 'ok thanks' } }, [draft('I')])).toEqual([])
 })
 
 describe('chats in a browser', () => {

@@ -21,6 +21,8 @@ export const Snapshot = z.object({
   chat: z.string().max(100),
   atEnd: z.boolean(),
   region: z.enum(['window', 'messaging']).optional(),
+  /** Counts for the check mode. */
+  look: z.string().max(40).optional(),
   rows: z.array(z.object({
     id: z.string().min(1).max(256),
     role: z.enum(['DataItem', 'ListItem', 'Row']),
@@ -339,6 +341,10 @@ export class ChatTimeline {
 const ASKS = / (?:(?:bhej|kar|de|bata|likh|la|dila|dekh|send) ?(?:dena|dijiye|dijiyega|dijiega|do na|de na)|bhejna please|please send|can you|could you) /
 const WILL = / (?:\S*(?:unga|ungi|oonga|oongi|enge|engi)|i will|ill|i ll|we will|haan|ha|ok|okay|sure|yes) /
 
+/** The model sometimes answers only about the older lines. Then the new message is worth one more look, alone. */
+export const lookAgain = (candidate: Candidate, drafts: Draft[], cards: Found[]): string | null =>
+  drafts.length && !cards.length && WILL.test(' ' + plain(candidate.message.text) + ' ') && candidate.input.includes('\n') ? line(candidate.message) : null
+
 /** A promise quoted from context is old. The model cannot supply a sender or a contact. */
 export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const { app, message } = candidate
@@ -347,7 +353,10 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? (app === 'linkedin' ? personName(candidate.chat) : candidate.partner) : message.person
   /** A channel is a place and nobody's name. */
   const channel = app === 'discord' && candidate.chat.startsWith('#')
-  return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
+  // Some apps lose a space while typing ("I willsend it"), and the model may put it back.
+  const tight = (s: string): string => plain(s).replaceAll(' ', '')
+  const said = (quote: string): boolean => !!plain(quote) && (text.includes(' ' + plain(quote) + ' ') || (tight(quote).length >= 12 && tight(message.text).includes(tight(quote))))
+  return drafts.filter((d) => said(d.quote)).map((d) => ({
     // Words of nobody explain nothing on the card.
     ...d, context: /^(?:Unknown|Other person):/.test(d.context) ? '' : d.context, source: app, app: appNames[app],
     // In a group, the person and the group have different names, and the card shows both.

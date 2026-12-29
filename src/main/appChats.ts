@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { appDrafts, appNames, ChatTimeline, linkedInShape, messages, Snapshot, type Candidate, type Switches } from '../core/appChats'
+import { appDrafts, appNames, ChatTimeline, linkedInShape, lookAgain, messages, Snapshot, type Candidate, type Switches } from '../core/appChats'
 import { extract, type Complete } from '../core/extract'
 import type { AppChatInfo, Found } from '../core/types'
 
@@ -200,7 +200,7 @@ export class AppChats {
           if (LOG && snapshot) {
             const seen = messages(snapshot, names, snapshot.app === 'discord' ? this.discordName() : '')
             const count = (s: string): number => seen.filter((m) => m.sender === s).length
-            this.note(`${snapshot.app} rows ${snapshot.rows.length} read ${seen.length} (mine ${count('mine')}, other ${count('waiting')}, unclear ${count('unknown')}) title ${snapshot.chat ? 'yes' : 'no'} names ${names.filter((n) => n.trim()).length} new ${fresh.length}${took > 2000 ? ' slow' : ''}`)
+            this.note(`${snapshot.app} rows ${snapshot.rows.length} read ${seen.length} (mine ${count('mine')}, other ${count('waiting')}, unclear ${count('unknown')}) title ${snapshot.chat ? 'yes' : 'no'}${snapshot.look ? ' (' + snapshot.look + ')' : ''} names ${names.filter((n) => n.trim()).length} new ${fresh.length}${took > 2000 ? ' slow' : ''}`)
             if (snapshot.app === 'linkedin') this.note('last rows: ' + snapshot.rows.slice(-3).map((row) => '[' + linkedInShape(row, names, snapshot.chat) + ']').join(' '))
           } else if (LOG) this.note('no chat in front')
           if (fresh.length && this.scope) void this.analyse(fresh, this.scope.signal)
@@ -215,9 +215,16 @@ export class AppChats {
     for (const candidate of fresh) {
       if (signal.aborted) break
       try {
-        const drafts = await extract(candidate.input, this.complete(signal), now, [], true)
+        let drafts = await extract(candidate.input, this.complete(signal), now, [], true)
         if (signal.aborted) break
-        const current = appDrafts(candidate, drafts)
+        let current = appDrafts(candidate, drafts)
+        const alone = lookAgain(candidate, drafts, current)
+        if (alone) {
+          this.note('only older messages were answered, asking again about the new one')
+          drafts = await extract(alone, this.complete(signal), now, [], true)
+          if (signal.aborted) break
+          current = appDrafts(candidate, drafts)
+        }
         this.note(`checked a new message: ${drafts.length} found, ${current.length} for a card`)
         if (current.length) this.found(current)
       } catch {
