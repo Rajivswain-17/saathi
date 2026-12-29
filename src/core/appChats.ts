@@ -66,11 +66,16 @@ const aside = (s: string): boolean => !/[\p{L}\p{N}]/u.test(s) || metadata.test(
 /** The first message of a group shows a name and a time, and the next ones show neither. LinkedIn may also say
  * "Priya Shah sent the following message at 2:40 PM" for screen readers. Two different names, or a time without
  * a name, mean that the sender is not known. */
-function linkedInRow(row: Snapshot['rows'][number], previous: string): { author: string; body: string } {
+function linkedInRow(row: Snapshot['rows'][number], previous: string, known: string[] = []): { author: string; body: string } {
   const names = new Set<string>()
   let head = false
   const words: string[] = []
   const parts = row.parts.map((p) => ({ label: p.role === 'Group', text: cleanName(p.text) }))
+  // The name and the time can also be one piece: "Nila Rao • 7:50 PM". Without the dot, only an exact known name counts.
+  const joined = parts.length > 1 ? /^(.{2,80}?)(\s*[·•]\s*|\s+)(\d{1,2}:\d\d(?:\s?[ap]\.?m\.?)?)$/i.exec(parts[0]!.text) : null
+  if (joined && clock(joined[3]!) && (known.includes(joined[1]!.toLowerCase()) || (/[·•]/.test(joined[2]!) && personName(joined[1]!)))) {
+    parts.splice(0, 1, { label: parts[0]!.label, text: joined[1]! }, { label: false, text: joined[3]! })
+  }
   const time = parts.findIndex((p) => clock(p.text))
   for (const [i, p] of parts.entries()) {
     const told = /^(.+?) sent the following messages? at\b/i.exec(p.text)?.[1]
@@ -83,7 +88,15 @@ function linkedInRow(row: Snapshot['rows'][number], previous: string): { author:
     else if (time > i) names.add(personName(p.text) || '?')
     else if (!p.label) words.push(p.text)
   }
-  const author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  let author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  if (head && !author) {
+    // LinkedIn can put more words beside the name, such as "View Priya's profile". The exact name of the user, or of
+    // the person at the top of the chat, still counts then. A name that belongs to somebody else keeps it unclear.
+    const beside = [...names, ...parts.slice(0, Math.max(time, 0)).filter((p) => !aside(p.text)).map((p) => p.text)].filter((n) => n !== '?')
+    const exact = beside.filter((n) => known.includes(n.toLowerCase()))
+    const first = plain(exact[0] ?? '').split(' ')[0]!
+    if (first && beside.every((n) => plain(n).split(' ').includes(first)) && new Set(exact.map((n) => n.toLowerCase())).size === 1) author = exact[0]!
+  }
   return { author, body: words.at(-1) ?? '' }
 }
 
@@ -95,6 +108,18 @@ function whoIs(author: string, own: string[], chat: string): Message['sender'] {
   if (name === other) return 'waiting'
   if (own.includes(name)) return 'mine'
   return other && own.some((n) => n.length > 2 && n.split(' ').every((w) => name.split(' ').includes(w))) ? 'mine' : 'unknown'
+}
+
+/** For the check mode: what kind of words stand in a row, never the words. */
+export function linkedInShape(row: Snapshot['rows'][number], names: string[], chat: string): string {
+  const own = names.map((n) => cleanName(n).toLowerCase()).filter(Boolean), other = cleanName(chat).toLowerCase()
+  return row.parts.map((p) => {
+    const s = cleanName(p.text), low = s.toLowerCase()
+    const has = (n: string): boolean => !!n && low.includes(n)
+    return (p.role === 'Group' ? 'link:' : '') + (own.includes(low) ? 'ME' : low === other ? 'THEM' : clock(s) ? 'time'
+      : / sent the following messages? at/i.test(s) ? 'sent-line' : aside(s) ? 'aside'
+      : `${s.split(' ').length}w${own.some(has) ? '+me' : ''}${has(other) ? '+them' : ''}`)
+  }).join(' ') || 'empty'
 }
 
 function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
@@ -110,7 +135,7 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
     // The first row of a chat is a small profile: the name, "1st" and the job. Nobody said that.
     if (row.parts.some((p) => /(?:^|[·•\s])(?:1st|2nd|3rd\+?)(?: degree connection)?$/i.test(cleanName(p.text)) && p.text.length < 100)
       && !row.parts.some((p) => clock(cleanName(p.text)))) { author = ''; continue }
-    const parsed = linkedInRow(row, author)
+    const parsed = linkedInRow(row, author, [...own, cleanName(snapshot.chat).toLowerCase()].filter(Boolean))
     author = parsed.author
     if (!parsed.body) continue
     const sender = whoIs(author, own, snapshot.chat)

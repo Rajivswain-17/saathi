@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { appDrafts, appNames, ChatTimeline, messages, Snapshot, type Candidate, type Switches } from '../core/appChats'
+import { appDrafts, appNames, ChatTimeline, linkedInShape, messages, Snapshot, type Candidate, type Switches } from '../core/appChats'
 import { extract, type Complete } from '../core/extract'
 import type { AppChatInfo, Found } from '../core/types'
 
@@ -70,10 +70,10 @@ export class AppChats {
     this.open()
   }
 
-  private lastNote = ''
+  private lastNotes: string[] = []
   private note(message: string): void {
-    if (!LOG || message === this.lastNote) return
-    this.lastNote = message
+    if (!LOG || this.lastNotes.includes(message)) return
+    this.lastNotes = [message, ...this.lastNotes].slice(0, 2)
     console.log(new Date().toTimeString().slice(0, 8), 'chat:', message)
   }
 
@@ -201,6 +201,7 @@ export class AppChats {
             const seen = messages(snapshot, names, snapshot.app === 'discord' ? this.discordName() : '')
             const count = (s: string): number => seen.filter((m) => m.sender === s).length
             this.note(`${snapshot.app} rows ${snapshot.rows.length} read ${seen.length} (mine ${count('mine')}, other ${count('waiting')}, unclear ${count('unknown')}) title ${snapshot.chat ? 'yes' : 'no'} names ${names.filter((n) => n.trim()).length} new ${fresh.length}${took > 2000 ? ' slow' : ''}`)
+            if (snapshot.app === 'linkedin') this.note('last rows: ' + snapshot.rows.slice(-3).map((row) => '[' + linkedInShape(row, names, snapshot.chat) + ']').join(' '))
           } else if (LOG) this.note('no chat in front')
           if (fresh.length && this.scope) void this.analyse(fresh, this.scope.signal)
         }

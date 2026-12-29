@@ -26,6 +26,22 @@ it('uses Settings names and the title for my own promise, ignoring prior senders
   expect(clock.read(next, enabled, 3, names)).toEqual([])
 })
 
+it('knows the exact names although LinkedIn puts more words beside them', () => {
+  const senders = (page: Snapshot) => messages(page, ['Nila Rao']).map((m) => [m.sender, m.text])
+  const more = ['View Nila’s profile', 'NILA RAO', '• 7:50 PM', body]
+  expect(senders(frame(more))).toEqual([['mine', body]])
+  expect(senders(frame(['Priya', 'Priya (She/Her) 1st', '7:50 PM', body]))).toEqual([['waiting', body]])
+  // The name and the time in one piece.
+  expect(senders(frame(['Nila Rao • 7:50 PM', body]))).toEqual([['mine', body]])
+  expect(senders(frame(['Priya 7:50 PM', body]))).toEqual([['waiting', body]])
+  expect(senders(frame(['Priya', '7:50 PM', body], ['Lunch is at 1:30 PM', 'Sent']))[1]![0]).toBe('waiting')
+  // Both names, or neither of them, stay unclear.
+  expect(senders(frame(['Priya', 'NILA RAO', '7:50 PM', body]))).toEqual([['unknown', body]])
+  expect(senders(frame(['View profile', 'Somebody Else', '7:50 PM', body]))).toEqual([['unknown', body]])
+  // A name inside the message is not a sender.
+  expect(senders(frame(['Priya', '7:50 PM', 'Ask Nila Rao about it please']))).toEqual([['waiting', 'Ask Nila Rao about it please']])
+})
+
 it('inherits a separate visible name and time until another header or a gap', () => {
   const page = frame(['Priya', '10:20 AM'], [body], ['I will call you tomorrow'], ['Nila', '11:20 AM', body], [], [body])
   expect(messages(page, ['Nila']).map(m => [m.sender, m.person])).toEqual([
