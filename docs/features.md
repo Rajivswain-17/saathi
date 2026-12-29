@@ -4,7 +4,7 @@ The short version is in the [README](../README.md#what-it-does).
 
 **Catches promises**
 - From Slack, automatically, in the chats you tick
-- From the chat in front of you in WhatsApp Desktop, Discord Desktop, Instagram Direct or LinkedIn in Chrome, if enabled separately. Saathi uses Windows accessibility and needs no extra login.
+- From the chat in front of you in WhatsApp, Discord, Instagram Direct or LinkedIn, if enabled separately. WhatsApp and Discord work in the desktop app and in the browser. Saathi uses Windows accessibility and needs no extra login.
 - From a selected message in other apps, with one shortcut
 - From your voice
 

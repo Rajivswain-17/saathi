@@ -22,7 +22,7 @@ Saathi does the whole job:
 
 | | |
 |---|---|
-| **Catches promises** | In WhatsApp Desktop, Discord Desktop, Instagram and LinkedIn in Chrome, Slack, and emails you send from Gmail. In any other app, select the text and press **Ctrl+Shift+Space** |
+| **Catches promises** | In WhatsApp and Discord, both the desktop apps and the browser, Instagram Direct, LinkedIn, Slack, and emails you send from Gmail. In any other app, select the text and press **Ctrl+Shift+Space** |
 | **Understands** | Who, what, when and where. *"Haan, kar dungi"* is a promise. *"Kal toh main chand par jaungi"* is a joke, so no card appears |
 | **Reminds you** | By card, and by voice near the deadline, with the person and the app: *"You promised Kabir on Slack to share the budget sheet."* |
 | **Talks with you** | *"Sabse pehle kya karna chahiye?"* *"Dono ho gaye."* *"Aaj shaam ko yaad dilana."* |
@@ -40,7 +40,7 @@ See [everything Saathi does](docs/features.md).
 2. Select any message, such as *"Haan, kal 11 baje tak client report bhej dunga"*, and press **Ctrl+Shift+Space**. A card shows the task and the time. Click **Remember**.
 3. Press **Ctrl+Alt+M** and ask *"Aaj mera kya pending hai?"* Saathi answers in Hinglish, then listens again.
 4. Say *"Yaad rakhna, kal Priya ko invoice bhejna hai."* It is saved and read back to you.
-5. For automatic suggestions, [connect Slack](docs/slack.md) or choose **Connections → Find promises in other apps**. Turn on WhatsApp Desktop, Discord Desktop, Instagram Direct or LinkedIn in Chrome, read the notice and confirm. Keep an open chat at the latest message for a few seconds. New promises appear on a card with **Remember** and **Not now**.
+5. For automatic suggestions, [connect Slack](docs/slack.md) or choose **Connections → Find promises in other apps**. Turn on WhatsApp, Discord, Instagram Direct or LinkedIn, read the notice and confirm. Keep an open chat at the latest message for a few seconds. New promises appear on a card with **Remember** and **Not now**.
 6. [Connect Gmail](docs/gmail.md), and say *"Uske liye mail ready karo, formal style mein."*
 
 ## Built on Sarvam
@@ -78,7 +78,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 307 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 317 automatic tests, and 13 of them run only on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -138,7 +138,7 @@ Paste your key in **Connections**. Slack and Gmail are optional: see [docs/slack
 | Memory | SQLite, on your computer |
 | Selected text from any app | [selection-hook](https://github.com/0xfullex/selection-hook) |
 | Slack | Official Web API, read-only |
-| WhatsApp Desktop, Discord Desktop, Instagram Direct and LinkedIn in Chrome | [Windows PowerShell helper](resources/app-chats.ps1) using Windows UI Automation, read-only |
+| WhatsApp, Discord, Instagram Direct and LinkedIn | [Windows PowerShell helper](resources/app-chats.ps1) using Windows UI Automation, read-only |
 | Gmail | Official API, with Google's own sign-in page |
 | Checks on every AI answer | Zod and plain code |
 
@@ -162,7 +162,7 @@ Read [exactly what goes where](docs/privacy.md).
 ## Limits
 
 - It can miss a promise or misread a date, so look at the card before you click **Remember**.
-- Reading WhatsApp, Discord, Instagram and LinkedIn is experimental. It sees only the open chat in the front window.
+- Reading WhatsApp, Discord, Instagram and LinkedIn is experimental. It sees only the open chat in the front window, in the desktop apps, Chrome and Brave. Edge is allowed too, but we have not tested it yet. Firefox does not work.
 - Slack needs a small setup in your own workspace: see [docs/slack.md](docs/slack.md). Gmail connects with one click in the installed app, but Google has not reviewed Saathi yet. It shows a warning first, and up to 100 people can connect. From the code, Gmail needs [your own Google project](docs/gmail.md).
 - The installer is unsigned, so Windows may show a warning. See [updates and safety](docs/updates.md).
 - It needs the internet, and it runs only on Windows.
