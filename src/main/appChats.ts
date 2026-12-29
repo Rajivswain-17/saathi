@@ -52,6 +52,7 @@ export class AppChats {
 
   configure(enabled: Switches, active: boolean): void {
     const switched = enabled.whatsapp !== this.enabled.whatsapp || enabled.instagram !== this.enabled.instagram || !!enabled.linkedin !== !!this.enabled.linkedin || !!enabled.discord !== !!this.enabled.discord
+      || (enabled.browser ?? []).join() !== (this.enabled.browser ?? []).join()
     this.stop()
     this.enabled = enabled
     if (switched) {
@@ -131,7 +132,8 @@ export class AppChats {
     const { whatsapp, instagram, linkedin } = this.enabled
     const previous = linkedin ? ['linkedin', whatsapp && 'whatsapp', instagram && 'instagram'].filter(Boolean).join('+')
       : whatsapp && instagram ? 'both' : whatsapp ? 'whatsapp' : instagram ? 'instagram' : ''
-    const command = [previous, this.enabled.discord && 'discord'].filter(Boolean).join('+')
+    const browser = (this.enabled.browser ?? []).filter((app) => this.enabled[app]).map((app) => 'browser-' + app)
+    const command = [previous, this.enabled.discord && 'discord', ...browser].filter(Boolean).join('+')
     let began: number | undefined
     let reading = false
     const poll = (): void => {

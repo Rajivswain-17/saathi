@@ -136,6 +136,10 @@ describe.runIf(process.platform === 'win32')('LinkedIn Windows UIA', () => {
     expect(timeline.read(page, enabled, 3, ['Nila'])).toEqual([])
     expect(data.nestedScroll).toBe('scrolled')
   })
+  it('accepts edges that are rounded by zoom, and does not warn on the empty new-message page', () => {
+    expect(messages(Snapshot.parse(data.nestedZoom), ['Nila']).map(m => m.text)).toEqual([body, 'I will call you tomorrow'])
+    expect(data.new).toBeNull()
+  })
   it('drops a changed tab and never follows a preload frame on the feed', () => {
     expect(data.nestedChanged).toBeNull()
     expect(data.nestedFeed).toBeNull()

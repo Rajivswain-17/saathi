@@ -127,6 +127,15 @@ public static class SaathiReader
         return match.Success ? "https://www.instagram.com/direct/t/" + match.Groups[1].Value + "/" : null;
     }
 
+    // The committed address of the tab, checked before any text is read. No substring match.
+    static bool WhatsAppWeb(AutomationElement page)
+    {
+        var address = page.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
+        return address != null && Regex.IsMatch(address, @"\Ahttps://web\.whatsapp\.com/(?:[?#][^\s\\]*)?\z");
+    }
+
+    static bool IsBrowser(string process) { return process == "chrome" || process == "msedge" || process == "brave"; }
+
     static AutomationElement Structure(AutomationElement page, bool linked = false)
     {
         // Cache only structure. Bulk-caching Name or Value would also read the composer.
@@ -393,10 +402,10 @@ public static class SaathiReader
         return String.Join(" ", words);
     }
 
-    static bool Current(IntPtr front, IntPtr window, AutomationElement page, string address)
+    static bool Current(IntPtr front, IntPtr window, AutomationElement page, string address, bool web)
     {
         return InFront(front) && IsWindowVisible(window) && !page.Current.IsOffscreen &&
-            (address.Length == 0 || Direct(page) == address);
+            (web ? WhatsAppWeb(page) : address.Length == 0 || Direct(page) == address);
     }
 
     // LinkedIn is scoped independently. Never run the page-wide bubble finder here.
@@ -583,7 +592,11 @@ public static class SaathiReader
         // Document. Never walk arbitrary documents (ads, profiles or embedded sites).
         static bool Covers(AutomationElement node, ControlType kind, Rect page)
         {
-            return node.Cached.ControlType == kind && Visible(node) && node.Cached.BoundingRectangle == page;
+            if (node.Cached.ControlType != kind || !Visible(node)) return false;
+            // Browser zoom and display scaling can round the edges differently.
+            Rect box = node.Cached.BoundingRectangle;
+            return Math.Abs(box.Left - page.Left) <= 2 && Math.Abs(box.Top - page.Top) <= 2 &&
+                Math.Abs(box.Right - page.Right) <= 2 && Math.Abs(box.Bottom - page.Bottom) <= 2;
         }
 
         AutomationElement preload;
@@ -698,7 +711,7 @@ public static class SaathiReader
     {
         string url = LinkedAddress(page);
         if (url == null || !current()) return "null";
-        bool thread = Regex.IsMatch(url, @"\Ahttps://www\.linkedin\.com/messaging/thread/[^/?#]+/?(?:[?#].*)?\z");
+        bool thread = Regex.IsMatch(url, @"\Ahttps://www\.linkedin\.com/messaging/thread/(?!new(?:[/?#]|\z))[^/?#]+/?(?:[?#].*)?\z");
         var area = LinkedArea.Choose(Structure(page, true), url.StartsWith("https://www.linkedin.com/messaging/", StringComparison.Ordinal), thread);
         Func<bool> safe = () => current() && LinkedAddress(page) == url && (area == null || area.SameDocument());
         if (!safe()) return "null";
@@ -709,7 +722,7 @@ public static class SaathiReader
         return safe() ? result : "null";
     }
 
-    // Discord Desktop only. A channel URL is required before caching even the layout.
+    // Discord Desktop, and discord.com in a browser. A channel URL is required before caching even the layout.
     static string DiscordAddress(AutomationElement page)
     {
         var url = page.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
@@ -905,7 +918,8 @@ public static class SaathiReader
         return area.Read(address, () => current() && DiscordAddress(page) == address);
     }
 
-    static string Read(IntPtr front, IntPtr window, bool wa, bool instagram, bool linkedin)
+    // "wa" is the desktop app. In a browser, the address of the tab decides which app it is.
+    static string Read(IntPtr front, IntPtr window, bool wa, bool web, bool instagram, bool linkedin, bool discord)
     {
         if (window == IntPtr.Zero || !InFront(front)) return "null";
         Wake(window);
@@ -916,9 +930,24 @@ public static class SaathiReader
             catch (ElementNotAvailableException) { return "null"; }
             catch { return "\"linkedin\""; }
         }
+        if (!wa && discord && DiscordAddress(page) != null) {
+            try { return ReadDiscord(page, () => InFront(front) && !page.Current.IsOffscreen); }
+            catch (ElementNotAvailableException) { return "null"; }
+            catch { return "\"discord\""; }
+        }
+        web = !wa && web && WhatsAppWeb(page);
+        if (web) {
+            try { return ReadChat(front, window, page, "", true, true); }
+            catch (ElementNotAvailableException) { return "null"; }
+            catch { return "\"whatsapp\""; }
+        }
         if (!wa && !instagram) return "null";
         string address = wa ? "" : Direct(page);
-        if (address == null) return "null";
+        return address == null ? "null" : ReadChat(front, window, page, address, wa, false);
+    }
+
+    static string ReadChat(IntPtr front, IntPtr window, AutomationElement page, string address, bool wa, bool web)
+    {
         var tree = Structure(page);
         var view = new View { WhatsApp = wa };
         view.Start(tree);
@@ -926,13 +955,13 @@ public static class SaathiReader
         // The user scrolled up, or the chat is still moving after a new message.
         if (!view.End) return "\"scrolled\"";
         // A chat is open, because there is a box to type in, but no message could be read.
-        if (view.Rows.Count == 0) return view.Composer.IsEmpty || !Current(front, window, page, address) ? "null" : wa ? "\"whatsapp-unread\"" : "\"instagram-unread\"";
+        if (view.Rows.Count == 0) return view.Composer.IsEmpty || !Current(front, window, page, address, web) ? "null" : wa ? "\"whatsapp-unread\"" : "\"instagram-unread\"";
         var rows = new List<object>();
         for (int i = Math.Max(0, view.Rows.Count - 30); i < view.Rows.Count; i++) {
             var row = view.Rows[i];
             var parts = new List<object>();
             // The only place where a message is read. The same view must still be in front.
-            if (!Current(front, window, page, address)) return "null";
+            if (!Current(front, window, page, address, web)) return "null";
             foreach (var part in row.Parts) {
                 var name = Words(part);
                 if (name.Length == 0 || name.Length > 1500) continue;
@@ -944,19 +973,20 @@ public static class SaathiReader
                 rows.Add(new { id = Id(row.Element), role = row.Role, editable = false, parts });
         }
         string chat = view.Title(tree);
-        if (!Current(front, window, page, address)) return "null";
+        if (!Current(front, window, page, address, web)) return "null";
         return new JavaScriptSerializer().Serialize(new {
             app = wa ? "whatsapp" : "instagram", chat, address, thread = Id(page) + ":" + (view.List == null ? "" : Id(view.List)), atEnd = view.End, rows
         });
     }
 
+    // Words like "whatsapp" allow what the user agreed to first: the desktop apps, and Instagram and
+    // LinkedIn in Chrome. "browser-whatsapp" also allows that app in the other supported browsers.
     public static string Poll(string command)
     {
-        bool discord = command == "discord" || command.EndsWith("+discord", StringComparison.Ordinal);
-        if (command.EndsWith("+discord", StringComparison.Ordinal)) command = command.Substring(0, command.Length - 8);
-        bool linkedin = command.StartsWith("linkedin", StringComparison.Ordinal);
-        bool whatsapp = command == "whatsapp" || command == "both" || (linkedin && command.Contains("+whatsapp"));
-        bool instagram = command == "instagram" || command == "both" || (linkedin && command.Contains("+instagram"));
+        var words = new List<string>(command.Split('+'));
+        bool both = words.Contains("both");
+        bool whatsapp = both || words.Contains("whatsapp"), instagram = both || words.Contains("instagram");
+        bool linkedin = words.Contains("linkedin"), discord = words.Contains("discord");
         if (!whatsapp && !instagram && !linkedin && !discord) return "null";
         IntPtr front = GetForegroundWindow();
         if (!InFront(front)) return "null";
@@ -971,10 +1001,18 @@ public static class SaathiReader
             catch { return "\"discord\""; }
         }
         bool wa = whatsapp && (process == "whatsapp.root" || process == "whatsapp");
-        if (!wa && !((instagram || linkedin) && process == "chrome" && Kind(front) == "Chrome_WidgetWin_1")) return "null";
-        try { return Read(front, wa ? Inside(front) : front, wa, instagram, linkedin); }
+        bool web = whatsapp && words.Contains("browser-whatsapp");
+        if (!wa) {
+            if (!IsBrowser(process) || Kind(front) != "Chrome_WidgetWin_1") return "null";
+            bool first = process == "chrome";
+            instagram = instagram && (first || words.Contains("browser-instagram"));
+            linkedin = linkedin && (first || words.Contains("browser-linkedin"));
+            discord = discord && words.Contains("browser-discord");
+            if (!web && !instagram && !linkedin && !discord) return "null";
+        }
+        try { return Read(front, wa ? Inside(front) : front, wa, web, instagram, linkedin, discord); }
         catch (ElementNotAvailableException) { return "null"; } // Tab, chat or window changed.
-        catch { return wa ? "\"whatsapp\"" : !instagram ? "\"linkedin\"" : "\"instagram\""; }
+        catch { return wa ? "\"whatsapp\"" : instagram ? "\"instagram\"" : linkedin ? "\"linkedin\"" : "null"; }
     }
 }
 '@

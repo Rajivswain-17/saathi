@@ -61,6 +61,7 @@ class TestNode : IRawElementProviderFragmentRoot, IValueProvider, IScrollProvide
             layout=="full" || layout=="missing" || layout.StartsWith("nested") ?
             "https://www.linkedin.com/messaging/thread/42/":"https://www.linkedin.com/mynetwork/grow";
         if(layout=="nestedFeed") Location="https://www.linkedin.com/feed/";
+        if(layout=="new") Location="https://www.linkedin.com/messaging/thread/new/";
         var list=new TestNode(ControlType.List,"left",0,120,210,500,Row(0,150,"left"));
         var comments=Group(240,100,300,600,
             new TestNode(ControlType.List,"private",240,140,270,380,Row(240,200,"private")),
@@ -81,8 +82,9 @@ class TestNode : IRawElementProviderFragmentRoot, IValueProvider, IScrollProvide
                 layout=="nestedWrong"?"https://www.linkedin.com/feed/":"https://www.linkedin.com/preload/?view=1";
             var wrapper=new TestNode(ControlType.Document,"title",0,0,1000,800,inner){Url=""};
             if(layout=="nestedAside") wrapper.Rect=new Rect(0,0,300,200);
+            if(layout=="nestedZoom") { wrapper.Rect=new Rect(1,0,999,799); inner.Rect=new Rect(1,1,998,799); }
             page=new TestNode(ControlType.Document,"title",0,0,1000,800,Group(0,0,1000,800,wrapper));
-        } else if(layout!="feed" && layout!="missing") {
+        } else if(layout!="feed" && layout!="missing" && layout!="new") {
             bool two=layout=="two" || layout=="unclear";
             if(two) {
                 var other=Chat(350,layout,false,true,false);
@@ -185,7 +187,7 @@ public static class ChatLayoutFixture
         var results = new Dictionary<string,object>();
         var json = new JavaScriptSerializer();
         foreach(string layout in new[]{"window","full","profile","two","unclear","feed","empty","scroll","wrong","missing",
-            "nested","nestedScroll","nestedFeed","nestedForeign","nestedWrong","nestedAside","nestedUnmarked","nestedChanged"}) {
+            "new","nestedZoom","nested","nestedScroll","nestedFeed","nestedForeign","nestedWrong","nestedAside","nestedUnmarked","nestedChanged"}) {
             TestNode.Fixture(layout);
             var frame=AutomationElement.FromHandle(TestNode.Handle);
             var page=frame.FindFirst(TreeScope.Children,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document));

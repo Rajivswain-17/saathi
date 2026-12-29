@@ -31,7 +31,7 @@ export const Snapshot = z.object({
   })).max(60)
 })
 export type Snapshot = z.infer<typeof Snapshot>
-export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean; discord?: boolean }
+export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean; discord?: boolean; /** Apps the user also allowed in every supported browser. */ browser?: AppChat[] }
 
 interface Message {
   id: string

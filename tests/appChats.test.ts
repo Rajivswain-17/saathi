@@ -1,5 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -506,5 +507,38 @@ describe('one hidden reader supervised by Saathi', () => {
     expect(h.start).toHaveBeenCalledTimes(4)
     h.service.configure(neither, true)
     expect(h.service.status().error).toBe('')
+  })
+})
+
+describe('chats in a browser', () => {
+  const source = readFileSync(resolve('resources/app-chats.ps1'), 'utf8')
+  const address = (name: string): RegExp => {
+    const found = new RegExp(name + '[\\s\\S]*?@"\\\\A(.+?)\\\\z"').exec(source)
+    return new RegExp('^' + found![1]! + '$')
+  }
+  it('reads only the exact WhatsApp and Discord pages', () => {
+    const wa = address('static bool WhatsAppWeb')
+    for (const ok of ['https://web.whatsapp.com/', 'https://web.whatsapp.com/?lang=en']) expect(ok).toMatch(wa)
+    for (const bad of ['http://web.whatsapp.com/', 'https://web.whatsapp.com.example.com/', 'https://www.whatsapp.com/', 'https://example.com/?u=https://web.whatsapp.com/', 'https://web.whatsapp.com@example.com/', 'https://web.whatsapp.com'])
+      expect(bad).not.toMatch(wa)
+    const discord = address('static string DiscordAddress')
+    expect('https://discord.com/channels/@me/123').toMatch(discord)
+    for (const bad of ['https://discord.com.example.com/channels/@me/123', 'https://discord.com/channels/@me', 'https://discord.com/login']) expect(bad).not.toMatch(discord)
+  })
+  it('names the browsers it knows, and no others', () => {
+    expect(/static bool IsBrowser.*/.exec(source)![0].match(/"[a-z]+"/g)).toEqual(['"chrome"', '"msedge"', '"brave"'])
+  })
+  it('sends the wider permission only for apps where the user gave it', () => {
+    const h = harness()
+    const asked = (): string => (h.child().stdin as PassThrough).read().toString()
+    h.service.configure({ whatsapp: true, instagram: false, discord: true, browser: [] }, true)
+    h.ready()
+    expect(asked()).toBe('whatsapp+discord\n')
+    // The same switches with a new yes start a fresh reader. An app that is off is never named.
+    h.service.configure({ whatsapp: true, instagram: false, discord: true, browser: ['whatsapp', 'linkedin'] }, true)
+    h.ready()
+    expect(asked()).toBe('whatsapp+discord+browser-whatsapp\n')
+    h.service.stop()
+    vi.useRealTimers()
   })
 })
