@@ -1,6 +1,12 @@
 # Saathi
 
-**You promise. Saathi delivers.** Saathi is a Windows assistant that catches the promises you make in chats, reminds you by voice, writes the email, and proves it was sent. It speaks your language.
+**You promise. Saathi delivers.** Saathi is a Windows assistant that catches the promises you make in WhatsApp, Instagram, LinkedIn, Discord, Slack and Gmail. It reminds you by voice, writes the email, and proves it was sent. It speaks your language.
+
+[Website](https://saathi-website-umber.vercel.app) · [Try it](#try-it-in-a-few-minutes) · [Does it work?](#does-it-work) · [Privacy](#privacy)
+
+<!-- When the film is on YouTube, replace VIDEO_ID and remove these comment marks:
+[![Watch the two-minute Saathi film](docs/images/film.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
+-->
 
 ![Saathi's window with three promises, next to a card that found a promise in Slack](docs/images/saathi.jpg)
 
@@ -44,7 +50,7 @@ your voice ─▶ Saaras ─▶ Sarvam 105B ─▶ plain code ─▶ Mayura ─�
 
 - **Which promise you mean.** The model says what you want. Plain code matches the words you really said, and asks if it is not sure.
 - **Dates, names and time left.** They come from saved data. A quote, name or deadline that is not in the chat is refused.
-- **Answers about your list.** The model only fills in a filter, such as "for Bapuni, late". Plain code does the search.
+- **Answers about your list.** The model only fills in a filter, such as "for Kabir, late". Plain code does the search.
 - **Sending.** Only a click on Send can send an email.
 
 ## What it does
@@ -62,7 +68,7 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 
 **Reminds you**
 - A quiet card 2 hours before, a spoken one 30 minutes before, and one at the exact deadline
-- Each reminder says who, where and what: *"Aapne aaj Slack par Bapuni ko budget sheet bhejne ka promise kiya tha."*
+- Each reminder says who, where and what: *"Aapne aaj Slack par Kabir ko budget sheet bhejne ka promise kiya tha."*
 - Snooze, mute for today, or answer by voice
 - A morning brief at the time you choose: *"Good morning! Aaj aapke 3 promises hain…"* It comes by itself, once a day
 - Works in the background without a taskbar button. Turn it off and on with one button in Settings
@@ -73,14 +79,14 @@ It finds the task, the person and the deadline, and keeps what *you* promised ap
 - Talk over it at any time. *"Ruko"* or a real request stops it, and *"ye wala"* means the promise it was reading out. *"Okay, okay"* does not stop it, and it ignores voices much quieter than yours
 - *"Ye kisko bhejna hai?"* It remembers what you were talking about.
 - *"Dono ho gaye."* *"Invoice chhod ke sab ho gaya."* It marks several promises at once, and *"nahi, abhi nahi hua"* opens them all again.
-- *"Kal Priya ko invoice aur Rahul ko resume bhejna hai."* It saves two promises. If it misheard a word, say *"change ratio to resume"*
-- *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Bapuni ko kya kya bhejna hai?"*
+- *"Kal Priya ko invoice aur Meera ko resume bhejna hai."* It saves two promises. If it misheard a word, say *"change ratio to resume"*
+- *"10 minute baad yaad dilana."* *"Invoice ho gaya."* *"Kabir ko kya kya bhejna hai?"*
 
 **Follows up on what others promised**
-- In **Waiting for**, click **Write reminder** on an overdue promise. Or say *"Remind Bapuni about the file"* or *"Bapuni ko yaad dilao ki file bhejni hai"*. If Bapuni has two open promises, Saathi asks which one.
+- In **Waiting for**, click **Write reminder** on an overdue promise. Or say *"Remind Kabir about the file"* or *"Kabir ko yaad dilao ki file bhejni hai"*. If Kabir has two open promises, Saathi asks which one.
 - Check the short email, add an address if needed, and edit it or choose **Save draft**. Reopen it from **Waiting for**. Saathi uses the saved task and deadline, leaves the date out if there is none, and never attaches your files.
 - Only **Send** sends the email. Once Saathi checks the message in Gmail Sent, the row shows **Reminder sent** with the date. The promise stays open until you mark it done.
-- For a reminder to yourself, say *"Mujhe yaad dilao ki Bapuni ko file bhejni hai."*
+- For a reminder to yourself, say *"Mujhe yaad dilao ki Kabir ko file bhejni hai."*
 
 **Finishes the work**
 - Finds the file in folders you allow, and writes the email, formal or informal
@@ -203,7 +209,7 @@ tests         automatic tests, and checks with the real models
 - Enter your name in Settings. Your first name is enough when it is spelled as on LinkedIn, and otherwise the card asks who made the promise. Saathi looks for a visible name and time in the same list and uses the chat heading for your own promises. Unclear authors require confirmation. Sender headers are experimental. Missing UI details can prevent detection. Check Connections after 20 seconds or use the shortcut.
 - When you open or switch chats, or come back after more than a minute, the messages on screen are the new starting point. A changed layout or short replies can also cause misses. A promise that is already in your list gets no second card. Instagram uses bubble position, so check the speaker. Use **Ctrl+Shift+Space** for a missed promise.
 - A read times out after five seconds. After three automatic restarts the reader reports an error. Switch the affected app off and back on to retry.
-- Slack and Gmail need your own developer setup for now. One-click buttons need approval from Slack and Google.
+- Slack needs a small setup in your own workspace: see [docs/slack.md](docs/slack.md). Gmail connects with one click in the installed app, but Google has not reviewed Saathi yet. It shows a warning first, and up to 100 people can connect. From the code, Gmail needs [your own Google project](docs/gmail.md).
 - With Hands-free on, people who talk right next to you can make Saathi pause, and without earphones it can hear itself.
 - Interrupting works best with earphones. With loud speakers, the first word or two can get lost.
 - It needs the internet, and it runs only on Windows.
