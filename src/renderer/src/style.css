@@ -89,6 +89,11 @@ nav .toggle { display: grid; place-items: center; margin-left: auto; }
 .badge.phone { background: var(--paper); }
 .list h2 { font-size: 18px; }
 .who, q { display: block; color: var(--soft); font-size: 14px; margin-top: 2px; quotes: none; }
+.app-icon { flex: none; pointer-events: none; }
+.app-choice { display: flex; align-items: center; gap: 8px; }
+.settings .app-icon { margin-block: -1px; }
+.app-label { white-space: nowrap; }
+.app-label .app-icon { margin-inline-end: 5px; vertical-align: -3px; }
 .side { text-align: right; font-size: 14px; max-width: 42%; }
 .side .links { justify-content: flex-end; margin-top: 5px; }
 .list .edit { flex: 1; max-width: 460px; }

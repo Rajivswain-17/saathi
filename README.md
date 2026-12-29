@@ -101,7 +101,7 @@ There is no language setting. Saathi answers in the language you use.
 
 ## Does it work?
 
-There are 299 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
+There are 307 automatic tests on Windows. The checks below use the real Sarvam models, and answers can change a little between runs.
 
 | Check | Last result |
 |---|---|
@@ -211,3 +211,5 @@ tests         automatic tests, and checks with the real models
 ## Credits
 
 Built by [Rajiv Swain](https://github.com/Rajivswain-17) with the help of AI coding tools. Planning and small API checks were done before 25 December; the app was built from 25 December. Names and chats in the pictures are made up. Code is under the [MIT License](LICENSE).
+
+App names and logos belong to their owners. Saathi is not connected with them.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CardState, MailInfo, MailText, MailView } from '../../core/types'
+import { AppIcon } from './AppIcon'
 
 type Of<P extends CardState['phase']> = Extract<CardState, { phase: P }>
 
@@ -114,10 +115,10 @@ export function SentProof({ state }: { state: Of<'sent'> }) {
   )
 }
 
-export function Gmail({ mail }: { mail: MailInfo }) {
+export function Gmail({ mail, showIcon = false }: { mail: MailInfo; showIcon?: boolean }) {
   return (
     <section>
-      <h2 className={mail.state === 'on' ? 'on' : 'off'}>Gmail</h2>
+      <h2 className={mail.state === 'on' ? 'on' : 'off'}>{showIcon && <AppIcon source="gmail" size={24} />}Gmail</h2>
       {mail.state === 'on' ? (
         <>
           <p>Connected as <b>{mail.address}</b>. Saathi sends only after you click Send, then reads that one email back to check it.</p>
