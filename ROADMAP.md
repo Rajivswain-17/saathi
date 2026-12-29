@@ -85,8 +85,8 @@
 
 - ✅ 5.1 Windows installer, with a welcome screen for new users and a Talk button
 - ⬜ 5.2 Live page with a demo and a download button
-- 🟡 5.3 Final README and diagram. The video link and the installer steps are still to come
-- 🟡 5.4 Two-minute demo video. The film is made and needs a public link
+- 🟡 5.3 Final README and diagram. The installer steps are still to come
+- ✅ 5.4 [Two-minute demo video](https://youtu.be/soWNz193ItM)
 - ⬜ 5.5 One page of feedback for Sarvam
 
 ## Phase 6: Submit (29 Dec, evening)

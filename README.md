@@ -2,11 +2,9 @@
 
 **You promise. Saathi delivers.** Saathi is a Windows assistant that catches the promises you make in WhatsApp, Instagram, LinkedIn, Discord, Slack and Gmail. It reminds you by voice, writes the email, and proves it was sent. It speaks your language.
 
-[Website](https://saathi-website-umber.vercel.app) · [Try it](#try-it-in-a-few-minutes) · [Does it work?](#does-it-work) · [Privacy](#privacy)
+[Watch the film](https://youtu.be/soWNz193ItM) · [Website](https://saathi-website-umber.vercel.app) · [Try it](#try-it-in-a-few-minutes) · [Does it work?](#does-it-work) · [Privacy](#privacy)
 
-<!-- When the film is on YouTube, replace VIDEO_ID and remove these comment marks:
-[![Watch the two-minute Saathi film](docs/images/film.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
--->
+[![Watch the two-minute Saathi film](docs/images/film.jpg)](https://youtu.be/soWNz193ItM)
 
 ![Saathi's window with promises from WhatsApp, Instagram, LinkedIn and Slack, next to a card that found a promise in WhatsApp](docs/images/saathi.jpg)
 
