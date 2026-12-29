@@ -490,6 +490,34 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.stop()
   })
 
+  it('keeps reading after slow moments spread over a day', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    for (let slow = 0; slow < 8; slow++) {
+      h.child().emit('exit', 1)
+      await h.next()
+      h.ready()
+      for (let i = 0; i < 33; i++) { h.emit(null); await h.next() }
+    }
+    expect(h.start).toHaveBeenCalledTimes(9)
+    expect(h.service.status().error).toBe('')
+    h.service.stop()
+  })
+
+  it('finds a message that was sent while the page was unreadable for a moment', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    h.ready()
+    h.emit(frame(first))
+    await h.next()
+    h.emit('whatsapp-unread')
+    await h.next()
+    h.emit(frame(first, mine))
+    await h.next()
+    expect(h.complete).toHaveBeenCalledOnce()
+    h.service.stop()
+  })
+
   it('restarts at most three times after a crash and gives a safe, app-specific error', async () => {
     const h = harness()
     h.service.configure(wa, true)
