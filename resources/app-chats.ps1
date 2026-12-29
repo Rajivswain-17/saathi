@@ -421,6 +421,8 @@ public static class SaathiReader
         public bool Window, End = true, Invalid;
         public Rect Pane;
         public List<AutomationElement> Headings = new List<AutomationElement>();
+        // On the full page, the name of the person can stand just outside the part with the messages.
+        public List<AutomationElement> Above = new List<AutomationElement>();
         public List<AutomationElement> Items = new List<AutomationElement>();
 
         static bool Visible(AutomationElement n)
@@ -552,6 +554,26 @@ public static class SaathiReader
             foreach (AutomationElement child in n.CachedChildren) Inspect(child, next, end, viewport);
         }
 
+        static bool Clickable(ControlType kind)
+        {
+            return kind == ControlType.Button || kind == ControlType.RadioButton || kind == ControlType.TabItem ||
+                kind == ControlType.CheckBox || kind == ControlType.Menu || kind == ControlType.MenuItem;
+        }
+
+        // Only places and kinds are used. Its words are asked for later, together with the messages.
+        void LookAbove(AutomationElement n, AutomationElement skip, int depth)
+        {
+            var kind = n.Cached.ControlType;
+            if (n == skip || depth > 24 || IsList(kind) || Clickable(kind) || Other(n) || Composer(n) || Excluded(n) || kind == ControlType.Window) return;
+            if (kind == ControlType.Text) {
+                Rect r = n.Cached.BoundingRectangle;
+                if (Visible(n) && r.Bottom <= Pane.Top + 1 && Pane.Top - r.Top <= Math.Max(120, Pane.Height * .35) &&
+                    r.Left >= Pane.Left - 2 && r.Left < Pane.Left + Pane.Width * .5 && r.Right <= Pane.Right + 2) Above.Add(n);
+                return;
+            }
+            foreach (AutomationElement child in n.CachedChildren) LookAbove(child, skip, depth + 1);
+        }
+
         static void FocusIn(AutomationElement n, LinkedArea area)
         {
             if (n.Cached.HasKeyboardFocus) area.Focus = n;
@@ -577,6 +599,9 @@ public static class SaathiReader
                         area.Inspect(child, 0, end, root.Cached.BoundingRectangle);
                     if (area.Messages == null && !(window >= 0 && Regex.IsMatch(Classes(root), "msg-overlay-conversation"))) continue;
                     foreach (AutomationElement child in root.CachedChildren) FocusIn(child, area);
+                    // The nearest part around the chat that has a line above it holds the name.
+                    for (int up = i - 1; !area.Window && area.Messages != null && up >= Math.Max(0, i - 6) && area.Above.Count == 0; up--)
+                        foreach (AutomationElement child in path[up].CachedChildren) area.LookAbove(child, path[up + 1], 0);
                     areas.Add(area);
                     return;
                 }
@@ -682,14 +707,19 @@ public static class SaathiReader
             if (!readable) return unread;
             string chat = "";
             // The name is the highest line. "Active now" and the job stand below it.
-            Headings.Sort(delegate(AutomationElement a, AutomationElement b) {
+            Comparison<AutomationElement> order = delegate(AutomationElement a, AutomationElement b) {
                 Rect x = a.Cached.BoundingRectangle, y = b.Cached.BoundingRectangle;
                 return Math.Abs(x.Top - y.Top) > 6 ? x.Top.CompareTo(y.Top) : x.Left.CompareTo(y.Left);
-            });
-            foreach (var heading in Headings) {
+            };
+            Headings.Sort(order);
+            Above.Sort(order);
+            var titles = new List<AutomationElement>(Headings);
+            titles.AddRange(Above);
+            foreach (var heading in titles) {
                 Rect r = heading.Cached.BoundingRectangle;
-                if (r.Bottom > Pane.Top + 1 || r.Left < Pane.Left || r.Right > Pane.Right ||
-                    r.Top < Root.Cached.BoundingRectangle.Top || Pane.Top - r.Top > Math.Max(120, Root.Cached.BoundingRectangle.Height * .35)) continue;
+                // Lines from outside were already checked for their place.
+                if (!Above.Contains(heading) && (r.Bottom > Pane.Top + 1 || r.Left < Pane.Left || r.Right > Pane.Right ||
+                    r.Top < Root.Cached.BoundingRectangle.Top || Pane.Top - r.Top > Math.Max(120, Root.Cached.BoundingRectangle.Height * .35))) continue;
                 if (!safe()) return "null";
                 string value = (heading.Current.Name ?? "").Trim();
                 if (Regex.IsMatch(value, @"^[\p{L}][\p{L}\p{M} .'-]{0,78}$") &&

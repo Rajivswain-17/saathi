@@ -77,6 +77,14 @@ class TestNode : IRawElementProviderFragmentRoot, IValueProvider, IScrollProvide
         for(int i=0;i<6;i++) page.Children.Add(new TestNode(ControlType.List,"private",10,10,100,60){ Parent=page });
         if(layout.StartsWith("nested")) {
             var chat=Chat(690,layout,true,false,false);
+            if(layout=="nestedTitle") {
+                // The name stands beside the chat part, below a row of filter buttons.
+                chat.Children.RemoveAt(0);
+                chat=Group(690,60,280,640,
+                    Group(690,60,280,30,new TestNode(ControlType.Button,"",695,62,60,24,new TestNode(ControlType.Text,"private",700,64,50,20))),
+                    Group(690,96,280,40,new TestNode(ControlType.Hyperlink,"",705,98,130,20,new TestNode(ControlType.Text,"Priya",705,98,130,18)),
+                        new TestNode(ControlType.Text,"Sales at Example",705,120,130,14)), chat);
+            }
             var inner=new TestNode(ControlType.Document,"title",0,0,1000,800,list,chat);
             inner.Url=layout=="nestedForeign"?"https://www.linkedin.com.example.com/preload/":
                 layout=="nestedWrong"?"https://www.linkedin.com/feed/":"https://www.linkedin.com/preload/?view=1";
@@ -187,7 +195,7 @@ public static class ChatLayoutFixture
         var results = new Dictionary<string,object>();
         var json = new JavaScriptSerializer();
         foreach(string layout in new[]{"window","full","profile","two","unclear","feed","empty","scroll","wrong","missing",
-            "new","nestedZoom","nested","nestedScroll","nestedFeed","nestedForeign","nestedWrong","nestedAside","nestedUnmarked","nestedChanged"}) {
+            "new","nestedZoom","nestedTitle","nested","nestedScroll","nestedFeed","nestedForeign","nestedWrong","nestedAside","nestedUnmarked","nestedChanged"}) {
             TestNode.Fixture(layout);
             var frame=AutomationElement.FromHandle(TestNode.Handle);
             var page=frame.FindFirst(TreeScope.Children,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document));

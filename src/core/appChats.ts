@@ -89,6 +89,14 @@ function linkedInRow(row: Snapshot['rows'][number], previous: string, known: str
     else if (!p.label) words.push(p.text)
   }
   let author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  if (!head) {
+    // On the full Messaging page the time can be missing. The row then starts with two links about one person:
+    // "View Priya's profile" and "Priya Shah". One link alone could be a mention inside the message.
+    const links = parts.slice(0, parts.findIndex((p) => !p.label)).filter((p) => !aside(p.text)).map((p) => p.text)
+    const name = links.at(-1) ?? '', first = plain(name).split(' ')[0]!
+    if (links.length >= 2 && personName(name) && links.every((s) => plain(s).split(' ').includes(first)) &&
+      links.some((s) => s !== name && plain(s).split(' ').some((w) => !plain(name).split(' ').includes(w)))) author = name
+  }
   if (head && !author) {
     // LinkedIn can put more words beside the name, such as "View Priya's profile". The exact name of the user, or of
     // the person at the top of the chat, still counts then. A name that belongs to somebody else keeps it unclear.
