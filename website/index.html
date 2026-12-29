@@ -140,14 +140,67 @@ article:not([hidden]) .todo:before{animation:workEnter .4s .9s both}article:not(
 @media(prefers-reduced-motion:reduce){.poly .postcard .bot,.tile:hover .eq i{animation:none}}
 .map .chart{background:#d6ebff}.chart .islands{inset:0}.map .chart .stops .bot{width:72%}
 @media(max-width:700px){.chart .islands{height:78%;top:11%;transform:scaleY(1.3)}.map .chart .stops .bot{width:75%}.map .chart:after{background-size:24px 24px}.workArt .snippet{font-size:15px}.workArt .reply{font-size:14px}.workArt .workFriend{left:2%;bottom:1%}}
-.poly .sayline{font-size:clamp(16px,1.4vw,20px);line-height:1.45;color:#424c58;max-width:26ch;margin:22px 0 0;text-wrap:balance}.poly .languages{margin-top:18px}@media(max-width:850px){.poly .sayline{margin:16px auto 0}}</style>
+.poly .sayline{font-size:clamp(16px,1.4vw,20px);line-height:1.45;color:#424c58;max-width:26ch;margin:22px 0 0;text-wrap:balance}.poly .languages{margin-top:18px}@media(max-width:850px){.poly .sayline{margin:16px auto 0}}</style><style>.flights{padding:60px 0 82px;text-align:center}.flights em,.daybook em{font:italic 1.06em/1 Georgia;letter-spacing:-.07em}.flights em{background:linear-gradient(transparent 83%,#ffd169 83% 94%,transparent 94%)}
+#sources{display:flex;justify-content:center;gap:10px;margin:35px auto 24px;flex-wrap:wrap}#sources button{background:#fffcf5;padding:10px 17px;gap:8px;font-size:15px;border-color:#181a1f55}#sources button[aria-pressed=true]{background:var(--y);border-color:var(--ink);box-shadow:0 3px var(--ink)}.flights svg:not(.scenery){width:22px;height:22px;flex:none}
+.skyboard{position:relative;isolation:isolate;border:2px solid;box-shadow:0 5px;border-radius:32px;display:flex;align-items:center;justify-content:space-between;padding:44px 8%;min-height:432px;text-align:left;overflow:hidden;background:linear-gradient(#baddff,#e4f3fc 58%,#ffe7b9)}.scenery{position:absolute;inset:0;width:100%;height:100%;z-index:-2}.flights .courier{position:absolute;width:14%;left:43%;bottom:1%;filter:drop-shadow(0 9px 5px #19354830);rotate:8deg;animation:floaty 5s ease-in-out infinite}
+.bubblebox,.ticket,.paperdemo{border:2px solid var(--ink);background:#fffaf0;border-radius:22px;box-shadow:4px 5px var(--ink);color:var(--ink);position:relative}.bubblebox{width:39%;rotate:-3deg;overflow:hidden}.chatlabel,.personline,.tickhead,.sheetrow{display:flex;gap:10px;align-items:center}.chatlabel{font-size:14px;font-weight:700;border-bottom:1px solid;padding:15px 20px;background:#fffef8}.chatlabel:after{content:'•••';margin-left:auto;letter-spacing:2px}.chatbody{padding:18px 20px 20px;background:radial-gradient(#77472513 1px,transparent 1px) 0 0/10px 10px}.personline{font-size:14px;font-weight:650}.initial{display:grid;place-items:center;background:#ffb6a3;border:1px solid;border-radius:50%;width:30px;height:30px}.msgIn,.msgOut{width:fit-content;max-width:88%;padding:10px 14px;font-size:16px;line-height:1.38;border:1.3px solid;border-radius:17px;margin-top:12px}.msgIn{background:white;border-bottom-left-radius:2px}.msgOut{margin-left:auto;background:#d5efcf;border-bottom-right-radius:2px}.chatbody small{display:block;text-align:right;font-weight:600;margin-top:5px;color:#536055}
+.ticket{width:39%;rotate:2deg;padding:22px 24px;background:#fffdf7;min-height:268px}.ticket:before,.paperdemo:before{content:'';position:absolute;inset:-14px 35% auto;height:29px;background:#f3ce77aa;rotate:-6deg;clip-path:polygon(0 0,100% 0,97% 25%,100% 50%,97% 75%,100% 100%,0 100%,3% 75%,0 50%,3% 25%)}.tickhead{font:700 12px/1.3 'Segoe UI';letter-spacing:1px;text-transform:uppercase}.tickhead:before{content:'';width:10px;height:10px;background:var(--c);border-radius:50%;border:1px solid}.ticket h3{margin:16px 0;font-size:clamp(23px,2vw,29px)}.sheetrow{justify-content:space-between;font-size:15px;border-top:1px dashed #181a1f50;padding:9px 0}.sheetrow b{text-align:right}.exampleActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:15px}.exampleActions button,.paperdemo button{padding:9px 15px;font-size:14px}.exampleActions .bare{border:0;padding-inline:8px;text-decoration:underline;text-underline-offset:3px}.ticket .torn{position:absolute;top:-28px;right:-20px;width:65px}#scope{font-size:15px;color:#414f60;margin:24px auto 0;max-width:670px;text-wrap:balance}#scope a{text-decoration:underline;text-underline-offset:3px}
+.daybook{padding:85px 0;background:#17233b;color:#fffaf1}.daybook .wrap{display:grid;grid-template-columns:39% 56%;gap:5%;align-items:center}.daybook em{color:var(--y)}.daybook .cap{color:#ffc275}.daybook h2{margin-bottom:25px}#legs button{width:100%;display:flex;gap:15px;color:inherit;justify-content:start;border:none;border-bottom:1px solid #ffffff40;border-radius:0;padding:10px 3px;text-align:left;font-size:18px}#legs .bot{width:46px;flex:none}#legs button:after{content:'↗';margin-left:auto;color:#ff907d}#legs button[aria-pressed=true]{color:var(--y);border-color:var(--y)}#legs button[aria-pressed=true]:after{content:'→';color:var(--y)}
+#stage{position:relative;isolation:isolate;min-height:535px;border:2px solid #111825;border-radius:28px;box-shadow:6px 7px var(--c);color:var(--ink);padding:62px 10% 100px;display:grid;align-items:center;overflow:hidden;background-color:var(--tone);background-image:radial-gradient(#17233b20 1px,transparent 1px);background-size:14px 14px}
+#stage:after{content:'';position:absolute;inset:auto -15% -100px;height:215px;background:#ffffff58;border-radius:50%;rotate:-7deg;z-index:-1}#stage:before{content:'✦';position:absolute;top:17px;right:7%;font-size:46px;line-height:1;color:#fff6cd;-webkit-text-stroke:1.5px #181a1f;rotate:10deg}.paperdemo{padding:26px 28px;rotate:-1.5deg;animation:slidePost .35s ease-out}.paperdemo h3{margin:20px 0 13px;font-size:clamp(26px,2.5vw,36px);text-wrap:balance}.paperdemo p{font-size:17px;line-height:1.45;margin:0 0 14px;color:#3e4754}.paperdemo .alertfile{background:#ffdfd2;padding:12px;border:1px solid #b75134;border-radius:10px;color:#7a2815;font-size:15px}.paperdemo .sheetrow{font-size:16px}.stagefriend{position:absolute;bottom:2%;right:4%;width:20%;rotate:7deg;filter:drop-shadow(0 5px 4px #181a1f2b);pointer-events:none}.stagetag{position:absolute;bottom:21px;left:6%;font:700 12px/1.4 'Segoe UI';text-transform:uppercase;letter-spacing:1.5px}#how{padding-top:100px}#playground{padding-top:46px}#desktop[hidden]{display:none}#faq a[href="privacy.html"]{text-decoration:underline}.daybook .exampleActions{margin-right:10%}.paperdemo button:hover{background:#fff}.paperdemo button:focus-visible{outline-color:#5535d1}
+@keyframes slidePost{from{transform:translateY(12px);opacity:0}}.chatbody,.ticket h3{animation:slidePost .3s ease both}
+@media(max-width:980px){.skyboard{padding-inline:4%}.bubblebox,.ticket{width:42%}.ticket{padding:20px}.flights .courier{width:12%;left:44%;bottom:6%}#sources{max-width:630px}.daybook .wrap{grid-template-columns:36% 60%;gap:4%}#stage{padding-inline:7%}.paperdemo{padding:22px}#legs button{font-size:16px}}
+@media(max-width:820px){.flights{padding:34px 0 60px}.daybook .wrap{display:block}.daybook{padding:55px 0}.daybook h2 br{display:none}.daybook h2 br+em:before{content:' '}#legs{display:flex;gap:5px;flex-wrap:wrap;margin:20px 0 30px}#legs button{width:calc(50% - 3px);font-size:15px;gap:8px;line-height:1.25}#legs .bot{width:37px}#stage{min-height:455px;padding:52px 9% 86px}.stagefriend{width:100px}.skyboard{min-height:375px}.ticket,.bubblebox{width:44%}.chatbody,.chatlabel,.ticket{padding:14px}.sheetrow,.msgIn,.msgOut{font-size:14px}.ticket .exampleActions button{padding:7px 10px;font-size:13px}.ticket .torn{width:45px;right:-9px;top:-23px}.daybook h2 br{display:inline}.daybook h2 br+em:before{content:none}}
+@media(max-width:680px){.flights h2{font-size:clamp(35px,9.5vw,52px);text-wrap:balance}.flights h2 em{white-space:nowrap}.skyboard{flex-direction:column;gap:28px;padding:25px 0 35px;border-radius:25px}.scenery{width:155%;left:-22%}.flights .courier{width:21%;left:auto;right:2%;top:39%;bottom:auto;z-index:2}.bubblebox,.ticket{width:84%;max-width:355px;rotate:-2deg}.ticket{rotate:2deg;min-height:0;padding:19px}.ticket h3{font-size:23px;margin:12px 0}.ticket .torn{display:none}.chatlabel{padding:9px 14px}.chatbody{padding:10px 14px}.msgIn,.msgOut{padding:9px 12px;margin-top:8px}.msgOut{max-width:81%;margin-right:14%}.chatbody small{margin-right:16%}#sources{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:26px 0 20px}#sources button{font-size:clamp(11px,3.25vw,15px);padding:10px 1px;gap:4px}.flights svg:not(.scenery){width:17px;height:17px}#scope{font-size:14px}.daybook .wrap{width:90%}#legs button{font-size:14px}#legs button:after{display:none}.daybook h2{font-size:45px}#stage{min-height:440px;padding:47px 6% 84px}.paperdemo{padding:18px}.paperdemo .sheetrow,.paperdemo p{font-size:15px}.paperdemo button{font-size:13px;padding:9px 11px}.daybook .exampleActions{margin-right:0}.stagefriend{width:78px}.stagetag{font-size:10px}#how{padding-top:65px}}
+@media(prefers-reduced-motion:reduce){.flights .courier,.chatbody,.ticket h3,.paperdemo{animation:none}}
+#while-working .dayleft .cap{display:block}#while-working.daybook{padding:78px 0}.flights .ticket{box-shadow:4px 5px #181a1f}
+@media(max-width:820px){#while-working.daybook{padding:55px 0}.daybook h2 br{display:none}.daybook h2 em:first-child:after{content:' '}.daybook h2{font-size:clamp(40px,7vw,56px)}}
+@media(max-width:680px){.skyboard{padding:28px 0 50px}.flights .courier{top:36%}.flights #scope{font-size:13px}.daybook h2{font-size:clamp(32px,10vw,48px)}.daybook .cap{letter-spacing:1px;font-size:11px}.stagefriend{width:69px}.ticket .sheetrow{gap:5px}.ticket .sheetrow b{font-size:13px}}
+
+@media(min-width:681px) and (max-width:980px){#sources{display:grid;grid-template-columns:repeat(3,1fr);max-width:490px}.flights .courier{left:45%;width:10%;z-index:1;bottom:3%}.skyboard{padding:52px 4% 47px}.chatlabel{font-size:13px;padding:11px}.scenery{height:105%;top:-5%}.ticket{rotate:1.5deg}.bubblebox{rotate:-2deg}.chatlabel:after{display:none}.chatbody small{padding-right:8%}}
+
+.flights .chatIntro{margin:22px auto 0;max-width:52ch;font-size:clamp(16px,1.35vw,20px);line-height:1.5;color:#394d63;text-wrap:balance}.flights .chatIntro span{display:block}.chatIntro strong{color:var(--ink)}.flights #sources{margin-top:24px}
+@media(max-width:540px){.flights .chatIntro{margin-top:16px;font-size:16px;max-width:34ch}.flights .chatIntro span{display:inline}.flights #sources{margin-top:20px}.flights h2 em{display:table;margin:auto}}
+</style>
 <header><nav class=wrap><a href="#top" class=logo><i aria-hidden="true" class="bot b2"></i> Saathi</a><div class=navlinks><a href="#features">Features</a><a href="#playground">Try a promise</a><a href="#setup">Demo</a><a href="#faq">FAQ</a><a href="https://github.com/Rajivswain-17/saathi">GitHub</a></div><button type=button class="btn black download">Download for Windows</button></nav></header>
 <main id=top><div class=sky><svg class=trail viewBox="0 0 1440 420" aria-hidden=true><path id=trip d="M-50 180Q270 115 230 268C208 350 76 305 163 238Q201 211 355 171M1090 255C1354 352 1404 161 1490 185" fill="none" stroke="#365777" stroke-width="2" stroke-dasharray="5 8"/><g><path d="M-25 -17L29 0L-25 17L-14 0Z" fill="#fffdf8" stroke="#18283c" stroke-width="2" stroke-linejoin="round"/><path d="M-14 0L29 0L-18 7Z" fill="#ff836c" stroke="#18283c" stroke-width="1.5"/><animateMotion keyPoints="0;0.65;1" keyTimes="0;0.69;1" calcMode="linear" dur="12s" repeatCount="indefinite" rotate="auto"><mpath href="#trip"/></animateMotion></g></svg><div class=stamp>SAATHI<strong>Air Mail</strong>BY VOICE</div><section class="wrap hero"><span class=tag><i class=dot></i> Windows assistant · Powered by Sarvam AI</span>
 <h1>You <span class=bubble><svg viewBox="0 0 36 36"><path fill="#181a1f" d="M6 4h24q4 0 4 4v16q0 4-4 4H15l-9 6 2-6H6q-4 0-4-4V8q0-4 4-4"/><g fill="white"><circle cx="10" cy="16" r="2"/><circle cx="18" cy="16" r="2"/><circle cx="26" cy="16" r="2"/></g></svg></span> promise.<br><span class=lighter>Saathi</span> <i aria-hidden="true" class="bot b2"></i> <u>delivers.</u></h1>
 <p>Keep track of the promises you make and the ones you’re waiting on, right beside your work on Windows.</p>
 <div class=actions><button type=button class="btn coral download">Download for Windows</button><a class=btn href="#tour">Follow the flight →</a></div>
 <div class=crew><a href="#capture"><span><i aria-hidden="true" class="bot b0"></i></span>Remember ↗</a><a href="#remind"><span><i aria-hidden="true" class="bot b1"></i></span>Remind ↗</a><a href="#voice"><span><i aria-hidden="true" class="bot b2"></i></span>Listen ↗</a><a href="#mail"><span><i aria-hidden="true" class="bot b3"></i></span>Prepare email ↗</a><a href="#proof"><span><i aria-hidden="true" class="bot b4"></i></span>Verify ↗</a></div></section>
-</div><section id=how><div class="wrap poly"><div><div class=cap>One promise · Many languages</div><h2>Say it <br><em>your way.</em></h2><p class="sayline">Speak in your language. Saathi saves your promise.</p><div class=languages role="group" aria-label="Language examples"><button>Hinglish</button><button>English</button><button>हिन्दी</button><button>ଓଡ଼ିଆ</button><button id=rotateLang aria-label="Pause languages">Ⅱ</button></div></div><div class=postcard><div class=postwindow><svg class="postscene" viewBox="0 0 640 390" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+</div><section id="features" class="flights">
+<div class="wrap">
+<div class="cap">Pick an app to try</div>
+<h2>Chat away. <em>Keep your word.</em></h2>
+<p class="chatIntro">Saathi automatically spots promises as you chat. <span>Click <strong>Remember</strong> to get a nudge before they’re due.</span></p>
+<div id="sources" role="group" aria-label="Choose a sample conversation"></div>
+<div class="skyboard" id="tour">
+<svg aria-hidden="true" class="scenery" viewBox="0 0 1120 430" preserveAspectRatio="xMidYMax slice">
+<defs>
+<path id="puff" d="M0 0Q0-21 30-21Q29-45 61-41Q93-105 142-39Q176-44 180-19Q211-24 220 0Z" fill="#fffdf5"/>
+<pattern id="tilesSky" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1" fill="#3b588a" opacity=".18"/></pattern>
+<g id="pine" stroke="#215a55" stroke-width="2"><path d="M0 0V-70"/><path fill="#62a987" d="M0-75L-19-15H19Z"/><path fill="#317866" stroke="none" d="M0-72v56h17Z"/></g>
+<g id="cabin" stroke="#283941" stroke-width="2" stroke-linejoin="round"><path d="M0 0v-45l29-31 29 31V0Z" fill="#ffedc6"/><path d="M58-45h53V0H58" fill="#feb684"/><path d="M-6-41l35-40h58l29 40H54L29-69 4-41Z" fill="#fe7963"/><path d="M20 0v-27h17V0M70-30h12v14H70zM90-30h12v14H90z" fill="#435f76"/></g></defs>
+<rect width="1120" height="430" fill="url(#tilesSky)"/>
+<use href="#puff" transform="translate(-40 92) scale(.85)"/><use href="#puff" transform="translate(833 74) scale(.63)"/><use href="#puff" transform="translate(459 347) scale(.65)"/>
+<path d="M0 355Q140 266 326 363T700 373Q1000 260 1120 342V430H0Z" fill="#a9d6bb"/>
+<path d="M0 332Q163 323 316 409T679 403Q914 317 1120 364V430H0Z" fill="#70af97"/>
+<use href="#cabin" transform="translate(405 410) scale(.68)"/><use href="#pine" transform="translate(367 415) scale(.83)"/><use href="#pine" transform="translate(390 410) scale(.55)"/><use href="#pine" transform="translate(1074 381) scale(1.1)"/><use href="#pine" transform="translate(1039 381) scale(.7)"/><use href="#pine" transform="translate(73 372) scale(.82)"/>
+<path d="M0 355Q200 398 403 405Q545 403 724 410Q900 419 1120 365V430H0Z" fill="#458976"/>
+<path d="M65 30Q112 5 143 39T230 32M426 217C491 197 486 94 565 110S542 213 524 164Q505 110 654 67" fill="none" stroke="#2a4a66" stroke-width="2" stroke-dasharray="6 7"/>
+<g transform="translate(605 64) rotate(-18)" fill="#fffaf0" stroke="#181a1f" stroke-linejoin="round" stroke-width="2.4"><path d="M-35-21L41 0-35 21-23 0Z"/><path d="M41 0H-23l-12 21Z" fill="#ff8068"/><path d="M41 0l-60 10-4-10Z"/></g>
+</svg>
+<div id="capture" class="bubblebox"></div>
+<i class="bot b0 courier" aria-hidden="true"></i>
+<div class="ticket" id="suggest" aria-live="polite"></div>
+</div>
+<p id="scope"></p>
+</div></section>
+<section id="while-working" class="daybook"><div class="wrap">
+<div class="dayleft"><div class="cap">A day with Saathi · Try the demo</div><h2>From <em>due</em> <br>to <em>done.</em></h2>
+<div id="legs" role="group" aria-label="Choose a moment"></div></div>
+<div id="stage" aria-live="polite"></div>
+</div></section><section id=how><div class="wrap poly"><div><div class=cap>One promise · Many languages</div><h2>Say it <br><em>your way.</em></h2><p class="sayline">Speak in your language. Saathi saves your promise.</p><div class=languages role="group" aria-label="Language examples"><button>Hinglish</button><button>English</button><button>हिन्दी</button><button>ଓଡ଼ିଆ</button><button id=rotateLang aria-label="Pause languages">Ⅱ</button></div></div><div class=postcard><div class=postwindow><svg class="postscene" viewBox="0 0 640 390" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs>
 <linearGradient id="day" x2="0" y2="1"><stop stop-color="#b7defb"/><stop offset="1" stop-color="#fff2d8"/></linearGradient>
 <pattern id="lines" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0v7" stroke="#55332f" stroke-opacity=".22" stroke-width="2"/></pattern>
@@ -174,51 +227,51 @@ article:not([hidden]) .todo:before{animation:workEnter .4s .9s both}article:not(
 <path d="M40 262q30-67 99-42t83-25M342 225q33-55 89-29c56 26 72-25 46-25s0 61 74-26" fill="none" stroke="#33556a" stroke-width="2.4" stroke-dasharray="5 7"/>
 <g transform="translate(550 134) rotate(-30)" stroke="#181a1f" stroke-width="2.6" stroke-linejoin="round"><path d="M-34-20L42 0l-76 22 12-22Z" fill="#fffaf1"/><path d="M42 0h-64l-12 22Z" fill="#ff8267"/><path d="M42 0l-60 11-4-11Z" fill="#fffbef"/></g>
 </svg></div><div id=words></div><i class="bot b2" aria-hidden=true></i></div></div></section>
-<section class="map wrap" id=tour><div class=cap>Flight 011 · Pick a stop</div><h2>Follow <em>Alia’s invoice.</em></h2><div class=chart><svg class="islands" viewBox="0 0 1000 330" preserveAspectRatio="none" aria-hidden="true"><defs><path id="isle" d="M-20 214Q33 198 69 246T175 276Q232 251 275 298T374 343H-20Z"/><g id="pines" stroke="#265447" stroke-width="2" stroke-linejoin="round"><path d="M0 0v-18m16 20v-22"/><path fill="#68af85" d="M-8-8l8-19 8 19ZM7-10l9-25 9 25Z"/></g><path id="wave" stroke="#76aacf" stroke-width="2" stroke-linecap="round" fill="none" d="M0 0q6 7 12 0 6 7 12 0 6 7 12 0"/></defs><g fill="#b4dbb3" stroke="#81b59a" stroke-width="2"><use href="#isle"/><use href="#isle" transform="translate(1000 330) rotate(180)"/></g><g fill="none" stroke="#fffdf8" stroke-width="5"><use href="#isle" y="-5"/><use href="#isle" transform="translate(1000 335) rotate(180)"/></g><use href="#pines" x="36" y="298"/><use href="#pines" x="179" y="317"/><use href="#pines" x="218" y="308"/><use href="#pines" x="870" y="39"/><use href="#pines" x="932" y="60"/><use href="#wave" x="417" y="68"/><use href="#wave" x="432" y="78"/><use href="#wave" x="702" y="252"/><use href="#wave" x="716" y="262"/><use href="#wave" x="300" y="228"/><use href="#wave" x="47" y="58"/></svg><svg viewBox="0 0 1000 400" preserveAspectRatio="none"><path id=path d="M85 235 Q196 -35 296 115 T500 257 Q600 24 710 119 T920 206" fill=none stroke="#204fa9" stroke-width=3 stroke-dasharray="6 9"/></svg><div class=aircraft><svg viewBox="-30 -22 62 44"><path d="M-25 -17L29 0L-25 17L-14 0Z" fill="#fffdf8" stroke="#18283c" stroke-width="2" stroke-linejoin="round"/><path d="M-14 0L29 0L-18 7Z" fill="#ff836c" stroke="#18283c" stroke-width="1.5"/></svg></div><div class=stops></div></div><div class=arrivals><div id=code></div><div id=desc></div><div class=controls><button aria-label="Previous stop" onclick="land(port-1)">←</button><button class=pause></button><button aria-label="Next stop" onclick="land(port+1)">→</button></div></div></section>
-<section class="wrap pad" id=features><div class=cap>Meet the crew</div><h2>Three things <em>to try.</em></h2>
-<div class=grid>
-<article class=tile id=live-words><div class=art><div class=sample><b><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="1" width="6" height="11" rx="3"/><path d="M4 8a6 6 0 0 0 12 0M10 14v4M6 18h8"/></svg> Talk · Live transcript</b><div class=eq aria-hidden=true><i style="height:4px;animation-delay:-0ms"></i><i style="height:8px;animation-delay:-51ms"></i><i style="height:15px;animation-delay:-102ms"></i><i style="height:17px;animation-delay:-153ms"></i><i style="height:8px;animation-delay:-204ms"></i><i style="height:16px;animation-delay:-255ms"></i><i style="height:27px;animation-delay:-306ms"></i><i style="height:25px;animation-delay:-357ms"></i><i style="height:11px;animation-delay:-408ms"></i><i style="height:11px;animation-delay:-459ms"></i><i style="height:17px;animation-delay:-510ms"></i><i style="height:13px;animation-delay:-561ms"></i><i style="height:6px;animation-delay:-612ms"></i><i style="height:5px;animation-delay:-663ms"></i><i style="height:11px;animation-delay:-714ms"></i><i style="height:18px;animation-delay:-765ms"></i><i style="height:16px;animation-delay:-816ms"></i><i style="height:5px;animation-delay:-867ms"></i><i style="height:21px;animation-delay:-918ms"></i><i style="height:28px;animation-delay:-969ms"></i><i style="height:22px;animation-delay:-1020ms"></i><i style="height:7px;animation-delay:-1071ms"></i><i style="height:14px;animation-delay:-1122ms"></i><i style="height:16px;animation-delay:-1173ms"></i><i style="height:10px;animation-delay:-1224ms"></i><i style="height:4px;animation-delay:-1275ms"></i><i style="height:6px;animation-delay:-1326ms"></i><i style="height:14px;animation-delay:-1377ms"></i><i style="height:19px;animation-delay:-1428ms"></i><i style="height:13px;animation-delay:-1479ms"></i><i style="height:10px;animation-delay:-1530ms"></i><i style="height:24px;animation-delay:-1581ms"></i></div><mark>Kal subah</mark> call karna hai…<hr><strong>Cancel　 <span class=sendlabel>Send ↗</span></strong></div><i aria-hidden="true" class="bot b0"></i></div><div><h3>01. Talk, and see your words.</h3><p>Press Talk and speak naturally. Press Send when you finish.</p></div></article>
-<article class=tile id=file-check><div class=art><div class=sample><b><span class=file>PDF</span> Resume.pdf</b>This looks like a resume, not a budget sheet.<hr><svg width="100%" height="53" viewBox="0 0 230 53" role="img" aria-label="Choose another file or Send anyway"><rect x="1" y="3" width="140" height="22" rx="11" fill="var(--y)" stroke="currentColor"/><rect x="1" y="29" width="100" height="22" rx="11" fill="none" stroke="currentColor"/><g font-size="13" font-weight="600" fill="currentColor"><text x="12" y="19">Choose another file</text><text x="12" y="45">Send anyway</text></g></svg></div><i aria-hidden="true" class="bot b1"></i></div><div><h3>02. Wrong file? Saathi warns you.</h3><p>Priya asked for a budget sheet.</p></div></article>
-<article class=tile id=kind-reminder><div class=art><div class=sample><b>To　Bapuni · File overdue</b>Hi Bapuni, could you share the file when you get a chance?<hr><strong><span class=sendlabel>Send ↗</span>　Still open</strong></div><i aria-hidden="true" class="bot b3"></i></div><div><h3>03. They forgot? Send a kind reminder.</h3><p>Review Saathi’s draft, then press Send.</p></div></article>
-</div></section>
-<section id="while-working" aria-labelledby="workHeading"><div class="wrap">
-<div class="workTop"><div><div class=cap></div><h2 id=workHeading>While you <em>work.</em></h2></div><button id=workPlay>Pause preview</button></div>
-<div class=workGrid><div class=workNav>
-<button aria-controls="workScene"><i aria-hidden=true class="bot b2"></i>Morning brief<span aria-hidden=true>↗</span></button><button aria-controls="workScene"><i aria-hidden=true class="bot b4"></i>Finish two at once<span aria-hidden=true>↗</span></button><button aria-controls="workScene"><i aria-hidden=true class="bot b0"></i>Check a Slack update<span aria-hidden=true>↗</span></button><button aria-controls="workScene"><i aria-hidden=true class="bot b1"></i>Work in the background<span aria-hidden=true>↗</span></button>
-</div>
-<div id=workScene>
-<article><div class=workArt><i aria-hidden=true class="workFriend bot b2"></i><div class=snippet><div class=whoSpeaks>Saathi <span class=bars><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>“Good morning, Alia. Priya’s invoice is due at 11.”</div><b class=reply>Morning brief · 8:30 am</b></div><h3>Start with a morning brief.</h3><p>Pick a time to hear what’s due.</p></article>
-<article hidden><div class=workArt><i aria-hidden=true class="workFriend bot b4"></i><b class=reply>“Dono ho gaye.”</b><div class=snippet><div class=todo>Send Priya the invoice</div><div class=todo>Share the budget sheet</div></div></div><h3>One sentence, two promises done.</h3><p>You can undo it by voice.</p></article>
-<article hidden><div class=workArt><i aria-hidden=true class="workFriend bot b0"></i><div class=snippet><b>Slack　·　You</b><br>Budget sheet bhej diya.</div><div class=reply><b>Is this done?</b> <button id=confirmWork>Yes, mark done</button></div></div><h3>You decide what counts as done.</h3><p>Saathi asks before closing a promise in a Slack chat you chose.</p></article>
-<article hidden><div class=workArt><i aria-hidden=true class="workFriend bot b1"></i><div class=snippet><div class=whoSpeaks>Saathi <small>10:30 am</small></div>Priya’s invoice is due in 30 minutes.</div><div class=reply><b>Background mode</b>　<span class=workOn>● On</span></div></div><h3>Close the window. Keep the reminder.</h3><p>Turn on background mode to keep reminders running.</p></article>
-</div></div></div></section>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <section class="lab pad" id=playground><div class=wrap>
-<div class=cap>Try a promise · Local preview</div><h2>What did you say<br>you’d <em>do?</em></h2>
+<div class=cap>Playground · Local preview</div><h2>Your turn.<br><em>Try a promise.</em></h2>
 <div class=labgrid><div><label for=promise>Type a promise or choose an example</label>
 <textarea id=promise rows=3 maxlength=240 spellcheck=false>Kal 11 baje Priya ko invoice bhejna hai.</textarea>
 <div class=picks><button>Hinglish</button><button>English</button><button>हिन्दी</button><button>ଓଡ଼ିଆ</button></div>
 <button class="btn coral" id=parse>Find the promise →</button>
 <small>Local demo · Use sample data only.</small></div>
 <article class=paper aria-live=polite><div class=paperhead><span>SAATHI　/　011</span><i aria-hidden=true class="bot b0"></i></div><h3 id=what></h3><div class=fields><span>For</span><strong id=who></strong><span>When</span><strong id=when></strong></div>
-<div class=sealrow><span id=stamp>Ready to review</span><button class=black id=remember>Remember</button></div><a hidden id=continue href="#desktop">Follow this promise →</a></article></div></div></section><section class="pad desk" id=desktop><div class=wrap><div class=cap>Flight 011 · Windows simulation</div><h2>Right beside your work.</h2><p>Windows demo · No email is sent.</p>
+<div class=sealrow><span id=stamp>Ready to review</span><button class=black id=remember>Remember</button></div><a hidden id=continue href="#desktop">Follow this promise →</a></article></div></div></section><section class="pad desk" id=desktop hidden><div class=wrap><div class=cap>Flight 011 · Windows simulation</div><h2>Right beside your work.</h2><p>Windows demo · No email is sent.</p>
 <div id=itinerary aria-label="Promise journey"></div><div class=pc><svg viewBox="0 0 1100 520" preserveAspectRatio="none" aria-hidden=true><defs><linearGradient id=ribbon x2="1" y2="1"><stop stop-color="#e0fbff"/><stop offset=".44" stop-color="#49abfa"/><stop offset=".8" stop-color="#184dc7"/><stop offset="1" stop-color="#042c88"/></linearGradient></defs><g fill="none" stroke="url(#ribbon)" stroke-width="95"><path d="M-200 520 Q440 570 400 250 T1200 160"/><path d="M150 630 C1200 -50 260 620 900 40 T1400 480"/><path d="M-140 390 Q350 510 550 195 T1160 430"/></g></svg>
 <div class=workchat><div class=wbar><b>Messages</b><span>─　□　×</span></div><div class=recipient><i>P</i><div><b>Priya</b><small>Design team</small></div></div><div class=conversation><div>Alia, invoice kal tak bhej dena.</div><div><span id=selection>Haan, kal 11 baje tak invoice bhej dungi.</span></div></div><div class=write>Write a message…</div></div>
 <div id=flyout></div><div class=taskbar><span class=winicon></span><span>⌕　Search</span><i aria-hidden=true class="bot b2"></i></div></div>
 <div class=transport><div class=linecontrols><button id=back aria-label="Previous step">←</button><button id=toggle>Pause</button><button id=forward aria-label="Next step">→</button></div><div id=instruct></div><span class=serial></span></div>
 </div></section>
-<section id=voice class=pad><div class="wrap split"><div><div class=cap>Talk to Saathi</div><h2>Ask out loud.<br><em>Stay on task.</em></h2><p class=sub>Choose a Talk shortcut in Settings. Speak, check your words and press Send.</p>
+<section id=voice class=pad><div class="wrap split"><div><div class=cap>Talk to Saathi</div><h2>Ask out loud.<br><em>Stay on task.</em></h2><p class=sub>Pick a Talk shortcut in Settings. Speak, check the live text and press Send.</p>
 <div class=switcher><button>Hinglish</button><button>English</button><button>ଓଡ଼ିଆ</button></div><div class=states><button>Listening</button><button>Thinking</button><button>Speaking</button></div><button class=ghost id=vp>Pause preview</button><div class=hear><button id=hear>▶ Hear reminder</button><small id=vnote>Browser voice · Depends on installed languages</small></div></div>
 <div class=screen><canvas></canvas><div class=panel><div class=row><strong><i aria-hidden="true" class="bot b2"></i> Saathi</strong><div class=equal><i></i><i></i><i></i><i></i><i></i></div></div><div class=chat><h3>Talk to Saathi</h3><div class="msg me">Aaj mujhe kya karna hai?</div><div class=msg id=answer></div><div class=signal><i aria-hidden="true" class="bot b2"></i> <b id=status></b><small id=hint></small></div></div></div></div></div></section>
 <section id=setup class=pad><div class="wrap split"><div><div class=cap>First steps · Interactive demo</div><div class=stagecopy><h2 id=title></h2><p class=sub id=expl></p></div><div class=rail></div><div class=controls><button id=prev aria-label="Previous slide">←</button><button id=next aria-label="Next slide">→</button><button id=pause class=pause>Pause</button><span class=count></span></div><small class=note>Sample data only. No key, microphone or account needed.</small></div>
 <div class=window><div class="row bar"><div class=logo><i aria-hidden="true" class="bot b2"></i> Saathi</div><span>Windows preview</span></div><div id=viewport></div></div></div></section>
 <div class=nightwrap><section class="wrap pad split" id=faq><div><div class=cap>Good to know</div><h2>Before you<br>get started. <i aria-hidden="true" class="bot b4"></i></h2></div><div>
-<details open><summary>What can Saathi read?</summary><p>You can select text yourself or choose specific Slack chats. Saathi doesn’t automatically read every conversation on your laptop.</p></details>
+<details open><summary>What can Saathi read?</summary><p>You choose the apps and Slack chats. For WhatsApp, Instagram, LinkedIn and Discord, only the open chat in the front window is checked. Gmail detection is optional and covers new sent mail.</p></details>
 <details><summary>Can I speak in Hinglish?</summary><p>Yes. Try saying “Kal Priya ko invoice bhejna hai.”</p></details>
-<details id=proof><summary>How do I know an email was sent?</summary><p>The verification screen compares the recipient and attachment with the message in Gmail Sent. If the check fails, check Sent before trying again.</p><a class=btn href="#tour" onclick="land(4)">See the example →</a></details>
+<details ><summary>How do I know an email was sent?</summary><p>The verification screen compares the recipient and attachment with the message in Gmail Sent. If the check fails, check Sent before trying again.</p><a class=btn href="#proof">See the example →</a></details>
 <details><summary>Where do my promises go?</summary><p>Saved promises stay on your computer. <a href="privacy.html">See what leaves your device.</a></p></details><details><summary>Is the microphone always on?</summary><p>No. Press Talk or use your shortcut to turn it on. Send or Cancel turns it off. Hands-free listening is off unless you turn it on in Settings.</p></details>
-</div></section></div><section class=night id=finish><div class=stars></div><div class=moon></div><div class=hills></div><div class=ending><div class=cap>Flight 011 · Demo complete</div><h2>One less thing<br>to remember.</h2><div id=receipt>✓ Invoice.pdf · Priya · Checked in Gmail Sent</div><button type=button class="btn coral download">Download for Windows</button><small>Windows desktop app · Sarvam API key required</small></div><div class=landing><i aria-hidden=true class="bot b0"></i><i aria-hidden=true class="bot b1"></i><i aria-hidden=true class="bot b2"></i><i aria-hidden=true class="bot b3"></i><i aria-hidden=true class="bot b4"></i><div class=mailbox><i></i><span>✓</span></div></div><div id=burst></div></section>
+</div></section></div><section class=night id=finish><div class=stars></div><div class=moon></div><div class=hills></div><div class=ending><div class=cap>Saathi for Windows</div><h2>One less thing<br>to remember.</h2><div id=receipt>Your promises stay on your computer.</div><button type=button class="btn coral download">Download for Windows</button><small>Windows desktop app · Sarvam API key required</small></div><div class=landing><i aria-hidden=true class="bot b0"></i><i aria-hidden=true class="bot b1"></i><i aria-hidden=true class="bot b2"></i><i aria-hidden=true class="bot b3"></i><i aria-hidden=true class="bot b4"></i><div class=mailbox><i></i><span>✓</span></div></div><div id=burst></div></section>
 <aside id=pilot aria-hidden=true><svg viewBox="0 0 58 48"><path d="M3 5L55 24 3 43 13 24Z" stroke="#192131" stroke-width="2" fill="#fffaf1"/><path d="M13 24H54L9 33Z" fill="#ff8267" stroke="#192131" stroke-width="2"/></svg></aside><svg id=airlane aria-hidden=true><path stroke="#b15d42" fill="none" stroke-dasharray="3 7" stroke-width="2"/></svg>
-</main><dialog id=release aria-labelledby=releaseTitle><form method=dialog><button aria-label="Close" class=close>×</button></form><h3 id=releaseTitle>Saathi for Windows</h3><p role=status id=availability></p><a class="btn coral" id=installer hidden>Download Saathi-Setup.exe</a><div class=links><a href="#setup" id=tryDemo>Try the demo</a><a href="https://github.com/Rajivswain-17/saathi/releases">GitHub releases</a></div></dialog><footer class=wrap><a href="#top" class=logo><i aria-hidden="true" class="bot b2"></i> Saathi</a><a href="https://github.com/Rajivswain-17/saathi">GitHub</a> <a href="#features">Features</a><a href="#top">Back to top</a></footer>
+</main><dialog id=release aria-labelledby=releaseTitle><form method=dialog><button aria-label="Close" class=close>×</button></form><h3 id=releaseTitle>Saathi for Windows</h3><p role=status id=availability></p><a class="btn coral" id=installer hidden>Download Saathi-Setup.exe</a><div class=links><a href="#setup" id=tryDemo>Try the demo</a><a href="https://github.com/Rajivswain-17/saathi/releases">GitHub releases</a></div></dialog><footer class=wrap><a href="#top" class=logo><i aria-hidden="true" class="bot b2"></i> Saathi</a><a href="https://github.com/Rajivswain-17/saathi">GitHub</a> <a href="#features">Features</a><a href="privacy.html">Privacy</a><a href="#top">Back to top</a></footer>
 <script>
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)], motion=matchMedia('(prefers-reduced-motion: reduce)').matches
 all('.crew .bot').forEach((b,i)=>b.style.setProperty('--n',i))
@@ -240,7 +293,7 @@ all('.states button').forEach((b,i)=>b.onclick=()=>{autoV=false;say(i)})
 $('#vp').onclick=()=>{autoV=!autoV;say(v)};say(0)
 const steps=[
 ['Sarvam','Add your key for voice and chat.',2,'Your API key','Use your own key.','<div class=field>•••••••••••• · Example only</div>','Next'],
-['Your apps','Choose which Slack chats to share.',3,'Choose your apps','Gmail and Slack are optional.','<div class=field>Gmail　·　Connect in one click</div>','Next'],
+['Your apps','Choose where Saathi looks for promises.',3,'Choose your apps','Gmail and Slack are optional.','<div class=field>Gmail　·　Connect in one click</div>','Next'],
 ['About you','Use the name your teammates see in chat.',0,'What’s your name?','This helps identify your promises.','<div class=field>Alia</div>','Next'],
 ['Try it','Try a sample promise in your own words.',1,'Your first promise','For example','<div class="field welcome">“I’ll call Priya at 11 tomorrow.”</div>','Start again']]
 
@@ -274,30 +327,90 @@ new IntersectionObserver(([e])=>{visible=e.isIntersecting;restart()},{threshold:
 document.addEventListener('visibilitychange',restart)
 let voiceTimer
 new IntersectionObserver(([e])=>{clearInterval(voiceTimer);if(e.isIntersecting)voiceTimer=setInterval(()=>{if(autoV&&!document.hidden)say((v+1)%3)},4000)},{threshold:.4}).observe($('.panel'))
-$('a[href="#proof"]').onclick=()=>$('#proof').open=true
+
 
 all('.switcher button').forEach((b,i)=>b.onclick=()=>{language=i;say(2)})
 const reduced=motion
 if(motion)$('.trail').pauseAnimations()
-const reveal=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)e.target.classList.add('rolling')}))
-all('.tile').forEach(el=>reveal.observe(el))
-function loop(el,fn){let timer,play=!motion,shown=false;const b=el.querySelector('.pause');function run(){clearInterval(timer);if(play&&shown&&!document.hidden)timer=setInterval(fn,4000)}
-new IntersectionObserver(([e])=>{shown=e.isIntersecting;run()},{threshold:.25}).observe($('.chart'));document.addEventListener('visibilitychange',run)
-function set(on){play=on;b.textContent=on?'Ⅱ':'▶';b.setAttribute('aria-label',on?'Pause flight':'Continue flight');run()}b.onclick=()=>set(!play);set(play);return ()=>set(false)}
-function swipe(el,move){let a;el.addEventListener('touchstart',e=>a=e.touches[0].clientX,{passive:true});el.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-a;if(Math.abs(dx)>60)move(dx<0?1:-1)})}
-const ports=[['Chat','Select a message','Highlight “Kal 11 baje invoice bhej dungi” and use your “Save a promise” shortcut.'],['Reminder','Save the deadline','Alia saves the 11 am deadline. At 10:30, Saathi reminds her.'],['Voice','Talk to Saathi','“Priya ke liye invoice ka email draft kar do.”'],['Draft','Review the details','Check the recipient and Invoice.pdf. Only approve when everything looks right.'],['Sent','Check Gmail Sent','Priya’s address and Invoice.pdf match the email in Sent.']]
-let port=0,lastX=85,flightId
-$('.stops').innerHTML=ports.map(([s],i)=>'<button onclick="land('+i+')">'+bot(i)+'<b>'+s+'</b></button>').join('')
-function point(x){let path=$('#path'),a=0,b=path.getTotalLength();for(let j=0;j<16;j++){let m=(a+b)/2;if(path.getPointAtLength(m).x<x)a=m;else b=m}return path.getPointAtLength(a)}
-function land(i,auto=false){if(!auto)pauseMap();port=(i+5)%5;let xs=innerWidth<700?[118,295,500,700,876]:[85,296,500,710,920];all('.stops button').forEach((b,j)=>{let p=point(xs[j]);b.style.left=p.x/10+'%';b.style.top=p.y/4+'%';b.classList.toggle('active',j===port)})
-let from=lastX,to=xs[port];cancelAnimationFrame(flightId);let start=performance.now();function fly(t){let u=reduced?1:Math.min(1,(t-start)/1050);let x=from+(to-from)*u*u*(3-2*u),p=point(x);lastX=x;let el=$('.aircraft');el.style.left=p.x/10+'%';el.style.top='calc('+p.y/4+'% - '+(innerWidth<700?52:72)+'px)';el.style.rotate=(from>to?180:0)+Math.atan2(point(x+1).y-p.y,1)*26+'deg';if(u<1)flightId=requestAnimationFrame(fly)}fly(start)
-$('#code').innerHTML='<small>STOP 0'+(port+1)+' / 05</small><h3>'+ports[port][1]+'</h3>';$('#desc').innerHTML='<div class=pop>'+ports[port][2]+'</div>'}
-const pauseMap=loop($('.chart').parentElement,()=>land(port+1,true));land(0,true);addEventListener('resize',()=>land(port,true));swipe($('.chart'),d=>land(port+d))
-const jumpStops={'#capture':0,'#remind':1,'#mail':3}
-function jumpToStop(){const i=jumpStops[location.hash];if(i==null)return;land(i);$('.stops button.active').focus({preventScroll:true});$('#tour').scrollIntoView()}
-all('.crew a').forEach(link=>{if(link.hash in jumpStops){let key=link.hash;link.onclick=e=>{e.preventDefault();history.pushState(null,'',key);jumpToStop()}}})
-for(const [key,i] of Object.entries(jumpStops))all('.stops button')[i].id=key.slice(1)
-addEventListener('hashchange',jumpToStop);jumpToStop()
+;(function(){
+const apps=[["WhatsApp","WhatsApp Desktop","Priya","Hey, can you send the trip budget?","Haan, kal 11 baje tak bhej dungi.","Send trip budget","Tomorrow · 11 am","When you opt in, Saathi checks only the WhatsApp Desktop chat open in front of you.","<circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#209f57\"/><path d=\"M5 20l1-4a8 8 0 1 1 3 3Z\" stroke=\"white\" fill=\"none\" stroke-width=\"1.4\"/><path d=\"M9 7q-4 3 3 8t5-1l-3-1-1 1-3-3 1-1Z\" fill=\"white\"/>"],["Instagram","Instagram Direct · Chrome","Isha","Could I see your shots from the trip?","I’ll send the photos tonight at 8.","Share trip photos","Today · 8 pm","Opt in to detect promises in the Instagram Direct chat open in Chrome.","<rect x=\"1\" y=\"1\" width=\"22\" height=\"22\" rx=\"6\" fill=\"url(#igTone)\"/><g fill=\"none\" stroke=\"white\" stroke-width=\"1.7\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"4\"/><circle cx=\"12\" cy=\"12\" r=\"3.4\"/></g><circle cx=\"16.4\" cy=\"7.7\" r=\"1.1\" fill=\"white\"/>"],["LinkedIn","LinkedIn · Chrome","Ananya","Can you share your résumé?","I’ll send it by 3 pm today.","Send résumé","Today · 3 pm","Opt in to detect promises in the LinkedIn chat open in Chrome.","<rect x=\"1\" y=\"1\" width=\"22\" height=\"22\" rx=\"4\" fill=\"#0a66c2\"/><path fill=\"white\" d=\"M5 9h3v10H5zM10 9h3v1q6-4 6 3v6h-3v-5q0-4-3-1v6h-3Z\"/><circle cx=\"6.5\" cy=\"6\" r=\"1.7\" fill=\"white\"/>"],["Slack","Slack · #launch","Kabir","Who can share the launch deck?","I’ll share the slides on Friday.","Share launch slides","Friday","Only the Slack chats you choose. Saathi cannot post in Slack.","<g stroke-width=\"4.5\" stroke-linecap=\"round\"><path transform=\"rotate(0 12 12)\" stroke=\"#36c5f0\" d=\"M3 9h6M9 3v.1\"/><path transform=\"rotate(90 12 12)\" stroke=\"#2eb67d\" d=\"M3 9h6M9 3v.1\"/><path transform=\"rotate(180 12 12)\" stroke=\"#ecb22e\" d=\"M3 9h6M9 3v.1\"/><path transform=\"rotate(270 12 12)\" stroke=\"#e01e5a\" d=\"M3 9h6M9 3v.1\"/></g>"],["Gmail","Gmail · Sent","Rohan","Subject · Project proposal","I’ll email the proposal by noon tomorrow.","Email proposal","Tomorrow · 12 pm","Opt in to check new emails you send. Your inbox stays out of it.","<path d=\"M3 20V6l9 7 9-7v14\" fill=\"none\" stroke=\"#ea4335\" stroke-width=\"5\" stroke-linejoin=\"round\"/><path fill=\"#4285f4\" d=\"M.5 8l5 4v9h-5Z\"/><path fill=\"#34a853\" d=\"M23.5 8l-5 4v9h5Z\"/>"],["Discord","Discord Desktop · Beta","Dev","Are the mockups ready?","I’ll share them tomorrow morning.","Share mockups","Tomorrow morning","Beta · Open Discord Desktop chat only. Set your display name for servers.","<rect x=\"1\" y=\"1\" width=\"22\" height=\"22\" rx=\"7\" fill=\"#5865f2\"/><path fill=\"white\" d=\"M6 7l4-1 1 2h2l1-2 4 1 2 9-4 2-2-2h-4l-2 2-4-2Z\"/><g fill=\"#5865f2\"><circle cx=\"9\" cy=\"12\" r=\"1.5\"/><circle cx=\"15\" cy=\"12\" r=\"1.5\"/></g>"]]
+const saved=new Set(),buttons=$('#sources'), box=$('#capture'),ticket=$('#suggest')
+let selected=0
+function logo(i,id="igTone"){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+(i===1?'<defs><linearGradient id="'+id+'"  x1="0" x2="0.75" y1="1" y2="0"><stop stop-color="#ffc448"/><stop offset=".53" stop-color="#f22e65"/><stop offset="1" stop-color="#7e40c5"/></linearGradient></defs>':'')+apps[i][8].replace('igTone',id)+'</svg>'}
+function row(l,r){return '<div class="sheetrow"><span>'+l+'</span><b>'+r+'</b></div>'}
+function actions(list){return '<div class="exampleActions">'+list.map(([id,t],j)=>'<button class="'+(j?'bare':'black')+'" data-key="'+id+'">'+t+'</button>').join('')+'</div>'}
+buttons.innerHTML=apps.map((a,i)=>'<button aria-controls="tour">'+logo(i)+a[0]+'</button>').join('')
+function pick(i){
+selected=i
+const [app,label,name,question,answer,task,due,scope]=apps[i],ok=saved.has(i)
+Array.from(buttons.children).forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+box.innerHTML='<div class="chatlabel">'+logo(i,'igHead')+label+'</div><div class="chatbody"><div class="personline"><span class="initial">'+name[0]+'</span>'+(i===4?'To ':'')+name+'</div><div class="msgIn">'+question+'</div><div class="msgOut">'+answer+'</div><small>You · '+(i===4?'Sent':'9:41 am')+'</small></div>'
+ticket.innerHTML='<div class="tickhead">'+(ok?'Reminder set · Demo':'Promise found · Demo')+'</div><h3>'+task+'</h3>'+row('For',name)+row('Due',due)+(ok?'<i aria-hidden="true" class="bot torn b1"></i>':'')+actions(ok?[['next','Try another app →'],['undo','Undo']]:[['save','Remember'],['next','Skip']])
+$('#scope').innerHTML=scope+' <a href="privacy.html">What gets shared?</a>'
+}
+Array.from(buttons.children).forEach((b,i)=>b.onclick=()=>pick(i))
+ticket.onclick=e=>{const k=e.target.dataset.key;if(!k)return;if(k==='save')saved.add(selected);if(k==='undo')saved.delete(selected);pick(k==='next'?(selected+1)%apps.length:selected);ticket.querySelector('button').focus({preventScroll:true})}
+pick(0)
+const moments=[
+[1,'Morning brief','#ffdb88','8:30 am · Your daily brief','Good morning, Alia.','Two promises are due today. You’re waiting on one file.',row('11 am','Budget for Priya')+row('3 pm','Call Arjun'),[['nudge','See reminder →'],['followstart','Waiting for →']]],
+[3,'Check a file','#ffb5a3','Gmail · Attachment check · Preview','Right person, wrong file.','Priya is expecting the budget sheet.','<p class="alertfile"><b>!　Resume.pdf</b><br>This looks like a résumé, not a budget sheet.</p>',[['replace','Choose Budget.xlsx'],['draft','Keep file']]],
+[3,'Follow up','#c4ddff','Waiting for · Bapuni','Still waiting on a file?','Bapuni promised the logo yesterday. A reminder keeps the promise open.',row('Logo.svg','1 day overdue'),[['follow','Draft a reminder →']]],
+[4,'Confirm in Slack','#cde6be','Slack · #launch','Is this done?','You wrote “Budget sheet bhej diya.” Saathi asks before closing the promise.',row('Budget for Priya','Open'),[['done','Yes, it’s done'],['no','Not yet']]],
+[2,'Two at once','#e2cdfc','Talk · Voice demo','“Dono ho gaye.”','Finish both promises you just discussed in one sentence.',row('Share the slides','Open')+row('Send the notes','Open'),[['both','Try the phrase →']]],
+[4,'Verify in Gmail','#ffdda3','Gmail · Sent','Did it really send?','Saathi checks the recipient and attachment in Gmail Sent.',row('Priya','✓ Matches')+row('Budget.xlsx','✓ Matches'),[['mismatch','Show a mismatch']]]
+]
+const scenes={
+nudge:['Due in 30 minutes','Send Priya the budget sheet. Reminders still work in background mode when you close the window.',row('Today','11 am'),[['file','Write email'],['later','Snooze']]],
+later:['Snoozed for 10 minutes.','The deadline stays at 11 am.','',[['reset','Start again']]],
+replace:['Ready for review','Hi Priya, here’s the budget sheet we discussed.',row('To','Priya')+row('File','Budget.xlsx'),[['verify','Approve & send · Demo'],['saved','Save draft']]],
+draft:['Review before sending','You kept the original attachment.',row('To','Priya')+row('File','Resume.pdf'),[['saved','Save draft'],['reset','Go back']]],
+saved:['Draft saved.','Nothing was sent. The promise stays open.','',[['reset','Start again']]],
+follow:['A gentle reminder','Hi Bapuni, could you share the logo when you get a chance? Thanks, Alia.',row('To','Bapuni'),[['sent','Approve & send · Demo'],['reset','Cancel']]],
+sent:['Reminder checked in Sent.','The follow-up date is recorded. You’re still waiting for the logo.',row('Promise','Still open'),[['reset','Replay']]],
+done:['Promise complete.','The budget sheet moved to Done.','',[['reset','Undo']]],
+no:['Still on your list.','Saathi leaves the promise open.','',[['reset','Replay']]],
+both:['Two promises done.','Say “Nahi, abhi nahi hua” to undo.',row('Share the slides','✓ Done')+row('Send the notes','✓ Done'),[['reset','Undo both']]],
+mismatch:['Check Gmail Sent.','The attachment didn’t match. Check Sent before trying again.',row('Recipient','✓ Priya')+row('File','No match'),[['reset','Back to match']]]
+}
+let m=0
+const legs=$('#legs'),stage=$('#stage')
+legs.innerHTML=moments.map(([b,title],i)=>'<button aria-controls="stage" id="'+['remind','mail','waiting','slackcheck','two','proof'][i]+'">'+bot(b)+title+'</button>').join('')
+function showMoment(i,k){
+m=i
+const [b,title,tone,time,...content]=moments[i], [head,copy,body,acts]=scenes[k]||content
+Array.from(legs.children).forEach((el,n)=>el.setAttribute('aria-pressed',i===n))
+stage.style.setProperty('--tone',tone)
+stage.innerHTML='<div class="paperdemo"><div class="tickhead">'+time+'</div><h3>'+head+'</h3><p>'+copy+'</p>'+body+actions(acts)+'</div><span class="stagetag">Demo · No email sent</span><i aria-hidden="true" class="stagefriend bot b'+b+'"></i>'
+}
+Array.from(legs.children).forEach((el,i)=>el.onclick=()=>showMoment(i))
+stage.onclick=e=>{const k=e.target.dataset.key;if(!k)return;showMoment(k==='file'?1:k==='verify'?5:k==='followstart'?2:m,k);stage.querySelector('button').focus({preventScroll:true})}
+showMoment(0)
+function jump(){
+const item=Array.from(legs.children).findIndex(el=>location.hash==='#'+el.id)
+if(item>=0){showMoment(item);$('#while-working').scrollIntoView();legs.children[item].focus({preventScroll:true})}
+if(['#tour','#capture'].includes(location.hash))$('#features').scrollIntoView()
+}
+all('.crew a,.actions a,#faq a[href="#proof"]').forEach(a=>a.addEventListener('click',e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||a.hash==='#voice')return;e.preventDefault();history.pushState(null,'',a.hash);jump()}))
+addEventListener('hashchange',jump);addEventListener('load',jump)
+})()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 let c=$('canvas'),ctx=c.getContext('2d'),W,H,y,vis=true
 function size(){W=c.clientWidth;H=c.clientHeight;c.width=W*1.5;c.height=H*1.5;ctx.scale(1.5,1.5);let r=$('.panel').getBoundingClientRect();y=r.top-c.getBoundingClientRect().top+r.height/2}
@@ -312,7 +425,7 @@ frame(0)
 ;(()=>{
 const samples=['Kal 11 baje Priya ko invoice bhejna hai.','Send the report to Arjun tomorrow at 3 pm.','कल सुबह ११ बजे प्रिया को रिपोर्ट भेजनी है।','କାଲି ସକାଳ ୧୧ଟାରେ ପ୍ରିୟାଙ୍କୁ ଇନଭଏସ୍ ପଠାଇବି।']
 const field=$('#promise'),card=$('.paper'),save=$('#remember')
-function parse(){$("#continue").hidden=true;
+function parse(){$("#continue").hidden=true;$('#desktop').hidden=true;
  const s=field.value.trim(), t=s.replace(/[०-९୦-୯]/g,x=>(x.charCodeAt(0)-((x>'଀')?2918:2406)))
  // In a completed action, “kal” can mean yesterday. Skip deadline extraction.
  const completed=/\b(?:bhej\s*(?:diya|dia|di|diye|chuka|chuki)|(?:send|share|call)\s+kar\s+diya|sent|emailed|shared|called)\b|भेज\s*(?:दिया|दी|दिए|चुका|चुकी)/i.test(s)
@@ -381,7 +494,7 @@ function carry(){
  scenes[3].splice(2,2,'To '+name+' · '+doc,'Hi '+name+', here’s the '+doc.toLowerCase()+' as promised.<br>📎 '+file)
  scenes[4].splice(2,2,file+' · '+name,'✓ Found in Gmail Sent')
  $('#receipt').textContent='✓ '+file+' · '+name+' · Checked in Gmail Sent'
- $('#continue').hidden=false;syncSample();playing=!motion;display(0);run()
+$('#desktop').hidden=false; $('#continue').hidden=false;syncSample();playing=!motion;display(0);run()
 }
 const phrases=[['hi-Latn','Kal 11 baje tak Priya ko invoice bhej dungi.'],['en','I’ll send Priya the invoice by 11 tomorrow morning.'],['hi','मैं कल सुबह ११ बजे तक प्रिया को इनवॉइस भेज दूँगी।'],['or','ମୁଁ କାଲି ସକାଳ ୧୧ଟା ସୁଦ୍ଧା ପ୍ରିୟାଙ୍କୁ ଇନଭଏସ୍ ପଠାଇବି।']]
 let current=0,rolling=!motion,interval,seen=false
@@ -490,21 +603,21 @@ addEventListener('scroll',frameFlight,{passive:true});addEventListener('resize',
  })
 })()
 
-;(()=>{
-const tabs=all('.workNav button'),scenes=all('#workScene article'),play=$('#workPlay'),confirm=$('#confirmWork')
-let n=0,run=!motion,visible=false,timer
-function render(i){
- clearTimeout(timer);n=i
- tabs.forEach((b,k)=>{b.setAttribute('aria-pressed',k===n);scenes[k].hidden=k!==n})
- play.textContent=run?'Pause preview':'Play preview'
- $('.workNav').classList.remove('playing')
- if(run&&visible&&!document.hidden){void play.offsetHeight;$('.workNav').classList.add('playing');timer=setTimeout(()=>render((n+1)%4),4000)}
-}
-tabs.forEach((b,k)=>b.onclick=()=>{run=false;render(k)})
-play.onclick=()=>{run=!run;render(n)}
-confirm.onclick=()=>{run=false;render(2);const done=confirm.textContent==='Yes, mark done';confirm.textContent=done?'Undo':'Yes, mark done';confirm.previousElementSibling.textContent=done?'✓ Done in demo':'Is this done?'}
-render(0)
-new IntersectionObserver(([e])=>{visible=e.isIntersecting;render(n)},{threshold:.35}).observe($('#workScene'))
-document.addEventListener('visibilitychange',()=>render(n))
-})()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </script></html>
