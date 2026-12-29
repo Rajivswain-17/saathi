@@ -1,6 +1,7 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
-import { calendar, localDateTime, onWeekday, parseDue } from './time'
+import { onSaidClock } from './clock'
+import { calendar, localDateTime, onSaidDay, onWeekday, parseDue } from './time'
 import type { Draft } from './types'
 
 export const MAX_TEXT = 6000
@@ -159,6 +160,10 @@ const actOf = (i: { act: (typeof ACTS)[number]; quote: string }): (typeof ACTS)[
 }
 
 /** Checks the model's reply and drops anything that is not a usable promise. */
+/** The model finds the words that say when. Code reads the weekday, the clock and "tomorrow" in them again. */
+const when = (i: { due_date: string; due_time: string; deadline_words: string }, now: Date): string | null =>
+  onSaidDay(onSaidClock(onWeekday(parseDue(i.due_date, i.due_time), i.deadline_words, now), i.deadline_words), i.deadline_words, now)
+
 export function parseReply(content: string, text: string, now = new Date()): Draft[] {
   const { items } = Reply.parse(JSON.parse(content))
   const source = ` ${plain(text)} `
@@ -184,7 +189,7 @@ export function parseReply(content: string, text: string, now = new Date()): Dra
         action: action.slice(0, 200),
         // A name that is not in the text was made up, so leave it blank for the user.
         person: said(person) && !ME.has(plain(person)) ? person.slice(0, 80) : '',
-        dueAt: mostlySaid(i.deadline_words, text) ? onWeekday(parseDue(i.due_date, i.due_time), i.deadline_words, now) : null,
+        dueAt: mostlySaid(i.deadline_words, text) ? when(i, now) : null,
         quote: i.quote.trim().slice(0, 500),
         context
       }
