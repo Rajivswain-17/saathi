@@ -45,15 +45,23 @@ class TestNode : IRawElementProviderFragmentRoot, IValueProvider, IScrollProvide
         var list=new TestNode(ControlType.List,"",x,150,270,430,first,second,inline);
         if (layout=="empty") list.Children.Clear();
         if (full) list.Css="msg-s-message-list";
+        if (layout.StartsWith("nested")) {
+            list.Css="msg-s-message-list-content";
+            input.Css="msg-form__contenteditable";
+            if(layout=="nestedUnmarked") list.Css="unrelated";
+        }
         TestNode area=list;
         for(int i=0;i<4;i++) area=Group(x,150,270,430,area);
-        area.Percent=layout=="scroll"?20:100;
+        area.Percent=layout=="scroll" || layout=="nestedScroll" ? 20 : layout.StartsWith("nested") ? 99.65 : 100;
         var title=new TestNode(ControlType.Text,other?"private":"Priya",x+15,110,130,25);
         return new TestNode(full?ControlType.Group:ControlType.Window,"",x,100,280,600,title,area,input);
     }
     public static void Fixture(string layout) {
         Location=layout=="wrong"?"https://www.linkedin.com.example.com/messaging/":
-            layout=="full"?"https://www.linkedin.com/messaging/thread/42/":"https://www.linkedin.com/mynetwork/grow";
+            layout=="full" || layout=="missing" || layout.StartsWith("nested") ?
+            "https://www.linkedin.com/messaging/thread/42/":"https://www.linkedin.com/mynetwork/grow";
+        if(layout=="nestedFeed") Location="https://www.linkedin.com/feed/";
+        if(layout=="new") Location="https://www.linkedin.com/messaging/thread/new/";
         var list=new TestNode(ControlType.List,"left",0,120,210,500,Row(0,150,"left"));
         var comments=Group(240,100,300,600,
             new TestNode(ControlType.List,"private",240,140,270,380,Row(240,200,"private")),
@@ -67,7 +75,24 @@ class TestNode : IRawElementProviderFragmentRoot, IValueProvider, IScrollProvide
         page.Percent=15;
         for(int i=0;i<3;i++) page.Children.Add(new TestNode(ControlType.Document,"private",0,0,20,20){ Parent=page });
         for(int i=0;i<6;i++) page.Children.Add(new TestNode(ControlType.List,"private",10,10,100,60){ Parent=page });
-        if(layout!="feed") {
+        if(layout.StartsWith("nested")) {
+            var chat=Chat(690,layout,true,false,false);
+            if(layout=="nestedTitle") {
+                // The name stands beside the chat part, below a row of filter buttons.
+                chat.Children.RemoveAt(0);
+                chat=Group(690,60,280,640,
+                    Group(690,60,280,30,new TestNode(ControlType.Button,"",695,62,60,24,new TestNode(ControlType.Text,"private",700,64,50,20))),
+                    Group(690,96,280,40,new TestNode(ControlType.Hyperlink,"",705,98,130,20,new TestNode(ControlType.Text,"Priya",705,98,130,18)),
+                        new TestNode(ControlType.Text,"Sales at Example",705,120,130,14)), chat);
+            }
+            var inner=new TestNode(ControlType.Document,"title",0,0,1000,800,list,chat);
+            inner.Url=layout=="nestedForeign"?"https://www.linkedin.com.example.com/preload/":
+                layout=="nestedWrong"?"https://www.linkedin.com/feed/":"https://www.linkedin.com/preload/?view=1";
+            var wrapper=new TestNode(ControlType.Document,"title",0,0,1000,800,inner){Url=""};
+            if(layout=="nestedAside") wrapper.Rect=new Rect(0,0,300,200);
+            if(layout=="nestedZoom") { wrapper.Rect=new Rect(1,0,999,799); inner.Rect=new Rect(1,1,998,799); }
+            page=new TestNode(ControlType.Document,"title",0,0,1000,800,Group(0,0,1000,800,wrapper));
+        } else if(layout!="feed" && layout!="missing" && layout!="new") {
             bool two=layout=="two" || layout=="unclear";
             if(two) {
                 var other=Chat(350,layout,false,true,false);
@@ -104,11 +129,12 @@ class TestNode : IRawElementProviderFragmentRoot, IValueProvider, IScrollProvide
     public double VerticalViewSize { get {return 25;} }
     public void Scroll(ScrollAmount h, ScrollAmount v) { throw new Exception("no scrolling"); }
     public void SetScrollPercent(double x, double y) { throw new Exception("no scrolling"); }
+    public string Url;
     public bool IsReadOnly { get { return Type==ControlType.Document; } }
     public string Value { get {
         if (Type==ControlType.Edit) Typed=true;
         if (Label=="private") Private=true;
-        return Type==ControlType.Document ? Location : "typed";
+        return Type==ControlType.Document ? (Url ?? Location) : "typed";
     } }
     public void SetValue(string s) { throw new Exception("no input"); }
     public ProviderOptions ProviderOptions { get { return ProviderOptions.ServerSideProvider; } }
@@ -168,11 +194,16 @@ public static class ChatLayoutFixture
         if (!ready.WaitOne(4000)) throw new Exception("fixture unavailable");
         var results = new Dictionary<string,object>();
         var json = new JavaScriptSerializer();
-        foreach(string layout in new[]{"window","full","profile","two","unclear","feed","empty","scroll","wrong"}) {
+        foreach(string layout in new[]{"window","full","profile","two","unclear","feed","empty","scroll","wrong","missing",
+            "new","nestedZoom","nestedTitle","nested","nestedScroll","nestedFeed","nestedForeign","nestedWrong","nestedAside","nestedUnmarked","nestedChanged"}) {
             TestNode.Fixture(layout);
             var frame=AutomationElement.FromHandle(TestNode.Handle);
             var page=frame.FindFirst(TreeScope.Children,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document));
-            results[layout]=json.DeserializeObject(SaathiReader.ReadLinkedIn(page,()=>true));
+            int checks=0;
+            results[layout]=json.DeserializeObject(SaathiReader.ReadLinkedIn(page,()=>{
+                if(layout=="nestedChanged" && ++checks==4) TestNode.Location="https://www.linkedin.com/feed/";
+                return true;
+            }));
         }
         results["edited"]=TestNode.Typed;
         results["other"]=TestNode.Private;

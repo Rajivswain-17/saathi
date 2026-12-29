@@ -1024,12 +1024,17 @@ function mute(on: boolean): void {
 
 const isOn = (): boolean => store.setting('app.off') !== '1'
 
+const CHAT_APPS = ['whatsapp', 'instagram', 'linkedin', 'discord'] as const
+/** 1 is the first notice, which did not name all browsers. 2 is the notice that does. An old yes is never stretched. */
+const chatConsent = (source: (typeof CHAT_APPS)[number]): number => Number(store.setting('appChat.' + source) ?? 0) || 0
+
 function syncAppChats(): void {
   const enabled = {
-    whatsapp: store.setting('appChat.whatsapp') === '1',
-    instagram: store.setting('appChat.instagram') === '1',
-    linkedin: store.setting('appChat.linkedin') === '1',
-    discord: store.setting('appChat.discord') === '1'
+    whatsapp: chatConsent('whatsapp') > 0,
+    instagram: chatConsent('instagram') > 0,
+    linkedin: chatConsent('linkedin') > 0,
+    discord: chatConsent('discord') > 0,
+    browser: CHAT_APPS.filter((source) => chatConsent(source) > 1)
   }
   const active = process.platform === 'win32' && !quitting && !locked && !suspended && isOn()
   appChats.configure(enabled, active && (enabled.whatsapp || enabled.instagram || enabled.linkedin || enabled.discord) && !!loadSecret('sarvam'))
@@ -1345,8 +1350,8 @@ function registerIpc(): void {
     changed()
   })
   handle('set-app-chat', (value, on) => {
-    const source = z.enum(['whatsapp', 'instagram', 'linkedin', 'discord']).parse(value)
-    store.setSetting('appChat.' + source, z.boolean().parse(on) ? '1' : null)
+    const source = z.enum(CHAT_APPS).parse(value)
+    store.setSetting('appChat.' + source, z.boolean().parse(on) ? '2' : null)
     syncAppChats()
     if (!on) {
       waiting = waiting.filter((d) => d.source !== source)

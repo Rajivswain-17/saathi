@@ -586,21 +586,18 @@ addEventListener('scroll',frameFlight,{passive:true});addEventListener('resize',
 ;(()=>{
  const dialog=$('#release'),status=$('#availability'),link=$('#installer')
  $('#tryDemo').onclick=()=>dialog.close()
- let request
- all('.download').forEach(button=>button.onclick=async()=>{
- request?.abort();request=new AbortController()
- const signal=request.signal,timeout=setTimeout(()=>request.abort(),7000)
- link.hidden=true;status.textContent='Checking GitHub for the latest installer…';dialog.showModal()
- try{
- const res=await fetch('https://api.github.com/repos/Rajivswain-17/saathi/releases/latest',{signal})
- if(!res.ok&&res.status!==404)throw Error()
- const asset=res.ok?(await res.json()).assets.find(a=>a.name==='Saathi-Setup.exe'&&a.state==='uploaded'):null
- if(signal.aborted)return
- if(!asset){status.textContent='The Windows installer isn’t published yet. Try the walkthrough here or check GitHub for releases.';return}
- if(!asset.browser_download_url.startsWith('https://github.com/Rajivswain-17/saathi/releases/download/'))throw Error()
- link.href=asset.browser_download_url;link.hidden=false;status.textContent='The latest Windows installer is available on GitHub.'
- }catch{if(signal===request.signal)status.textContent='We couldn’t check for an installer. Open GitHub releases to check directly.'}
- finally{clearTimeout(timeout)}
+ const url='https://github.com/Rajivswain-17/saathi/releases/latest/download/Saathi-Setup.exe'
+ all('.download').forEach(button=>button.onclick=()=>{
+ if(/Windows/.test(navigator.userAgent)){
+ if(button.dataset.busy)return
+ const text=button.textContent
+ button.dataset.busy='1';button.style.minWidth=button.offsetWidth+'px';button.textContent='Downloading…'
+ location.href=url
+ setTimeout(()=>{button.textContent=text;button.style.minWidth='';delete button.dataset.busy},4000)
+ return
+ }
+ status.textContent='Saathi works on Windows 10 and 11. Open this page on a Windows computer to install it.'
+ link.href=url;link.hidden=false;dialog.showModal()
  })
 })()
 

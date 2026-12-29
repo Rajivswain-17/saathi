@@ -127,6 +127,15 @@ public static class SaathiReader
         return match.Success ? "https://www.instagram.com/direct/t/" + match.Groups[1].Value + "/" : null;
     }
 
+    // The committed address of the tab, checked before any text is read. No substring match.
+    static bool WhatsAppWeb(AutomationElement page)
+    {
+        var address = page.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
+        return address != null && Regex.IsMatch(address, @"\Ahttps://web\.whatsapp\.com/(?:[?#][^\s\\]*)?\z");
+    }
+
+    static bool IsBrowser(string process) { return process == "chrome" || process == "msedge" || process == "brave"; }
+
     static AutomationElement Structure(AutomationElement page, bool linked = false)
     {
         // Cache only structure. Bulk-caching Name or Value would also read the composer.
@@ -393,10 +402,10 @@ public static class SaathiReader
         return String.Join(" ", words);
     }
 
-    static bool Current(IntPtr front, IntPtr window, AutomationElement page, string address)
+    static bool Current(IntPtr front, IntPtr window, AutomationElement page, string address, bool web)
     {
         return InFront(front) && IsWindowVisible(window) && !page.Current.IsOffscreen &&
-            (address.Length == 0 || Direct(page) == address);
+            (web ? WhatsAppWeb(page) : address.Length == 0 || Direct(page) == address);
     }
 
     // LinkedIn is scoped independently. Never run the page-wide bubble finder here.
@@ -412,6 +421,9 @@ public static class SaathiReader
         public bool Window, End = true, Invalid;
         public Rect Pane;
         public List<AutomationElement> Headings = new List<AutomationElement>();
+        // On the full page, the name of the person can stand just outside the part with the messages.
+        public List<AutomationElement> Above = new List<AutomationElement>();
+        public int Levels;
         public List<AutomationElement> Items = new List<AutomationElement>();
 
         static bool Visible(AutomationElement n)
@@ -543,6 +555,26 @@ public static class SaathiReader
             foreach (AutomationElement child in n.CachedChildren) Inspect(child, next, end, viewport);
         }
 
+        static bool Clickable(ControlType kind)
+        {
+            return kind == ControlType.Button || kind == ControlType.RadioButton || kind == ControlType.TabItem ||
+                kind == ControlType.CheckBox || kind == ControlType.Menu || kind == ControlType.MenuItem;
+        }
+
+        // Only places and kinds are used. Its words are asked for later, together with the messages.
+        void LookAbove(AutomationElement n, AutomationElement skip, int depth)
+        {
+            var kind = n.Cached.ControlType;
+            if (n == skip || depth > 40 || IsList(kind) || Clickable(kind) || Other(n) || Composer(n) || Excluded(n) || kind == ControlType.Window) return;
+            if (kind == ControlType.Text) {
+                Rect r = n.Cached.BoundingRectangle;
+                if (Visible(n) && r.Bottom <= Pane.Top + 1 && Pane.Top - r.Top <= Math.Max(120, Pane.Height * .35) &&
+                    r.Left >= Pane.Left - 2 && r.Left < Pane.Left + Pane.Width * .5 && r.Right <= Pane.Right + 2) Above.Add(n);
+                return;
+            }
+            foreach (AutomationElement child in n.CachedChildren) LookAbove(child, skip, depth + 1);
+        }
+
         static void FocusIn(AutomationElement n, LinkedArea area)
         {
             if (n.Cached.HasKeyboardFocus) area.Focus = n;
@@ -568,6 +600,11 @@ public static class SaathiReader
                         area.Inspect(child, 0, end, root.Cached.BoundingRectangle);
                     if (area.Messages == null && !(window >= 0 && Regex.IsMatch(Classes(root), "msg-overlay-conversation"))) continue;
                     foreach (AutomationElement child in root.CachedChildren) FocusIn(child, area);
+                    // The nearest part around the chat that has a line above it holds the name.
+                    for (int up = i - 1; !area.Window && area.Messages != null && up >= 0 && area.Above.Count == 0; up--) {
+                        area.Levels++;
+                        foreach (AutomationElement child in path[up].CachedChildren) area.LookAbove(child, path[up + 1], 0);
+                    }
                     areas.Add(area);
                     return;
                 }
@@ -579,11 +616,57 @@ public static class SaathiReader
             path.RemoveAt(path.Count - 1);
         }
 
-        public static LinkedArea Choose(AutomationElement tree, bool full)
+        // Chrome exposes the thread as Group > addressless Document > LinkedIn preload
+        // Document. Never walk arbitrary documents (ads, profiles or embedded sites).
+        static bool Covers(AutomationElement node, ControlType kind, Rect page)
+        {
+            if (node.Cached.ControlType != kind || !Visible(node)) return false;
+            // Browser zoom and display scaling can round the edges differently.
+            Rect box = node.Cached.BoundingRectangle;
+            return Math.Abs(box.Left - page.Left) <= 2 && Math.Abs(box.Top - page.Top) <= 2 &&
+                Math.Abs(box.Right - page.Right) <= 2 && Math.Abs(box.Bottom - page.Bottom) <= 2;
+        }
+
+        AutomationElement preload;
+        string preloadUrl;
+
+        static void FindThread(AutomationElement tree, List<LinkedArea> areas)
+        {
+            var bounds = tree.Cached.BoundingRectangle;
+            foreach (AutomationElement group in tree.CachedChildren) {
+                if (!Covers(group, ControlType.Group, bounds) || Other(group) || Excluded(group) || Composer(group)) continue;
+                foreach (AutomationElement wrapper in group.CachedChildren) {
+                    if (!Covers(wrapper, ControlType.Document, bounds) || wrapper.CachedChildren.Count != 1 ||
+                        !String.IsNullOrEmpty(wrapper.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string)) continue;
+                    var inner = wrapper.CachedChildren[0];
+                    if (!Covers(inner, ControlType.Document, bounds)) continue;
+                    string address = LinkedAddress(inner);
+                    if (address == null || !Regex.IsMatch(address, @"\Ahttps://www\.linkedin\.com/preload/(?:[?#].*)?\z")) continue;
+                    var path = new List<AutomationElement>();
+                    int first = areas.Count;
+                    foreach (AutomationElement n in inner.CachedChildren) Find(n, true, path, areas);
+                    for (int i = first; i < areas.Count; i++) {
+                        var area = areas[i];
+                        area.preload = inner;
+                        area.preloadUrl = address;
+                        if (area.Messages == null || !Regex.IsMatch(Classes(area.Messages), @"\bmsg-s-message-list\b") ||
+                            !Regex.IsMatch(Classes(area.Editor), @"\bmsg-form__contenteditable\b")) area.Invalid = true;
+                    }
+                }
+            }
+        }
+
+        public bool SameDocument()
+        {
+            return preload == null || (!preload.Current.IsOffscreen && LinkedAddress(preload) == preloadUrl);
+        }
+
+        public static LinkedArea Choose(AutomationElement tree, bool full, bool thread)
         {
             var areas = new List<LinkedArea>();
             var path = new List<AutomationElement>();
             foreach (AutomationElement n in tree.CachedChildren) Find(n, full, path, areas);
+            if (thread) FindThread(tree, areas);
             if (areas.Count == 0) return null;
             if (areas.Count == 1) return areas[0];
             var focused = areas.FindAll(a => a.Focus != null);
@@ -627,14 +710,19 @@ public static class SaathiReader
             if (!readable) return unread;
             string chat = "";
             // The name is the highest line. "Active now" and the job stand below it.
-            Headings.Sort(delegate(AutomationElement a, AutomationElement b) {
+            Comparison<AutomationElement> order = delegate(AutomationElement a, AutomationElement b) {
                 Rect x = a.Cached.BoundingRectangle, y = b.Cached.BoundingRectangle;
                 return Math.Abs(x.Top - y.Top) > 6 ? x.Top.CompareTo(y.Top) : x.Left.CompareTo(y.Left);
-            });
-            foreach (var heading in Headings) {
+            };
+            Headings.Sort(order);
+            Above.Sort(order);
+            var titles = new List<AutomationElement>(Headings);
+            titles.AddRange(Above);
+            foreach (var heading in titles) {
                 Rect r = heading.Cached.BoundingRectangle;
-                if (r.Bottom > Pane.Top + 1 || r.Left < Pane.Left || r.Right > Pane.Right ||
-                    r.Top < Root.Cached.BoundingRectangle.Top || Pane.Top - r.Top > Math.Max(120, Root.Cached.BoundingRectangle.Height * .35)) continue;
+                // Lines from outside were already checked for their place.
+                if (!Above.Contains(heading) && (r.Bottom > Pane.Top + 1 || r.Left < Pane.Left || r.Right > Pane.Right ||
+                    r.Top < Root.Cached.BoundingRectangle.Top || Pane.Top - r.Top > Math.Max(120, Root.Cached.BoundingRectangle.Height * .35))) continue;
                 if (!safe()) return "null";
                 string value = (heading.Current.Name ?? "").Trim();
                 if (Regex.IsMatch(value, @"^[\p{L}][\p{L}\p{M} .'-]{0,78}$") &&
@@ -647,7 +735,8 @@ public static class SaathiReader
             return new JavaScriptSerializer().Serialize(new {
                 app = "linkedin", chat, region = Window ? "window" : "messaging",
                 address = Window ? "https://www.linkedin.com/" : "https://www.linkedin.com/messaging/",
-                thread = Id(Root) + ":" + Id(Messages), atEnd = true, rows
+                thread = Id(Root) + ":" + Id(Messages), atEnd = true,
+                look = "in " + Headings.Count + " above " + Above.Count + " up " + Levels, rows
             });
         }
     }
@@ -656,12 +745,18 @@ public static class SaathiReader
     {
         string url = LinkedAddress(page);
         if (url == null || !current()) return "null";
-        var area = LinkedArea.Choose(Structure(page, true), url.StartsWith("https://www.linkedin.com/messaging/", StringComparison.Ordinal));
-        if (area == null || !current() || LinkedAddress(page) != url) return "null";
-        return area.Read(() => current() && LinkedAddress(page) == url);
+        bool thread = Regex.IsMatch(url, @"\Ahttps://www\.linkedin\.com/messaging/thread/(?!new(?:[/?#]|\z))[^/?#]+/?(?:[?#].*)?\z");
+        var area = LinkedArea.Choose(Structure(page, true), url.StartsWith("https://www.linkedin.com/messaging/", StringComparison.Ordinal), thread);
+        Func<bool> safe = () => current() && LinkedAddress(page) == url && (area == null || area.SameDocument());
+        if (!safe()) return "null";
+        // An open thread with no usable layout must start the normal warning timer.
+        // Keep the thread address out of the helper protocol.
+        if (area == null) return thread ? "\"linkedin-unread:" + Id(page) + ":" + url.GetHashCode() + "\"" : "null";
+        string result = area.Read(safe);
+        return safe() ? result : "null";
     }
 
-    // Discord Desktop only. A channel URL is required before caching even the layout.
+    // Discord Desktop, and discord.com in a browser. A channel URL is required before caching even the layout.
     static string DiscordAddress(AutomationElement page)
     {
         var url = page.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
@@ -857,7 +952,8 @@ public static class SaathiReader
         return area.Read(address, () => current() && DiscordAddress(page) == address);
     }
 
-    static string Read(IntPtr front, IntPtr window, bool wa, bool instagram, bool linkedin)
+    // "wa" is the desktop app. In a browser, the address of the tab decides which app it is.
+    static string Read(IntPtr front, IntPtr window, bool wa, bool web, bool instagram, bool linkedin, bool discord)
     {
         if (window == IntPtr.Zero || !InFront(front)) return "null";
         Wake(window);
@@ -868,9 +964,24 @@ public static class SaathiReader
             catch (ElementNotAvailableException) { return "null"; }
             catch { return "\"linkedin\""; }
         }
+        if (!wa && discord && DiscordAddress(page) != null) {
+            try { return ReadDiscord(page, () => InFront(front) && !page.Current.IsOffscreen); }
+            catch (ElementNotAvailableException) { return "null"; }
+            catch { return "\"discord\""; }
+        }
+        web = !wa && web && WhatsAppWeb(page);
+        if (web) {
+            try { return ReadChat(front, window, page, "", true, true); }
+            catch (ElementNotAvailableException) { return "null"; }
+            catch { return "\"whatsapp\""; }
+        }
         if (!wa && !instagram) return "null";
         string address = wa ? "" : Direct(page);
-        if (address == null) return "null";
+        return address == null ? "null" : ReadChat(front, window, page, address, wa, false);
+    }
+
+    static string ReadChat(IntPtr front, IntPtr window, AutomationElement page, string address, bool wa, bool web)
+    {
         var tree = Structure(page);
         var view = new View { WhatsApp = wa };
         view.Start(tree);
@@ -878,13 +989,13 @@ public static class SaathiReader
         // The user scrolled up, or the chat is still moving after a new message.
         if (!view.End) return "\"scrolled\"";
         // A chat is open, because there is a box to type in, but no message could be read.
-        if (view.Rows.Count == 0) return view.Composer.IsEmpty || !Current(front, window, page, address) ? "null" : wa ? "\"whatsapp-unread\"" : "\"instagram-unread\"";
+        if (view.Rows.Count == 0) return view.Composer.IsEmpty || !Current(front, window, page, address, web) ? "null" : wa ? "\"whatsapp-unread\"" : "\"instagram-unread\"";
         var rows = new List<object>();
         for (int i = Math.Max(0, view.Rows.Count - 30); i < view.Rows.Count; i++) {
             var row = view.Rows[i];
             var parts = new List<object>();
             // The only place where a message is read. The same view must still be in front.
-            if (!Current(front, window, page, address)) return "null";
+            if (!Current(front, window, page, address, web)) return "null";
             foreach (var part in row.Parts) {
                 var name = Words(part);
                 if (name.Length == 0 || name.Length > 1500) continue;
@@ -896,19 +1007,20 @@ public static class SaathiReader
                 rows.Add(new { id = Id(row.Element), role = row.Role, editable = false, parts });
         }
         string chat = view.Title(tree);
-        if (!Current(front, window, page, address)) return "null";
+        if (!Current(front, window, page, address, web)) return "null";
         return new JavaScriptSerializer().Serialize(new {
             app = wa ? "whatsapp" : "instagram", chat, address, thread = Id(page) + ":" + (view.List == null ? "" : Id(view.List)), atEnd = view.End, rows
         });
     }
 
+    // Words like "whatsapp" allow what the user agreed to first: the desktop apps, and Instagram and
+    // LinkedIn in Chrome. "browser-whatsapp" also allows that app in the other supported browsers.
     public static string Poll(string command)
     {
-        bool discord = command == "discord" || command.EndsWith("+discord", StringComparison.Ordinal);
-        if (command.EndsWith("+discord", StringComparison.Ordinal)) command = command.Substring(0, command.Length - 8);
-        bool linkedin = command.StartsWith("linkedin", StringComparison.Ordinal);
-        bool whatsapp = command == "whatsapp" || command == "both" || (linkedin && command.Contains("+whatsapp"));
-        bool instagram = command == "instagram" || command == "both" || (linkedin && command.Contains("+instagram"));
+        var words = new List<string>(command.Split('+'));
+        bool both = words.Contains("both");
+        bool whatsapp = both || words.Contains("whatsapp"), instagram = both || words.Contains("instagram");
+        bool linkedin = words.Contains("linkedin"), discord = words.Contains("discord");
         if (!whatsapp && !instagram && !linkedin && !discord) return "null";
         IntPtr front = GetForegroundWindow();
         if (!InFront(front)) return "null";
@@ -923,10 +1035,18 @@ public static class SaathiReader
             catch { return "\"discord\""; }
         }
         bool wa = whatsapp && (process == "whatsapp.root" || process == "whatsapp");
-        if (!wa && !((instagram || linkedin) && process == "chrome" && Kind(front) == "Chrome_WidgetWin_1")) return "null";
-        try { return Read(front, wa ? Inside(front) : front, wa, instagram, linkedin); }
+        bool web = whatsapp && words.Contains("browser-whatsapp");
+        if (!wa) {
+            if (!IsBrowser(process) || Kind(front) != "Chrome_WidgetWin_1") return "null";
+            bool first = process == "chrome";
+            instagram = instagram && (first || words.Contains("browser-instagram"));
+            linkedin = linkedin && (first || words.Contains("browser-linkedin"));
+            discord = discord && words.Contains("browser-discord");
+            if (!web && !instagram && !linkedin && !discord) return "null";
+        }
+        try { return Read(front, wa ? Inside(front) : front, wa, web, instagram, linkedin, discord); }
         catch (ElementNotAvailableException) { return "null"; } // Tab, chat or window changed.
-        catch { return wa ? "\"whatsapp\"" : !instagram ? "\"linkedin\"" : "\"instagram\""; }
+        catch { return wa ? "\"whatsapp\"" : instagram ? "\"instagram\"" : linkedin ? "\"linkedin\"" : "null"; }
     }
 }
 '@

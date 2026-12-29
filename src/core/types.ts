@@ -1,7 +1,7 @@
 export type Direction = 'mine' | 'waiting'
 export type Status = 'pending' | 'done' | 'rejected'
 export type AppChat = 'whatsapp' | 'instagram' | 'linkedin' | 'discord'
-export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; discord?: boolean; discordName?: string; error: string }
+export type AppChatInfo = { whatsapp: boolean; instagram: boolean; linkedin?: boolean; discord?: boolean; discordName?: string; /** Apps the user also allowed in every supported browser. */ browser?: AppChat[]; error: string }
 export type Source = 'shortcut' | 'typed' | 'slack' | AppChat | 'gmail'
 
 /** A promise Sarvam found that the user has not accepted yet. */

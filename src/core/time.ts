@@ -55,3 +55,29 @@ export function onWeekday(value: string | null, words: string, now: Date): strin
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (ahead || 7) + (NEXT.test(words) && thisWeek ? 7 : 0))
   return `${localDate(d)}T${value.slice(11)}`
 }
+
+/** Words for today, tomorrow and the day after, in the languages Saathi reads. In a promise, "kal" is never yesterday. */
+const DAY_WORDS: [number, RegExp][] = [
+  [0, /^(?:today|tonight|aaj|aj|aji|आज|ଆଜି|আজ|আজকে|আজকের|இன்று|இன்றைக்கு|ఈరోజు|నేడు|ಇಂದು|ഇന്ന്|આજે|ਅੱਜ)$/u],
+  [1, /^(?:tomorrow|tommorrow|tommorow|tomorow|tmrw|tmr|kal|kali|कल|उद्या|उद्यापर्यंत|କାଲି|কাল|কালকে|কালকের|আগামীকাল|நாளை|நாளைக்கு|நாளைக்குள்|రేపు|రేపటిలోగా|ನಾಳೆ|ನಾಳೆಯೊಳಗೆ|നാളെ|നാളെക്കകം|કાલે|કાલ|ਕੱਲ੍ਹ)$/u],
+  [2, /^(?:parso|parson|परसों|परसो)$/u]
+]
+
+/** "Tomorrow" is a fact of the calendar, so code decides it, and not the model. The time stays as the model read it.
+ * With a weekday, a month or two such words, the model's reading stays. A day in the past that nobody named is dropped. */
+export function onSaidDay(value: string | null, words: string, now: Date): string | null {
+  if (!value) return value
+  const said = words.toLowerCase().replace(/\bday after (?:tomorrow|tommorrow)\b/g, 'parso')
+  const tokens = said.normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
+  const days = new Set(tokens.flatMap((w) => DAY_WORDS.filter(([, r]) => r.test(w)).map(([n]) => n)))
+  const named = WEEKDAYS.some((w) => w.test(words)) || /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|weeks?|hafte|hapte|months?|mahine|din|days?)\b|\d(?:st|nd|rd|th|tarikh)\b|\d[/.-]\d|tar[ei]kh/i.test(said)
+  const at = (n: number): string => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n))
+  const date = value.slice(0, 10), clock = value.slice(11)
+  if (days.size === 1 && !named) {
+    const day = [...days][0]!
+    // "Aaj raat 1 baje" is after midnight, so it is already the next date.
+    if (clock < '05:00' && (date === at(day + 1) || (day === 0 && `${at(0)}T${clock}` < localDateTime(now)))) return `${at(day + 1)}T${clock}`
+    return `${at(day)}T${clock}`
+  }
+  return date < at(0) && !named ? null : value
+}

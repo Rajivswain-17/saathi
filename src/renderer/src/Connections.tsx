@@ -62,7 +62,14 @@ function DiscordName({ name }: { name: string }) {
 function AppChatSettings({ info }: { info: Info }) {
   const [asking, setAsking] = useState<AppChat | null>(null)
   const { appChats } = info
-  const apps = { whatsapp: 'WhatsApp Desktop', instagram: 'Instagram Direct in Chrome', linkedin: 'LinkedIn in Chrome', discord: 'Discord Desktop' }
+  const apps = { whatsapp: 'WhatsApp', instagram: 'Instagram Direct', linkedin: 'LinkedIn', discord: 'Discord' }
+  const where = {
+    whatsapp: 'the WhatsApp desktop app, and web.whatsapp.com in Chrome, Edge or Brave',
+    instagram: 'an open Instagram Direct chat in Chrome, Edge or Brave',
+    linkedin: 'the LinkedIn chat box and the full Messaging page in Chrome, Edge or Brave',
+    discord: 'the Discord desktop app, and discord.com in Chrome, Edge or Brave'
+  }
+  const before = { whatsapp: 'the desktop app', instagram: 'Chrome', linkedin: 'Chrome', discord: 'the desktop app' }
   const set = (source: AppChat, on: boolean): void => {
     setAsking(null)
     void window.saathi.setAppChat(source, on)
@@ -81,13 +88,17 @@ function AppChatSettings({ info }: { info: Info }) {
             </button>
           </div>
           {source === 'discord' && appChats.discord && <DiscordName name={appChats.discordName ?? ''} />}
+          {appChats[source] && !appChats.browser?.includes(source) && asking !== source && (
+            <p>Works in {before[source]} only. <button className="link" onClick={() => setAsking(source)}>Allow more browsers</button></p>
+          )}
           {asking === source && (
             <fieldset className="chats">
-              <legend>Turn on {apps[source]}?</legend>
+              <legend>{appChats[source] ? `Allow ${apps[source]} in your browser?` : `Turn on ${apps[source]}?`}</legend>
+              <p>This covers {where[source]}. Other tabs are never read.</p>
               <p>Saathi reads only the chat that is open in front of you. New messages, with up to 3 before them, go to Sarvam to find promises. Nothing is saved until you click Remember.</p>
               <div className="confirm">
                 <button onClick={() => setAsking(null)}>Cancel</button>
-                <button className="go" onClick={() => set(source, true)}>Turn on</button>
+                <button className="go" onClick={() => set(source, true)}>{appChats[source] ? 'Allow' : 'Turn on'}</button>
               </div>
             </fieldset>
           )}

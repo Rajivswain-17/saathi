@@ -1,9 +1,12 @@
 import { SarvamAIClient } from 'sarvamai'
 import { z } from 'zod'
+import { clocks, HOURS } from './clock'
 import { mostlySaid, plain } from './extract'
 import { due, spokenDue, spokenLate, onApp } from './format'
 import { calendar, localDateTime, onWeekday, parseDue } from './time'
 import type { Commitment } from './types'
+
+export { clocks } from './clock'
 
 const INTENTS = ['done', 'snooze', 'snooze_tomorrow', 'remember', 'list', 'more', 'next', 'times', 'ask', 'about', 'change', 'set_person', 'set_time', 'write_email', 'remove', 'undo', 'repeat', 'help', 'close', 'unclear'] as const
 /** While Saathi speaks, people also say "okay" or "wait", in any language. */
@@ -128,7 +131,6 @@ export function soundsLike(a: string, b: string): boolean {
   return row[b.length]! <= 2
 }
 
-const HOURS = 'one two three four five six seven eight nine ten eleven twelve'.split(' ')
 const CLOCK = new RegExp(` (\\d{1,2}|${HOURS.join('|')})(?: (\\d{2}))? ?(a ?m|p ?m|baje|o clock) `)
 const SAYS_DONE = / (?:done|finish(?:ed)?|completed?|sent|delivered|submitted|gave|given|called|paid|made|wrote|already|over|gaya|gayi|gaye|gya|hogaya|diya|diye|di|kiya|liya|li|chuka|chuki|khatam) /
 const QUESTION = / (?:what(?! an? )|when|which|who|whom|how|kya|kab|kaun|kaunsa|kaunsi|kitn[aei]|kis|kise|kisko|kiske|kahan) /
@@ -151,32 +153,7 @@ export function clockTime(said: string, now = new Date()): string | null {
   return localDateTime(at).slice(0, 16)
 }
 
-const HINDI = 'ek do teen char paanch chhah saat aath nau das gyarah barah'.split(' ')
-/** Other spellings of the same numbers. */
-const SPELLED: Record<string, string> = { chaar: 'char', panch: 'paanch', chhe: 'chhah', che: 'chhah', chah: 'chhah', cheh: 'chhah', chheh: 'chhah', aat: 'aath', dus: 'das', dass: 'das', gyara: 'gyarah', baarah: 'barah', bara: 'barah', baara: 'barah' }
-const SPOKEN = new RegExp(`(?<= )(saadhe |sadhe |sava |sawa |paune )?(\\d{1,2}|${[...HOURS, ...HINDI, ...Object.keys(SPELLED)].join('|')})(?: (\\d{2}))? ?(a ?m|p ?m|baje|bje|o clock)(?= )(?! (?:nahi|nahin|nhi|not) )`, 'g')
 const DAY = / (?:aaj|kal|parso|today|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvaar|mangalvaar|budhvaar|guruvaar|shukravaar|shanivaar|ravivaar|january|february|march|april|may|june|july|august|september|october|november|december|tarikh|next week) /
-
-/** The clock times in a sentence, in 24 hours. `sure` is false when morning or evening was not said. */
-export function clocks(said: string): { hour: number; minute: number; sure: boolean }[] {
-  const text = ` ${plain(said)} `
-  const night = / (?:raat|night|tonight) /.test(text)
-  const early = / (?:subah|savere|morning) /.test(text)
-  const later = / (?:shaam|sham|evening|dopahar|dopaher|afternoon) /.test(text)
-  return [...text.matchAll(SPOKEN)].flatMap(([, part, word, min, unit]) => {
-    const name = SPELLED[word!] ?? word!
-    let hour = /\d/.test(name) ? Number(name) : Math.max(HOURS.indexOf(name), HINDI.indexOf(name)) + 1
-    let minute = Number(min ?? 0)
-    if (hour > 23 || minute > 59) return []
-    if (part?.startsWith('sa') && part.includes('dhe')) minute = 30
-    else if (part?.startsWith('sa')) minute = 15
-    else if (part) { hour -= 1; minute = 45 }
-    if (hour > 12 || hour === 0) return [{ hour, minute, sure: true }]
-    const pm = /^p/.test(unit!) || (!/^a/.test(unit!) && (later || (night && hour >= 6 && hour < 12)))
-    const am = /^a/.test(unit!) || (!/^p/.test(unit!) && !pm && (early || night))
-    return [{ hour: pm ? (hour % 12) + 12 : hour % 12 === 0 ? (am ? 0 : 12) : hour, minute, sure: pm || am }]
-  })
-}
 
 /**
  * The new deadline after "isko 6 baje se 10 baje kar do raat ka". The clock is read here and not by the model,

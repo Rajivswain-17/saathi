@@ -147,7 +147,7 @@ function Privacy({ enabled }: { enabled: boolean }) {
     <section>
       <h2>Privacy</h2>
       <p>Promises are stored on this computer. Messages you select, new messages in the Slack chats you choose, what you say while “Listening” is shown or when you interrupt Saathi, the words Saathi speaks, and the text of emails it writes are sent to Sarvam. Recordings are not saved.</p>
-      <p>WhatsApp Desktop, Discord Desktop, Instagram Direct and LinkedIn in Chrome are off by default. If you turn one on in Connections, Saathi checks the chat open in front of you. New messages and up to three earlier ones go to Sarvam. It skips the typing box. Only the promise you choose to remember is stored, without the chat excerpt.</p>
+      <p>WhatsApp, Discord, Instagram Direct and LinkedIn are off by default, in the desktop apps and in Chrome, Edge and Brave. If you turn one on in Connections, Saathi checks the chat open in front of you. New messages and up to three earlier ones go to Sarvam. It skips the typing box. Only the promise you choose to remember is stored, without the chat excerpt.</p>
       <p>Gmail promise detection is off by default. If enabled, up to 2,000 characters of new sent text go to Sarvam. Saathi skips inbox mail and attachments and tries to remove quotes and signatures. Only times and message IDs track progress. Remember keeps the task, recipient and deadline without the email.</p>
       <fieldset className="chats">
         <legend>Checking attachments</legend>

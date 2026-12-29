@@ -21,6 +21,8 @@ export const Snapshot = z.object({
   chat: z.string().max(100),
   atEnd: z.boolean(),
   region: z.enum(['window', 'messaging']).optional(),
+  /** Counts for the check mode. */
+  look: z.string().max(40).optional(),
   rows: z.array(z.object({
     id: z.string().min(1).max(256),
     role: z.enum(['DataItem', 'ListItem', 'Row']),
@@ -31,7 +33,7 @@ export const Snapshot = z.object({
   })).max(60)
 })
 export type Snapshot = z.infer<typeof Snapshot>
-export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean; discord?: boolean }
+export type Switches = Record<'whatsapp' | 'instagram', boolean> & { linkedin?: boolean; discord?: boolean; /** Apps the user also allowed in every supported browser. */ browser?: AppChat[] }
 
 interface Message {
   id: string
@@ -66,11 +68,16 @@ const aside = (s: string): boolean => !/[\p{L}\p{N}]/u.test(s) || metadata.test(
 /** The first message of a group shows a name and a time, and the next ones show neither. LinkedIn may also say
  * "Priya Shah sent the following message at 2:40 PM" for screen readers. Two different names, or a time without
  * a name, mean that the sender is not known. */
-function linkedInRow(row: Snapshot['rows'][number], previous: string): { author: string; body: string } {
+function linkedInRow(row: Snapshot['rows'][number], previous: string, known: string[] = []): { author: string; body: string } {
   const names = new Set<string>()
   let head = false
   const words: string[] = []
   const parts = row.parts.map((p) => ({ label: p.role === 'Group', text: cleanName(p.text) }))
+  // The name and the time can also be one piece: "Nila Rao • 7:50 PM". Without the dot, only an exact known name counts.
+  const joined = parts.length > 1 ? /^(.{2,80}?)(\s*[·•]\s*|\s+)(\d{1,2}:\d\d(?:\s?[ap]\.?m\.?)?)$/i.exec(parts[0]!.text) : null
+  if (joined && clock(joined[3]!) && (known.includes(joined[1]!.toLowerCase()) || (/[·•]/.test(joined[2]!) && personName(joined[1]!)))) {
+    parts.splice(0, 1, { label: parts[0]!.label, text: joined[1]! }, { label: false, text: joined[3]! })
+  }
   const time = parts.findIndex((p) => clock(p.text))
   for (const [i, p] of parts.entries()) {
     const told = /^(.+?) sent the following messages? at\b/i.exec(p.text)?.[1]
@@ -83,7 +90,23 @@ function linkedInRow(row: Snapshot['rows'][number], previous: string): { author:
     else if (time > i) names.add(personName(p.text) || '?')
     else if (!p.label) words.push(p.text)
   }
-  const author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  let author = head ? (names.size === 1 && !names.has('?') ? [...names][0]! : '') : previous
+  if (!head) {
+    // On the full Messaging page the time can be missing. The row then starts with two links about one person:
+    // "View Priya's profile" and "Priya Shah". One link alone could be a mention inside the message.
+    const links = parts.slice(0, parts.findIndex((p) => !p.label)).filter((p) => !aside(p.text)).map((p) => p.text)
+    const name = links.at(-1) ?? '', first = plain(name).split(' ')[0]!
+    if (links.length >= 2 && personName(name) && links.every((s) => plain(s).split(' ').includes(first)) &&
+      links.some((s) => s !== name && plain(s).split(' ').some((w) => !plain(name).split(' ').includes(w)))) author = name
+  }
+  if (head && !author) {
+    // LinkedIn can put more words beside the name, such as "View Priya's profile". The exact name of the user, or of
+    // the person at the top of the chat, still counts then. A name that belongs to somebody else keeps it unclear.
+    const beside = [...names, ...parts.slice(0, Math.max(time, 0)).filter((p) => !aside(p.text)).map((p) => p.text)].filter((n) => n !== '?')
+    const exact = beside.filter((n) => known.includes(n.toLowerCase()))
+    const first = plain(exact[0] ?? '').split(' ')[0]!
+    if (first && beside.every((n) => plain(n).split(' ').includes(first)) && new Set(exact.map((n) => n.toLowerCase())).size === 1) author = exact[0]!
+  }
   return { author, body: words.at(-1) ?? '' }
 }
 
@@ -95,6 +118,18 @@ function whoIs(author: string, own: string[], chat: string): Message['sender'] {
   if (name === other) return 'waiting'
   if (own.includes(name)) return 'mine'
   return other && own.some((n) => n.length > 2 && n.split(' ').every((w) => name.split(' ').includes(w))) ? 'mine' : 'unknown'
+}
+
+/** For the check mode: what kind of words stand in a row, never the words. */
+export function linkedInShape(row: Snapshot['rows'][number], names: string[], chat: string): string {
+  const own = names.map((n) => cleanName(n).toLowerCase()).filter(Boolean), other = cleanName(chat).toLowerCase()
+  return row.parts.map((p) => {
+    const s = cleanName(p.text), low = s.toLowerCase()
+    const has = (n: string): boolean => !!n && low.includes(n)
+    return (p.role === 'Group' ? 'link:' : '') + (own.includes(low) ? 'ME' : low === other ? 'THEM' : clock(s) ? 'time'
+      : / sent the following messages? at/i.test(s) ? 'sent-line' : aside(s) ? 'aside'
+      : `${s.split(' ').length}w${own.some(has) ? '+me' : ''}${has(other) ? '+them' : ''}`)
+  }).join(' ') || 'empty'
 }
 
 function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
@@ -110,7 +145,7 @@ function linkedInMessages(snapshot: Snapshot, names: string[]): Message[] {
     // The first row of a chat is a small profile: the name, "1st" and the job. Nobody said that.
     if (row.parts.some((p) => /(?:^|[·•\s])(?:1st|2nd|3rd\+?)(?: degree connection)?$/i.test(cleanName(p.text)) && p.text.length < 100)
       && !row.parts.some((p) => clock(cleanName(p.text)))) { author = ''; continue }
-    const parsed = linkedInRow(row, author)
+    const parsed = linkedInRow(row, author, [...own, cleanName(snapshot.chat).toLowerCase()].filter(Boolean))
     author = parsed.author
     if (!parsed.body) continue
     const sender = whoIs(author, own, snapshot.chat)
@@ -306,6 +341,10 @@ export class ChatTimeline {
 const ASKS = / (?:(?:bhej|kar|de|bata|likh|la|dila|dekh|send) ?(?:dena|dijiye|dijiyega|dijiega|do na|de na)|bhejna please|please send|can you|could you) /
 const WILL = / (?:\S*(?:unga|ungi|oonga|oongi|enge|engi)|i will|ill|i ll|we will|haan|ha|ok|okay|sure|yes) /
 
+/** The model sometimes answers only about the older lines. Then the new message is worth one more look, alone. */
+export const lookAgain = (candidate: Candidate, drafts: Draft[], cards: Found[]): string | null =>
+  drafts.length && !cards.length && WILL.test(' ' + plain(candidate.message.text) + ' ') && candidate.input.includes('\n') ? line(candidate.message) : null
+
 /** A promise quoted from context is old. The model cannot supply a sender or a contact. */
 export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const { app, message } = candidate
@@ -314,7 +353,10 @@ export function appDrafts(candidate: Candidate, drafts: Draft[]): Found[] {
   const person = message.sender === 'unknown' ? '' : message.sender === 'mine' ? (app === 'linkedin' ? personName(candidate.chat) : candidate.partner) : message.person
   /** A channel is a place and nobody's name. */
   const channel = app === 'discord' && candidate.chat.startsWith('#')
-  return drafts.filter((d) => plain(d.quote) && text.includes(' ' + plain(d.quote) + ' ')).map((d) => ({
+  // Some apps lose a space while typing ("I willsend it"), and the model may put it back.
+  const tight = (s: string): string => plain(s).replaceAll(' ', '')
+  const said = (quote: string): boolean => !!plain(quote) && (text.includes(' ' + plain(quote) + ' ') || (tight(quote).length >= 12 && tight(message.text).includes(tight(quote))))
+  return drafts.filter((d) => said(d.quote)).map((d) => ({
     // Words of nobody explain nothing on the card.
     ...d, context: /^(?:Unknown|Other person):/.test(d.context) ? '' : d.context, source: app, app: appNames[app],
     // In a group, the person and the group have different names, and the card shows both.

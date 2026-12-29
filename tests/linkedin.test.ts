@@ -26,6 +26,35 @@ it('uses Settings names and the title for my own promise, ignoring prior senders
   expect(clock.read(next, enabled, 3, names)).toEqual([])
 })
 
+it('knows the exact names although LinkedIn puts more words beside them', () => {
+  const senders = (page: Snapshot) => messages(page, ['Nila Rao']).map((m) => [m.sender, m.text])
+  const more = ['View Nila’s profile', 'NILA RAO', '• 7:50 PM', body]
+  expect(senders(frame(more))).toEqual([['mine', body]])
+  expect(senders(frame(['Priya', 'Priya (She/Her) 1st', '7:50 PM', body]))).toEqual([['waiting', body]])
+  // The name and the time in one piece.
+  expect(senders(frame(['Nila Rao • 7:50 PM', body]))).toEqual([['mine', body]])
+  expect(senders(frame(['Priya 7:50 PM', body]))).toEqual([['waiting', body]])
+  expect(senders(frame(['Priya', '7:50 PM', body], ['Lunch is at 1:30 PM', 'Sent']))[1]![0]).toBe('waiting')
+  // Both names, or neither of them, stay unclear.
+  expect(senders(frame(['Priya', 'NILA RAO', '7:50 PM', body]))).toEqual([['unknown', body]])
+  expect(senders(frame(['View profile', 'Somebody Else', '7:50 PM', body]))).toEqual([['unknown', body]])
+  // A name inside the message is not a sender.
+  expect(senders(frame(['Priya', '7:50 PM', 'Ask Nila Rao about it please']))).toEqual([['waiting', 'Ask Nila Rao about it please']])
+})
+
+it('knows the sender on the full page, where the time is missing', () => {
+  const link = (text: string) => ({ role: 'Group' as const, text, lean: 0, center: 0 })
+  const page = (...rows: (string | ReturnType<typeof link>)[][]): Snapshot => ({ ...frame(...rows.map(() => ['x'])), region: 'messaging',
+    address: 'https://www.linkedin.com/messaging/', rows: rows.map((row, i) => ({ id: String(i), role: 'ListItem', editable: false,
+      parts: row.map((p) => typeof p === 'string' ? { role: 'Text' as const, text: p, lean: 0, center: 0 } : p) })) })
+  const senders = (p: Snapshot) => messages(p, ['Nila Rao']).map((m) => m.sender)
+  expect(senders(page([link('View Nila’s profile'), link('NILA RAO'), body], ['I will call you tomorrow'], [], []))).toEqual(['mine', 'mine'])
+  expect(senders(page([link('View Priya’s profile'), link('Priya'), body], [link('View Nila’s profile'), link('NILA RAO'), body]))).toEqual(['waiting', 'mine'])
+  // A mention at the start of a message says nothing about its sender.
+  expect(senders(page([link('NILA RAO'), 'please send it today']))).toEqual(['unknown'])
+  expect(senders(page([link('Priya'), link('NILA RAO'), 'please send it today']))).toEqual(['unknown'])
+})
+
 it('inherits a separate visible name and time until another header or a gap', () => {
   const page = frame(['Priya', '10:20 AM'], [body], ['I will call you tomorrow'], ['Nila', '11:20 AM', body], [], [body])
   expect(messages(page, ['Nila']).map(m => [m.sender, m.person])).toEqual([
@@ -125,6 +154,34 @@ describe.runIf(process.platform === 'win32')('LinkedIn Windows UIA', () => {
     ])
     expect(data.profile).toBeNull()
     expect(data.wrong).toBeNull()
+  })
+  it('finds the full thread through the two full-size LinkedIn documents', () => {
+    const page = Snapshot.parse(data.nested)
+    expect(page.region).toBe('messaging')
+    expect(messages(page, ['Nila']).map(m => m.text)).toEqual([body, 'I will call you tomorrow'])
+    const timeline = new ChatTimeline()
+    expect(timeline.read({ ...page, rows: page.rows.slice(0, 1) }, enabled, 1, ['Nila'])).toEqual([])
+    expect(timeline.read(page, enabled, 2, ['Nila'])).toHaveLength(1)
+    expect(timeline.read(page, enabled, 3, ['Nila'])).toEqual([])
+    expect(data.nestedScroll).toBe('scrolled')
+  })
+  it('accepts edges that are rounded by zoom, and does not warn on the empty new-message page', () => {
+    expect(messages(Snapshot.parse(data.nestedZoom), ['Nila']).map(m => m.text)).toEqual([body, 'I will call you tomorrow'])
+    expect(data.new).toBeNull()
+  })
+  it('finds the name when it stands outside the part with the messages', () => {
+    const page = Snapshot.parse(data.nestedTitle)
+    expect(page.chat).toBe('Priya')
+    expect(messages(page, ['Nila'])[0]).toMatchObject({ sender: 'mine', text: body })
+  })
+  it('drops a changed tab and never follows a preload frame on the feed', () => {
+    expect(data.nestedChanged).toBeNull()
+    expect(data.nestedFeed).toBeNull()
+  })
+  it('signals unreadable threads without accepting other frames or unmarked lists', () => {
+    for (const key of ['missing', 'nestedForeign', 'nestedWrong', 'nestedAside', 'nestedUnmarked']) {
+      expect(data[key]).toMatch(/^linkedin-unread:[\d.:-]{1,256}$/)
+    }
   })
   it('only uses the focused box with two open', () => {
     expect(data.unclear).toBeNull()

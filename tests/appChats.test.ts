@@ -1,5 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -489,6 +490,50 @@ describe('one hidden reader supervised by Saathi', () => {
     h.service.stop()
   })
 
+  it('keeps reading after slow moments spread over a day', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    for (let slow = 0; slow < 8; slow++) {
+      h.child().emit('exit', 1)
+      await h.next()
+      h.ready()
+      for (let i = 0; i < 33; i++) { h.emit(null); await h.next() }
+    }
+    expect(h.start).toHaveBeenCalledTimes(9)
+    expect(h.service.status().error).toBe('')
+    h.service.stop()
+  })
+
+  it('asks once more about the new message alone when only older ones were answered', async () => {
+    const h = harness()
+    const answer = (quote: string) => JSON.stringify({ items: [{ quote, speaker: 'user', act: 'promise', action: 'Call', person: '', deadline_words: '', due_date: '', due_time: '' }] })
+    h.complete.mockResolvedValueOnce(answer(text)).mockResolvedValueOnce(answer(reply))
+    h.service.configure(wa, true)
+    h.ready()
+    h.emit(frame(first, mine))
+    await h.next()
+    h.emit(frame(first, mine, row('3', reply, 'You:')))
+    await h.next()
+    expect(h.complete).toHaveBeenCalledTimes(2)
+    expect(h.complete.mock.calls[1]![1]).not.toContain(text)
+    expect(h.found).toHaveBeenCalledOnce()
+    h.service.stop()
+  })
+
+  it('finds a message that was sent while the page was unreadable for a moment', async () => {
+    const h = harness()
+    h.service.configure(wa, true)
+    h.ready()
+    h.emit(frame(first))
+    await h.next()
+    h.emit('whatsapp-unread')
+    await h.next()
+    h.emit(frame(first, mine))
+    await h.next()
+    expect(h.complete).toHaveBeenCalledOnce()
+    h.service.stop()
+  })
+
   it('restarts at most three times after a crash and gives a safe, app-specific error', async () => {
     const h = harness()
     h.service.configure(wa, true)
@@ -506,5 +551,47 @@ describe('one hidden reader supervised by Saathi', () => {
     expect(h.start).toHaveBeenCalledTimes(4)
     h.service.configure(neither, true)
     expect(h.service.status().error).toBe('')
+  })
+})
+
+it('keeps a promise when the app lost a space, and still drops one from an older line', () => {
+  const message = { id: '1', text: 'I willsend you the passport copy tomorrow', sender: 'mine' as const, person: '' }
+  const draft = (quote: string): Draft => ({ direction: 'mine', action: 'Send passport copy', person: '', dueAt: null, quote, context: '' })
+  const candidate = { app: 'linkedin' as const, message, input: 'You: ' + message.text, partner: '', chat: 'Priya' }
+  expect(appDrafts(candidate, [draft('I will send you the passport copy tomorrow')])).toHaveLength(1)
+  expect(appDrafts(candidate, [draft('I will send you the certificate')])).toEqual([])
+  expect(appDrafts({ ...candidate, message: { ...message, text: 'ok thanks' } }, [draft('I')])).toEqual([])
+})
+
+describe('chats in a browser', () => {
+  const source = readFileSync(resolve('resources/app-chats.ps1'), 'utf8')
+  const address = (name: string): RegExp => {
+    const found = new RegExp(name + '[\\s\\S]*?@"\\\\A(.+?)\\\\z"').exec(source)
+    return new RegExp('^' + found![1]! + '$')
+  }
+  it('reads only the exact WhatsApp and Discord pages', () => {
+    const wa = address('static bool WhatsAppWeb')
+    for (const ok of ['https://web.whatsapp.com/', 'https://web.whatsapp.com/?lang=en']) expect(ok).toMatch(wa)
+    for (const bad of ['http://web.whatsapp.com/', 'https://web.whatsapp.com.example.com/', 'https://www.whatsapp.com/', 'https://example.com/?u=https://web.whatsapp.com/', 'https://web.whatsapp.com@example.com/', 'https://web.whatsapp.com'])
+      expect(bad).not.toMatch(wa)
+    const discord = address('static string DiscordAddress')
+    expect('https://discord.com/channels/@me/123').toMatch(discord)
+    for (const bad of ['https://discord.com.example.com/channels/@me/123', 'https://discord.com/channels/@me', 'https://discord.com/login']) expect(bad).not.toMatch(discord)
+  })
+  it('names the browsers it knows, and no others', () => {
+    expect(/static bool IsBrowser.*/.exec(source)![0].match(/"[a-z]+"/g)).toEqual(['"chrome"', '"msedge"', '"brave"'])
+  })
+  it('sends the wider permission only for apps where the user gave it', () => {
+    const h = harness()
+    const asked = (): string => (h.child().stdin as PassThrough).read().toString()
+    h.service.configure({ whatsapp: true, instagram: false, discord: true, browser: [] }, true)
+    h.ready()
+    expect(asked()).toBe('whatsapp+discord\n')
+    // The same switches with a new yes start a fresh reader. An app that is off is never named.
+    h.service.configure({ whatsapp: true, instagram: false, discord: true, browser: ['whatsapp', 'linkedin'] }, true)
+    h.ready()
+    expect(asked()).toBe('whatsapp+discord+browser-whatsapp\n')
+    h.service.stop()
+    vi.useRealTimers()
   })
 })

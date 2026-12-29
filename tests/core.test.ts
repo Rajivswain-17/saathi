@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { extract, friendlyError, labelChat, MAX_TEXT, parseReply, speakerOf, systemPrompt } from '../src/core/extract'
 import { Store } from '../src/core/store'
-import { calendar, parseDue, parseLocal, onWeekday } from '../src/core/time'
+import { calendar, parseDue, parseLocal, onWeekday, onSaidDay } from '../src/core/time'
+import { onSaidClock } from '../src/core/clock'
 import type { Found } from '../src/core/types'
 
 const NOW = new Date(2026, 11, 25, 16, 3)
@@ -33,7 +34,7 @@ describe('due dates', () => {
 
 describe('extract', () => {
   it('turns a reply into a draft', () => {
-    expect(parseReply(reply(item), 'Priya: report?\nYou: kal 11 baje tak bhej dunga')).toEqual([
+    expect(parseReply(reply(item), 'Priya: report?\nYou: kal 11 baje tak bhej dunga', new Date(2026, 11, 25, 10))).toEqual([
       { direction: 'mine', action: 'Send client report', person: 'Priya', dueAt: '2026-12-26T11:00', quote: item.quote, context: 'Priya: report?' }
     ])
   })
@@ -151,4 +152,38 @@ it('takes the coming weekday, not the one after it', () => {
   // Said on a Friday.
   expect(day('Friday tak', '2027-01-08T18:00', new Date(2027, 0, 1, 10))).toBe('2027-01-08T18:00')
   expect(onWeekday(null, 'Friday', tuesday)).toBeNull()
+})
+
+describe('the day that was said', () => {
+  const now = new Date(2026, 11, 29, 20, 32)
+  const day = (model: string, words: string) => onSaidDay(model, words, now)
+  it('puts right a date the model made up for tomorrow, today and the day after', () => {
+    expect(day('2026-01-01T18:00', 'tomorrow by 6 pm')).toBe('2026-12-30T18:00')
+    expect(day('2027-01-01T18:00', 'kal shaam tak')).toBe('2026-12-30T18:00')
+    expect(day('2026-12-30T18:00', 'aaj shaam tak')).toBe('2026-12-29T18:00')
+    expect(day('2026-12-30T10:00', 'day after tomorrow')).toBe('2026-12-31T10:00')
+    expect(day('2026-12-29T18:00', 'कल तक')).toBe('2026-12-30T18:00')
+    expect(day('2026-12-29T18:00', 'நாளைக்குள்')).toBe('2026-12-30T18:00')
+  })
+  it('keeps what more words decide, and drops a past day that nobody named', () => {
+    expect(day('2026-12-30T01:00', 'aaj raat 1 baje')).toBe('2026-12-30T01:00')
+    expect(day('2027-01-02T18:00', 'Saturday, not tomorrow')).toBe('2027-01-02T18:00')
+    expect(day('2026-12-31T18:00', 'kal ya parso')).toBe('2026-12-31T18:00')
+    expect(day('2027-01-05T18:00', '5 January')).toBe('2027-01-05T18:00')
+    expect(day('2026-12-28T18:00', '28 December')).toBe('2026-12-28T18:00')
+    expect(day('2026-01-01T18:00', 'by 6 pm')).toBeNull()
+    expect(day('2026-12-29T22:00', 'by 10 pm')).toBe('2026-12-29T22:00')
+    expect(onSaidDay(null, 'tomorrow', now)).toBeNull()
+  })
+})
+
+it('reads the clock from the words, and not from the model', () => {
+  const at = (model: string, words: string) => onSaidClock('2026-12-29T' + model, words)!.slice(11)
+  expect(at('21:00', 'aaj raat 10 baje tak')).toBe('22:00')
+  expect(at('18:00', 'tomorrow by 2 pm')).toBe('14:00')
+  expect(at('18:00', 'kal subah 9 baje')).toBe('09:00')
+  expect(at('18:00', 'kal 5:30 baje')).toBe('17:30')
+  expect(at('11:00', 'kal 11 baje tak')).toBe('11:00')
+  // Two times, no time, or midnight: the model's reading stays.
+  for (const words of ['5 baje se 6 baje', 'kal shaam tak', 'raat 12 baje', 'in 2 hours']) expect(at('18:00', words)).toBe('18:00')
 })
