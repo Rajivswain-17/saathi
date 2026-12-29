@@ -1,7 +1,7 @@
 {
   "name": "saathi",
   "productName": "Saathi",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "You promise. Saathi delivers. A Windows desktop assistant that remembers your promises and helps you finish them.",
   "license": "MIT",
   "private": true,
