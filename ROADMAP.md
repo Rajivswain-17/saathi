@@ -10,7 +10,7 @@
 | 2. Remind | 26 Dec | Saathi reminds you at the right time | 5 of 5, complete |
 | 3. Do and prove | 27 Dec | Voice, email, approval, proof, more apps | 14 of 15, 1 awaiting a live check |
 | 4. Polish | 28 Dec | Reliable and good-looking | 8 of 13, 1 awaiting a live check |
-| 5. Show | 28-29 Dec | Installer, live page, README, video | 1 of 5 |
+| 5. Show | 28-29 Dec | Installer, live page, README, video | 4 of 5 |
 | 6. Submit | 29 Dec, evening | Submitted early | 0 of 3 |
 
 ## Phase 1: Catch (25 Dec)
@@ -84,8 +84,8 @@
 ## Phase 5: Show (28-29 Dec)
 
 - ✅ 5.1 Windows installer, with a welcome screen for new users and a Talk button
-- ⬜ 5.2 Live page with a demo and a download button
-- 🟡 5.3 Final README and diagram. The installer steps are still to come
+- ✅ 5.2 Live page with a demo and a download button
+- ✅ 5.3 Final README and diagram
 - ✅ 5.4 [Two-minute demo video](https://youtu.be/soWNz193ItM)
 - ⬜ 5.5 One page of feedback for Sarvam
 
