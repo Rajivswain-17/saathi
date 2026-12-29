@@ -579,11 +579,53 @@ public static class SaathiReader
             path.RemoveAt(path.Count - 1);
         }
 
-        public static LinkedArea Choose(AutomationElement tree, bool full)
+        // Chrome exposes the thread as Group > addressless Document > LinkedIn preload
+        // Document. Never walk arbitrary documents (ads, profiles or embedded sites).
+        static bool Covers(AutomationElement node, ControlType kind, Rect page)
+        {
+            return node.Cached.ControlType == kind && Visible(node) && node.Cached.BoundingRectangle == page;
+        }
+
+        AutomationElement preload;
+        string preloadUrl;
+
+        static void FindThread(AutomationElement tree, List<LinkedArea> areas)
+        {
+            var bounds = tree.Cached.BoundingRectangle;
+            foreach (AutomationElement group in tree.CachedChildren) {
+                if (!Covers(group, ControlType.Group, bounds) || Other(group) || Excluded(group) || Composer(group)) continue;
+                foreach (AutomationElement wrapper in group.CachedChildren) {
+                    if (!Covers(wrapper, ControlType.Document, bounds) || wrapper.CachedChildren.Count != 1 ||
+                        !String.IsNullOrEmpty(wrapper.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string)) continue;
+                    var inner = wrapper.CachedChildren[0];
+                    if (!Covers(inner, ControlType.Document, bounds)) continue;
+                    string address = LinkedAddress(inner);
+                    if (address == null || !Regex.IsMatch(address, @"\Ahttps://www\.linkedin\.com/preload/(?:[?#].*)?\z")) continue;
+                    var path = new List<AutomationElement>();
+                    int first = areas.Count;
+                    foreach (AutomationElement n in inner.CachedChildren) Find(n, true, path, areas);
+                    for (int i = first; i < areas.Count; i++) {
+                        var area = areas[i];
+                        area.preload = inner;
+                        area.preloadUrl = address;
+                        if (area.Messages == null || !Regex.IsMatch(Classes(area.Messages), @"\bmsg-s-message-list\b") ||
+                            !Regex.IsMatch(Classes(area.Editor), @"\bmsg-form__contenteditable\b")) area.Invalid = true;
+                    }
+                }
+            }
+        }
+
+        public bool SameDocument()
+        {
+            return preload == null || (!preload.Current.IsOffscreen && LinkedAddress(preload) == preloadUrl);
+        }
+
+        public static LinkedArea Choose(AutomationElement tree, bool full, bool thread)
         {
             var areas = new List<LinkedArea>();
             var path = new List<AutomationElement>();
             foreach (AutomationElement n in tree.CachedChildren) Find(n, full, path, areas);
+            if (thread) FindThread(tree, areas);
             if (areas.Count == 0) return null;
             if (areas.Count == 1) return areas[0];
             var focused = areas.FindAll(a => a.Focus != null);
@@ -656,9 +698,15 @@ public static class SaathiReader
     {
         string url = LinkedAddress(page);
         if (url == null || !current()) return "null";
-        var area = LinkedArea.Choose(Structure(page, true), url.StartsWith("https://www.linkedin.com/messaging/", StringComparison.Ordinal));
-        if (area == null || !current() || LinkedAddress(page) != url) return "null";
-        return area.Read(() => current() && LinkedAddress(page) == url);
+        bool thread = Regex.IsMatch(url, @"\Ahttps://www\.linkedin\.com/messaging/thread/[^/?#]+/?(?:[?#].*)?\z");
+        var area = LinkedArea.Choose(Structure(page, true), url.StartsWith("https://www.linkedin.com/messaging/", StringComparison.Ordinal), thread);
+        Func<bool> safe = () => current() && LinkedAddress(page) == url && (area == null || area.SameDocument());
+        if (!safe()) return "null";
+        // An open thread with no usable layout must start the normal warning timer.
+        // Keep the thread address out of the helper protocol.
+        if (area == null) return thread ? "\"linkedin-unread:" + Id(page) + ":" + url.GetHashCode() + "\"" : "null";
+        string result = area.Read(safe);
+        return safe() ? result : "null";
     }
 
     // Discord Desktop only. A channel URL is required before caching even the layout.

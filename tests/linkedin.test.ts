@@ -126,6 +126,25 @@ describe.runIf(process.platform === 'win32')('LinkedIn Windows UIA', () => {
     expect(data.profile).toBeNull()
     expect(data.wrong).toBeNull()
   })
+  it('finds the full thread through the two full-size LinkedIn documents', () => {
+    const page = Snapshot.parse(data.nested)
+    expect(page.region).toBe('messaging')
+    expect(messages(page, ['Nila']).map(m => m.text)).toEqual([body, 'I will call you tomorrow'])
+    const timeline = new ChatTimeline()
+    expect(timeline.read({ ...page, rows: page.rows.slice(0, 1) }, enabled, 1, ['Nila'])).toEqual([])
+    expect(timeline.read(page, enabled, 2, ['Nila'])).toHaveLength(1)
+    expect(timeline.read(page, enabled, 3, ['Nila'])).toEqual([])
+    expect(data.nestedScroll).toBe('scrolled')
+  })
+  it('drops a changed tab and never follows a preload frame on the feed', () => {
+    expect(data.nestedChanged).toBeNull()
+    expect(data.nestedFeed).toBeNull()
+  })
+  it('signals unreadable threads without accepting other frames or unmarked lists', () => {
+    for (const key of ['missing', 'nestedForeign', 'nestedWrong', 'nestedAside', 'nestedUnmarked']) {
+      expect(data[key]).toMatch(/^linkedin-unread:[\d.:-]{1,256}$/)
+    }
+  })
   it('only uses the focused box with two open', () => {
     expect(data.unclear).toBeNull()
     expect(messages(Snapshot.parse(data.two), ['Nila'])).toHaveLength(2)

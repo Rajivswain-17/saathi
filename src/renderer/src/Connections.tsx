@@ -84,6 +84,7 @@ function AppChatSettings({ info }: { info: Info }) {
           {asking === source && (
             <fieldset className="chats">
               <legend>Turn on {apps[source]}?</legend>
+              {source === 'linkedin' && <p>In Chrome, this includes the small LinkedIn chat box and the full Messaging thread.</p>}
               <p>Saathi reads only the chat that is open in front of you. New messages, with up to 3 before them, go to Sarvam to find promises. Nothing is saved until you click Remember.</p>
               <div className="confirm">
                 <button onClick={() => setAsking(null)}>Cancel</button>
